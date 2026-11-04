@@ -1,0 +1,91 @@
+//! Shared application state: paths, kiln.json, the supervisor, the cached manifest entries and
+//! the operation lock.
+
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
+
+use crate::config::{self, AppPaths, KilnJson};
+use crate::error::{CmdError, CmdResult};
+use crate::services::manifest::{self, ResolvedService, ServiceEntry};
+use crate::services::supervisor::Supervisor;
+use crate::types::Mode;
+
+pub struct AppState {
+    pub paths: AppPaths,
+    pub config: RwLock<KilnJson>,
+    pub supervisor: Supervisor,
+    /// Held by switch_php, nuke, `*_all` and set_root; taken with `try_lock` (busy otherwise).
+    pub op: Mutex<()>,
+    /// Resolved manifests, reloaded on list_services / set_root / set_service_version / switch.
+    entries: RwLock<Vec<ServiceEntry>>,
+}
+
+fn read<T>(l: &RwLock<T>) -> RwLockReadGuard<'_, T> {
+    l.read().unwrap_or_else(|e| e.into_inner())
+}
+
+fn write<T>(l: &RwLock<T>) -> RwLockWriteGuard<'_, T> {
+    l.write().unwrap_or_else(|e| e.into_inner())
+}
+
+impl AppState {
+    pub fn new(paths: AppPaths, cfg: KilnJson) -> Self {
+        let state = AppState { paths, config: RwLock::new(cfg), supervisor: Supervisor::new(), op: Mutex::new(()), entries: RwLock::new(Vec::new()) };
+        state.reload();
+        state
+    }
+
+    pub fn cfg(&self) -> KilnJson {
+        read(&self.config).clone()
+    }
+
+    pub fn cfg_mut(&self) -> RwLockWriteGuard<'_, KilnJson> {
+        write(&self.config)
+    }
+
+    pub fn root(&self) -> PathBuf {
+        read(&self.config).root_path()
+    }
+
+    pub fn mode(&self) -> Mode {
+        config::detect_mode(&self.root())
+    }
+
+    /// Re-reads manifests (and laragon.ini seeding in laragon mode) and refreshes the cache.
+    pub fn reload(&self) -> Vec<ServiceEntry> {
+        let loaded = {
+            let mut cfg = write(&self.config);
+            manifest::load_all(&self.paths, &mut cfg).entries
+        };
+        *write(&self.entries) = loaded.clone();
+        loaded
+    }
+
+    /// The cached entries (no disk access).
+    pub fn entries(&self) -> Vec<ServiceEntry> {
+        read(&self.entries).clone()
+    }
+
+    /// Cached entries that resolved, sorted by (order, name).
+    pub fn resolved(&self) -> Vec<ResolvedService> {
+        read(&self.entries).iter().filter_map(|e| e.resolved.clone()).collect()
+    }
+
+    /// One resolved service by name; a broken manifest yields its error.
+    pub fn service(&self, name: &str) -> CmdResult<ResolvedService> {
+        let entries = read(&self.entries);
+        let e = entries.iter().find(|e| e.info.name == name).ok_or_else(|| CmdError::not_found(format!("unknown service: {name}")))?;
+        e.resolved
+            .clone()
+            .ok_or_else(|| CmdError::Manifest(e.info.error.clone().unwrap_or_else(|| format!("{name} has no valid manifest"))))
+    }
+
+    /// `try_lock` on the operation mutex; `busy` when another long operation is running.
+    pub fn try_op(&self) -> CmdResult<MutexGuard<'_, ()>> {
+        match self.op.try_lock() {
+            Ok(g) => Ok(g),
+            Err(std::sync::TryLockError::Poisoned(p)) => Ok(p.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => Err(CmdError::Busy("another operation is already running".into())),
+        }
+    }
+}

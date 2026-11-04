@@ -1,0 +1,32 @@
+name = "apache"
+label = "Apache"
+enabled = true
+order = 20
+bin = "{root}/bin/apache/{version}/bin/httpd.exe"
+cwd = "{root}/bin/apache/{version}"
+main_config = "{root}/bin/apache/{version}/conf/httpd.conf"
+port = 80
+health = "http"
+pid_file = "{root}/bin/apache/{version}/logs/httpd.pid"
+
+# PHP is wired through mod_fcgid. After a PHP switch Kiln updates these.
+[[php_hooks]]
+kind = "rewrite"
+file = "{root}/etc/apache2/fcgid.conf"
+only = "laragon"
+
+[[php_hooks]]
+kind = "template"
+template = "{home}/templates/apache-php.conf.tpl"
+output = "{root}/etc/kiln/apache-php.conf"
+only = "standalone"
+
+[[logs]]
+id = "error"
+label = "Error log"
+path = "{root}/bin/apache/{version}/logs/error.log"
+
+[[logs]]
+id = "access"
+label = "Access log"
+path = "{root}/bin/apache/{version}/logs/access.log"

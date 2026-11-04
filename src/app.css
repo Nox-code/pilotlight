@@ -1,0 +1,159 @@
+/*
+ * KILN design direction: "soot and glaze"
+ *
+ * Subject: a local dev-stack manager. The name is a kiln, so the palette is borrowed from
+ * the studio: warm soot-black surfaces (never blue-grey), bisque text, and colour that
+ * means something the way it does in firing: amber is heat, celadon is a finished glaze,
+ * ember red is a crack. Colour is reserved for state; everything else stays quiet.
+ *
+ * Type: Bricolage Grotesque (variable, optical size + width) for UI and headings. Its
+ * slightly pinched, ink-trap character gives titles a point of view without a display face.
+ * JetBrains Mono (variable) only for things that really are code: ports, PIDs, paths, logs.
+ * Scale: 12 / 13 / 14 (base) / 16 / 20 / 28. Sentence case everywhere, no tracked caps.
+ *
+ * Colour tokens (see @theme): soot #131110 base, kiln #1a1715 sidebar, clay #221e1b cards,
+ * clay-hi #2b2622 hover, seam #342d28 borders; bisque #ece5dc text, ash #a29789 muted,
+ * dust #6f665e faint; amber #f2a14b accent (heat), celadon #86cfae running, ember #e5604a
+ * danger, slip #7fb0d6 info.
+ *
+ * Spacing: 4px grid, 12 / 16 / 24 paddings, 10px radius for panels, 7px for controls.
+ * Structure comes from one-pixel seams and tonal steps, not shadows.
+ *
+ * Motion: one signature, the "breathing" glow on running services (3.2s, slow, low
+ * amplitude). Everything else answers a click: 140ms ease-out for dialogs/toasts/nav
+ * indicator. All of it is switched off under prefers-reduced-motion.
+ */
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/jetbrains-mono';
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Bricolage Grotesque Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, Consolas, monospace;
+
+  --color-soot: #131110;
+  --color-kiln: #1a1715;
+  --color-clay: #221e1b;
+  --color-clay-hi: #2b2622;
+  --color-seam: #342d28;
+  --color-bisque: #ece5dc;
+  --color-ash: #a29789;
+  --color-dust: #6f665e;
+  --color-amber: #f2a14b;
+  --color-amber-dim: #3a2a18;
+  --color-celadon: #86cfae;
+  --color-celadon-dim: #1c2d26;
+  --color-ember: #e5604a;
+  --color-ember-dim: #38201b;
+  --color-slip: #7fb0d6;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-lg: 1rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.75rem;
+
+  --radius-panel: 10px;
+  --radius-ctl: 7px;
+
+  --animate-breathe: breathe 3.2s ease-in-out infinite;
+  --animate-pop: pop 140ms ease-out;
+  --animate-rise: rise 160ms ease-out;
+  --animate-fade: fade 140ms ease-out;
+
+  @keyframes breathe {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 rgb(134 207 174 / 0);
+    }
+    50% {
+      box-shadow: 0 0 0 4px rgb(134 207 174 / 0.22);
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-soot);
+  }
+  body {
+    margin: 0;
+    background: var(--color-soot);
+    color: var(--color-bisque);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: 1.5;
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+    user-select: none;
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    margin: 0;
+  }
+  code,
+  pre,
+  kbd,
+  .mono {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+  }
+  input,
+  textarea,
+  pre {
+    user-select: text;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-amber);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  ::selection {
+    background: var(--color-amber-dim);
+    color: var(--color-bisque);
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-seam);
+    border-radius: 6px;
+    border: 2px solid var(--color-soot);
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

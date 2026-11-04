@@ -1,0 +1,47 @@
+<script lang="ts">
+  import { php } from '../stores/php.svelte';
+  import { services } from '../stores/services.svelte';
+  import Button from './Button.svelte';
+  import Dialog from './Dialog.svelte';
+
+  const target = $derived(php.state?.versions.find((v) => v.folder === php.pendingSwitch) ?? null);
+  const running = $derived(
+    services.statuses
+      .filter((s) => s.state === 'running' || s.state === 'starting')
+      .map((s) => services.list.find((i) => i.name === s.name)?.label ?? s.name),
+  );
+
+  function cancel() {
+    php.pendingSwitch = null;
+  }
+
+  function confirm() {
+    const folder = php.pendingSwitch;
+    php.pendingSwitch = null;
+    if (folder) void php.switchTo(folder);
+  }
+</script>
+
+<Dialog open={php.pendingSwitch !== null} title="Switch PHP version" onclose={cancel} width="36rem">
+  <p>
+    Switch to <span class="font-semibold">PHP {target?.version ?? php.pendingSwitch}</span>? This changes your
+    machine setup, not just Kiln:
+  </p>
+  <ul class="mt-3 list-disc space-y-1.5 pl-6 text-bisque">
+    <li>
+      {#if running.length}
+        These services will be stopped and restarted: <span class="font-semibold">{running.join(', ')}</span>.
+      {:else}
+        No services are running, so none will be restarted.
+      {/if}
+    </li>
+    <li>Any php, apache and mysql processes under the stack root will be killed, even ones Kiln did not start.</li>
+    <li>The <span class="mono">bin\php</span> entry in your user PATH will be replaced.</li>
+    <li>Apache PHP config files will be rewritten (backups are kept).</li>
+  </ul>
+  <p class="mt-3 text-ash">Open a new terminal afterwards: terminals that are already open keep the old PATH.</p>
+  {#snippet footer()}
+    <Button variant="ghost" onclick={cancel}>Cancel</Button>
+    <Button variant="primary" onclick={confirm}>Switch PHP</Button>
+  {/snippet}
+</Dialog>

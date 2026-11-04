@@ -1,0 +1,65 @@
+<script lang="ts" module>
+  export type IconName =
+    | 'dashboard'
+    | 'monitor'
+    | 'logs'
+    | 'php'
+    | 'settings'
+    | 'play'
+    | 'stop'
+    | 'restart'
+    | 'flame'
+    | 'search'
+    | 'x'
+    | 'check'
+    | 'alert'
+    | 'folder'
+    | 'external'
+    | 'chevron';
+
+  // Stroke icons on a 24 grid; each entry is a list of path data strings.
+  const paths: Record<IconName, string[]> = {
+    dashboard: ['M4 4h7v9H4z', 'M13 4h7v5h-7z', 'M13 11h7v9h-7z', 'M4 15h7v5H4z'],
+    monitor: ['M3 12h4l3-7 4 14 3-7h4'],
+    logs: ['M5 4h14v16H5z', 'M8.5 9h7', 'M8.5 12.5h7', 'M8.5 16h4'],
+    php: ['M12 3c3 4 6 6 6 10a6 6 0 0 1-12 0c0-2 1-3.5 2.5-5 .3 1.6 1 2.5 2 3 0-3 .3-5.5 1.5-8z'],
+    settings: ['M4 7h10', 'M18 7h2', 'M4 17h2', 'M10 17h10', 'M16 4.5v5', 'M8 14.5v5'],
+    play: ['M7 4.5v15l12-7.5z'],
+    stop: ['M6 6h12v12H6z'],
+    restart: ['M20 12a8 8 0 1 1-2.6-5.9', 'M20 4v5h-5'],
+    flame: ['M12 2.5c.5 3.5 5.5 6 5.5 11a5.5 5.5 0 0 1-11 0c0-2 .8-3.4 2-4.5.2 1.4.8 2.2 1.7 2.7C10 8.5 10.8 5 12 2.5z'],
+    search: ['M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13z', 'M16 16l4.5 4.5'],
+    x: ['M6 6l12 12', 'M18 6L6 18'],
+    check: ['M5 12.5l4.5 4.5L19 7.5'],
+    alert: ['M12 3.5l9.5 16.5h-19z', 'M12 10v4.5', 'M12 17.2v.1'],
+    folder: ['M3 6.5h6.5l2 2.5H21v10H3z'],
+    external: ['M14 4h6v6', 'M20 4l-9 9', 'M18 14v6H4V6h6'],
+    chevron: ['M9 5l7 7-7 7'],
+  };
+</script>
+
+<script lang="ts">
+  interface Props {
+    name: IconName;
+    size?: number;
+    class?: string;
+  }
+  let { name, size = 18, class: klass = '' }: Props = $props();
+</script>
+
+<svg
+  class={klass}
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.7"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"
+>
+  {#each paths[name] as d (d)}
+    <path {d} />
+  {/each}
+</svg>

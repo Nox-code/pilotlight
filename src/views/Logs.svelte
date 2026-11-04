@@ -1,0 +1,178 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import { api, errorMessage } from '../lib/api';
+  import Button from '../lib/components/Button.svelte';
+  import EmptyState from '../lib/components/EmptyState.svelte';
+  import { services } from '../lib/stores/services.svelte';
+  import { toasts } from '../lib/stores/toasts.svelte';
+  import type { LogSource } from '../lib/types';
+
+  const MAX_LINES = 5000;
+  const POLL_MS = 1000;
+  const FIRST_READ_BYTES = 65536;
+
+  interface Group {
+    name: string;
+    label: string;
+    sources: LogSource[];
+  }
+  const groups = $derived<Group[]>(
+    services.list.filter((s) => s.logs.length > 0).map((s) => ({ name: s.name, label: s.label, sources: s.logs })),
+  );
+  const all = $derived(groups.flatMap((g) => g.sources));
+
+  let chosen = $state<string | null>(null);
+  const selected = $derived(all.find((s) => s.id === chosen) ?? all[0] ?? null);
+
+  const selectedId = $derived(selected?.id ?? null);
+
+  let lines = $state.raw<string[]>([]);
+  let tail = $state('');
+  let exists = $state(true);
+  let readError = $state<string | null>(null);
+  let follow = $state(true);
+  let viewport = $state<HTMLDivElement>();
+
+  // One polling loop per selected source; the effect cleanup stops it on switch or unmount.
+  $effect(() => {
+    const id = selectedId;
+    lines = [];
+    tail = '';
+    exists = true;
+    readError = null;
+    if (!id) return;
+
+    let offset: number | null = null;
+    let carry = '';
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    async function poll() {
+      let behind = false;
+      try {
+        const chunk = await api.readLog(id!, offset, offset === null ? FIRST_READ_BYTES : null);
+        if (stopped) return;
+        readError = null;
+        exists = chunk.exists;
+        if (!chunk.exists) {
+          lines = [];
+          carry = '';
+          tail = '';
+        }
+        if (chunk.reset) {
+          lines = [];
+          carry = '';
+        }
+        offset = chunk.offset;
+        behind = chunk.exists && chunk.offset < chunk.size;
+        if (chunk.text.length > 0) {
+          const parts = (carry + chunk.text).split('\n');
+          carry = parts.pop() ?? '';
+          if (parts.length > 0) {
+            const next = lines.concat(parts.map((l) => l.replace(/\r$/, '')));
+            lines = next.length > MAX_LINES ? next.slice(next.length - MAX_LINES) : next;
+          }
+          tail = carry;
+        } else if (chunk.reset) {
+          tail = '';
+        }
+      } catch (e) {
+        if (stopped) return;
+        readError = errorMessage(e);
+      }
+      // Catch up immediately while the file holds more than we have read.
+      if (!stopped) timer = setTimeout(poll, behind ? 0 : POLL_MS);
+    }
+    void poll();
+
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  });
+
+  const text = $derived(lines.join('\n') + (tail ? (lines.length ? '\n' : '') + tail : ''));
+
+  $effect(() => {
+    void text;
+    if (!follow) return;
+    void tick().then(() => {
+      if (viewport) viewport.scrollTop = viewport.scrollHeight;
+    });
+  });
+
+  function onScroll() {
+    if (!viewport || !follow) return;
+    const gap = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+    if (gap > 48) follow = false;
+  }
+
+  async function openFolder() {
+    if (!selected) return;
+    const p = selected.path;
+    // Parent folder of the log file (Windows or POSIX separators).
+    const dir = p.slice(0, Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/'))) || p;
+    try {
+      await api.openPath(dir);
+    } catch (e) {
+      toasts.push('error', `Open folder: ${errorMessage(e)}`);
+    }
+  }
+</script>
+
+{#if !services.loaded}
+  <p class="text-ash" role="status">Loading services...</p>
+{:else if all.length === 0}
+  <EmptyState icon="logs" title="No logs to show">
+    Services declare their logs in their manifests. Add a service or check Settings for your stack root.
+  </EmptyState>
+{:else}
+  <div class="flex h-[calc(100vh-6.5rem)] min-h-96 flex-col gap-3">
+    <div class="flex flex-wrap items-center gap-3">
+      <label class="flex items-center gap-2 text-ash">
+        <span>Log</span>
+        <select
+          class="h-9 rounded-ctl border border-seam bg-clay px-2.5 text-bisque"
+          value={selected?.id}
+          onchange={(e) => (chosen = e.currentTarget.value)}
+        >
+          {#each groups as g (g.name)}
+            <optgroup label={g.label}>
+              {#each g.sources as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
+            </optgroup>
+          {/each}
+        </select>
+      </label>
+      <label class="flex items-center gap-2 text-ash">
+        <input type="checkbox" class="size-4 accent-amber" bind:checked={follow} />
+        Follow
+      </label>
+      <span class="mono min-w-0 flex-1 truncate text-xs text-dust" title={selected?.path}>{selected?.path}</span>
+      <Button icon="folder" onclick={openFolder}>Open folder</Button>
+    </div>
+
+    <!-- Scrollable region must be keyboard focusable. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div
+      bind:this={viewport}
+      onscroll={onScroll}
+      class="min-h-80 flex-1 overflow-auto rounded-panel border border-seam bg-kiln p-3"
+      role="log"
+      aria-label="Log output"
+      tabindex="0"
+    >
+      {#if readError}
+        <p class="mb-2 text-ember" role="alert">Could not read this log: {readError}</p>
+      {/if}
+      {#if !exists}
+        <p class="text-ash">
+          This log file does not exist yet. It appears once the service has written to it.
+        </p>
+      {:else if text === '' && !readError}
+        <p class="text-dust">The log is empty.</p>
+      {/if}
+      <pre class="text-xs leading-relaxed whitespace-pre-wrap break-all">{text}</pre>
+    </div>
+    <p class="text-xs text-dust">Showing the last {MAX_LINES.toLocaleString()} lines. {lines.length.toLocaleString()} loaded.</p>
+  </div>
+{/if}

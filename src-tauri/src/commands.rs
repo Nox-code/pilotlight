@@ -1,0 +1,478 @@
+//! All #[tauri::command] handlers (every one returns Result<T, CmdError>). Long-running work is
+//! `async` and runs the blocking op on the blocking pool.
+
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::env::path_edit::php_entries;
+use crate::error::{CmdError, CmdResult};
+use crate::ops::{lifecycle, nuke as nuke_ops, switch_php, win_path};
+use crate::services::manifest::HookKind;
+use crate::state::AppState;
+use crate::types::*;
+use crate::{compat, config, env, logs, php, scripts};
+
+/// Runs `f` on the blocking pool with the managed [`AppState`].
+async fn blocking<T, F>(app: AppHandle, f: F) -> CmdResult<T>
+where
+    T: Send + 'static,
+    F: FnOnce(&AppState) -> CmdResult<T> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        f(&state)
+    })
+    .await
+    .map_err(|e| CmdError::Io(format!("background task failed: {e}")))?
+}
+
+// ---- config -------------------------------------------------------------------------------
+
+#[tauri::command]
+pub fn get_config(state: State<'_, AppState>) -> CmdResult<AppConfig> {
+    Ok(config::to_wire(&state.paths, &state.cfg()))
+}
+
+#[tauri::command]
+pub async fn set_root(app: AppHandle, root: String) -> CmdResult<AppConfig> {
+    blocking(app, move |state| {
+        let _op = state.try_op()?;
+        let root = root.trim().trim_matches('"').to_string();
+        if !config::validate_root(Path::new(&root)) {
+            return Err(CmdError::invalid(format!("{root} has no bin folder; choose the folder that contains bin\\")));
+        }
+        if state.supervisor.statuses().iter().any(|s| !matches!(s.state, ServiceState::Stopped)) {
+            return Err(CmdError::invalid("stop the running services before changing the root folder"));
+        }
+        {
+            let mut cfg = state.cfg_mut();
+            let previous = cfg.root.clone();
+            cfg.root = root;
+            if let Err(e) = config::save(&state.paths, &cfg) {
+                cfg.root = previous;
+                return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+            }
+        }
+        state.reload();
+        Ok(config::to_wire(&state.paths, &state.cfg()))
+    })
+    .await
+}
+
+// ---- services -----------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn list_services(app: AppHandle) -> CmdResult<Vec<ServiceInfo>> {
+    blocking(app, |state| Ok(state.reload().into_iter().map(|e| e.info).collect())).await
+}
+
+#[tauri::command]
+pub fn get_statuses(state: State<'_, AppState>) -> CmdResult<Vec<ServiceStatus>> {
+    Ok(state.supervisor.statuses())
+}
+
+#[tauri::command]
+pub async fn start_service(app: AppHandle, name: String) -> CmdResult<ServiceStatus> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        lifecycle::start(s, &name)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn stop_service(app: AppHandle, name: String) -> CmdResult<ServiceStatus> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        lifecycle::stop(s, &name)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn restart_service(app: AppHandle, name: String) -> CmdResult<ServiceStatus> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        lifecycle::restart(s, &name)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn start_all(app: AppHandle) -> CmdResult<ActionReport> {
+    blocking(app, |s| {
+        let _op = s.try_op()?;
+        Ok(lifecycle::start_all(s))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn stop_all(app: AppHandle) -> CmdResult<ActionReport> {
+    blocking(app, |s| {
+        let _op = s.try_op()?;
+        Ok(lifecycle::stop_all(s))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn restart_all(app: AppHandle) -> CmdResult<ActionReport> {
+    blocking(app, |s| {
+        let _op = s.try_op()?;
+        Ok(lifecycle::restart_all(s))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_service_version(app: AppHandle, name: String, folder: String) -> CmdResult<ServiceInfo> {
+    blocking(app, move |state| {
+        let _op = state.try_op()?;
+        let entry = state
+            .entries()
+            .into_iter()
+            .find(|e| e.info.name == name)
+            .ok_or_else(|| CmdError::not_found(format!("unknown service: {name}")))?;
+        if !entry.info.versions.contains(&folder) {
+            return Err(CmdError::invalid(format!("{folder} is not an installed version of {name}")));
+        }
+        if !matches!(state.supervisor.status(&name).state, ServiceState::Stopped) {
+            return Err(CmdError::invalid(format!("stop {name} before changing its version")));
+        }
+        let root = state.root();
+        {
+            let mut cfg = state.cfg_mut();
+            let previous = cfg.versions.insert(name.clone(), folder.clone());
+            if let Err(e) = config::save(&state.paths, &cfg) {
+                match previous {
+                    Some(p) => cfg.versions.insert(name.clone(), p),
+                    None => cfg.versions.remove(&name),
+                };
+                return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+            }
+        }
+        if config::detect_mode(&root) == Mode::Laragon {
+            let section = entry.resolved.as_ref().map_or(name.as_str(), |r| r.laragon_section.as_str());
+            compat::laragon::mirror_version(&root, section, &folder, &state.paths.backups)
+                .map_err(|e| CmdError::Io(format!("saved, but could not update laragon.ini: {e}")))?;
+        }
+        state
+            .reload()
+            .into_iter()
+            .find(|e| e.info.name == name)
+            .map(|e| e.info)
+            .ok_or_else(|| CmdError::not_found(format!("unknown service: {name}")))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn stop_os_service(app: AppHandle, name: String) -> CmdResult<()> {
+    blocking(app, move |s| lifecycle::stop_os_service(s, &name)).await
+}
+
+// ---- PHP ----------------------------------------------------------------------------------
+
+/// The PHP folder to use for scripts and templates: the selected one if installed, else newest.
+fn current_php_dir(state: &AppState) -> Option<PathBuf> {
+    let root = state.root();
+    let installed = php::discover::discover(&root);
+    let selected = state.cfg().versions.get("php").cloned();
+    installed
+        .iter()
+        .find(|v| Some(&v.folder) == selected.as_ref())
+        .or_else(|| installed.first())
+        .map(|v| PathBuf::from(&v.path))
+}
+
+fn php_state(state: &AppState) -> PhpState {
+    let root = state.root();
+    let mode = config::detect_mode(&root);
+    let php_root = win_path(&php::discover::php_root(&root));
+    let ini_version = (mode == Mode::Laragon)
+        .then(|| compat::laragon::read_ini(&root).and_then(|c| compat::laragon::ini_version(&c, "php")))
+        .flatten();
+    let mut hook_versions = Vec::new();
+    for svc in state.resolved() {
+        for hook in svc.php_hooks.iter().filter(|h| h.only.applies(mode)) {
+            let file = match hook.kind {
+                HookKind::Rewrite => hook.file.as_ref(),
+                HookKind::Template => hook.output.as_ref(),
+            };
+            if let Some(file) = file {
+                hook_versions.push(HookVersion {
+                    file: file.to_string_lossy().into_owned(),
+                    version: php::hooks::file_version(file, &php_root),
+                });
+            }
+        }
+    }
+    let path_versions = env::read_user_path_value().map(|p| php_entries(&p, &php_root)).unwrap_or_default();
+    PhpState {
+        versions: php::discover::discover(&root),
+        selected: state.cfg().versions.get("php").cloned(),
+        ini_version,
+        hook_versions,
+        path_versions,
+    }
+}
+
+#[tauri::command]
+pub async fn list_php_versions(app: AppHandle) -> CmdResult<PhpState> {
+    blocking(app, |s| Ok(php_state(s))).await
+}
+
+/// Runs a PHP switch, emitting `php://progress` and `php://done`, and refreshes the tray.
+/// Shared by the `switch_php` command and the tray menu.
+pub fn switch_php_with_events(app: &AppHandle, folder: &str) -> CmdResult<PhpSwitchReport> {
+    let state = app.state::<AppState>();
+    let result = state.try_op().and_then(|_op| {
+        let emit = |p: PhpProgress| {
+            let _ = app.emit("php://progress", p);
+        };
+        switch_php::run(&state, folder, &emit)
+    });
+    let done = match &result {
+        Ok(report) => PhpDone { ok: true, report: Some(report.clone()), error: None },
+        Err(e) => PhpDone { ok: false, report: None, error: Some(e.clone()) },
+    };
+    let _ = app.emit("php://done", done);
+    crate::tray::refresh(app);
+    result
+}
+
+#[tauri::command]
+pub async fn switch_php(app: AppHandle, folder: String) -> CmdResult<PhpSwitchReport> {
+    tauri::async_runtime::spawn_blocking(move || switch_php_with_events(&app, &folder))
+        .await
+        .map_err(|e| CmdError::Io(format!("background task failed: {e}")))?
+}
+
+fn apache_paths(state: &AppState) -> (Option<PathBuf>, PathBuf) {
+    let main_config = state.resolved().into_iter().find(|s| s.name == "apache").and_then(|s| s.main_config);
+    (main_config, php::apache_include::include_path(&state.root()))
+}
+
+#[tauri::command]
+pub async fn apache_include_status(app: AppHandle) -> CmdResult<ApacheIncludeStatus> {
+    blocking(app, |state| {
+        let (main, inc) = apache_paths(state);
+        Ok(php::apache_include::status(main.as_deref(), &inc))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn ensure_apache_include(app: AppHandle) -> CmdResult<ApacheIncludeStatus> {
+    blocking(app, ensure_apache_include_op).await
+}
+
+/// Adds the include line to Apache's main config and renders the standalone template hook(s).
+/// Standalone mode only; takes the operation lock.
+pub fn ensure_apache_include_op(state: &AppState) -> CmdResult<ApacheIncludeStatus> {
+    let _op = state.try_op()?;
+    let mode = state.mode();
+    if mode == Mode::Laragon {
+        return Err(CmdError::invalid("the Apache include is only used in standalone mode; Laragon manages its own Apache configuration"));
+    }
+    let (main, inc) = apache_paths(state);
+    let main = main.ok_or_else(|| CmdError::not_found("Apache is not available (no main config); check the apache manifest"))?;
+    let (status, _backup) = php::apache_include::ensure(&main, &inc, &state.paths.backups)?;
+    // the include target must exist: render the Apache template hook(s)
+    let php_dir = current_php_dir(state).ok_or_else(|| CmdError::not_found("no PHP version is installed"))?;
+    let root = win_path(&state.root());
+    for svc in state.resolved().into_iter().filter(|s| s.name == "apache") {
+        for hook in svc.php_hooks.iter().filter(|h| h.kind == HookKind::Template && h.only.applies(mode)) {
+            if let (Some(t), Some(o)) = (&hook.template, &hook.output) {
+                php::hooks::apply_template(t, o, &root, &win_path(&php_dir), &state.paths.backups)?;
+            }
+        }
+    }
+    Ok(status)
+}
+
+// ---- nuke ---------------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn preview_nuke(app: AppHandle) -> CmdResult<NukePreview> {
+    blocking(app, nuke_ops::preview).await
+}
+
+#[tauri::command]
+pub async fn nuke(app: AppHandle) -> CmdResult<NukeReport> {
+    blocking(app, |s| {
+        let _op = s.try_op()?;
+        nuke_ops::run(s)
+    })
+    .await
+}
+
+// ---- logs / scripts -----------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn read_log(app: AppHandle, source_id: String, offset: Option<u64>, max_bytes: Option<u64>) -> CmdResult<LogChunk> {
+    blocking(app, move |state| {
+        let sources: Vec<LogSource> = state.entries().into_iter().flat_map(|e| e.info.logs).collect();
+        let src = logs::resolve_source(&sources, &source_id)?;
+        logs::read_chunk(Path::new(&src.path), offset, max_bytes.map(|m| m.min(logs::MAX_CHUNK_BYTES)))
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn list_scripts(state: State<'_, AppState>) -> CmdResult<Vec<ScriptInfo>> {
+    Ok(scripts::discover(&state.paths.scripts))
+}
+
+#[tauri::command]
+pub async fn run_script(app: AppHandle, name: String) -> CmdResult<ScriptResult> {
+    blocking(app, move |s| {
+        let php_dir = current_php_dir(s);
+        scripts::run(&name, &s.paths.scripts, &s.paths.logs, &s.root(), php_dir.as_deref())
+    })
+    .await
+}
+
+// ---- open_path ----------------------------------------------------------------------------
+
+/// What `open_path` is willing to do with a target.
+#[derive(Debug, PartialEq, Eq)]
+pub enum OpenKind {
+    Url,
+    Dir,
+    File,
+}
+
+/// Only `http://127.0.0.1[:port][/path]` and `http://localhost[:port][/path]` URLs, existing
+/// directories and existing files. `exists` is injectable for tests: `(is_dir, is_file)`.
+pub fn classify_target(target: &str, exists: &dyn Fn(&str) -> (bool, bool)) -> CmdResult<OpenKind> {
+    let t = target.trim();
+    if t.is_empty() || t.chars().any(char::is_control) {
+        return Err(CmdError::invalid("empty or malformed target"));
+    }
+    if let Some(rest) = t.strip_prefix("http://") {
+        let host_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+        let authority = &rest[..host_end];
+        let (host, port) = authority.split_once(':').map_or((authority, None), |(h, p)| (h, Some(p)));
+        let host_ok = host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1";
+        let port_ok = port.is_none_or(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+        let safe = t.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~:/?#[]@!$'()*+,;=%".contains(&b));
+        return if host_ok && port_ok && safe { Ok(OpenKind::Url) } else { Err(CmdError::invalid("only http://127.0.0.1 and http://localhost URLs can be opened")) };
+    }
+    if t.contains("://") {
+        return Err(CmdError::invalid("only local folders, files and http://127.0.0.1 / http://localhost URLs can be opened"));
+    }
+    match exists(t) {
+        (true, _) => Ok(OpenKind::Dir),
+        (_, true) => Ok(OpenKind::File),
+        _ => Err(CmdError::not_found(format!("{t} does not exist"))),
+    }
+}
+
+#[tauri::command]
+pub async fn open_path(target: String) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || open_path_blocking(&target))
+        .await
+        .map_err(|e| CmdError::Io(format!("background task failed: {e}")))?
+}
+
+fn open_path_blocking(target: &str) -> CmdResult<()> {
+    let kind = classify_target(target, &|p| {
+        let p = Path::new(p);
+        (p.is_dir(), p.is_file())
+    })?;
+    let t = target.trim();
+    let sysroot = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from);
+    let mut cmd = std::process::Command::new(sysroot.join("explorer.exe"));
+    match kind {
+        // explorer parses its own command line: the quotes must reach it verbatim
+        OpenKind::File => cmd.raw_arg(format!("/select,\"{t}\"")),
+        OpenKind::Dir | OpenKind::Url => cmd.arg(t),
+    };
+    cmd.spawn().map_err(|e| CmdError::win32(format!("cannot open {t}: {e}")))?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{AppPaths, KilnJson};
+
+    fn apache_fixture(laragon: bool) -> (tempfile::TempDir, tempfile::TempDir, AppState) {
+        let root = tempfile::tempdir().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let d = root.path().join("bin/php/php-8.4.0-nts");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("php.exe"), "").unwrap();
+        std::fs::write(d.join("php-cgi.exe"), "").unwrap();
+        let conf = root.path().join("bin/apache/httpd-2.4.0/conf");
+        std::fs::create_dir_all(&conf).unwrap();
+        std::fs::write(conf.join("httpd.conf"), "Listen 80
+").unwrap();
+        std::fs::create_dir_all(root.path().join("bin/apache/httpd-2.4.0/bin")).unwrap();
+        if laragon {
+            std::fs::create_dir_all(root.path().join("usr")).unwrap();
+            std::fs::write(root.path().join("usr/laragon.ini"), "[php]
+Version=php-8.4.0-nts
+").unwrap();
+        }
+        let paths = AppPaths::from_home(home.path().to_path_buf(), false);
+        crate::seed::seed_defaults(&paths).unwrap();
+        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default() });
+        (root, home, state)
+    }
+
+    #[test]
+    fn apache_include_is_refused_in_laragon_mode_and_touches_nothing() {
+        let (root, _h, state) = apache_fixture(true);
+        let conf = root.path().join("bin/apache/httpd-2.4.0/conf/httpd.conf");
+        let err = ensure_apache_include_op(&state).unwrap_err();
+        assert!(matches!(err, CmdError::Invalid(_)), "{err:?}");
+        assert_eq!(std::fs::read_to_string(conf).unwrap(), "Listen 80
+");
+        assert!(!root.path().join("etc/kiln/apache-php.conf").exists());
+    }
+
+    #[test]
+    fn apache_include_in_standalone_mode_renders_the_template() {
+        let (root, _h, state) = apache_fixture(false);
+        let st = ensure_apache_include_op(&state).unwrap();
+        assert!(st.included);
+        assert!(root.path().join("etc/kiln/apache-php.conf").is_file());
+    }
+
+    fn fs(p: &str) -> (bool, bool) {
+        match p {
+            "C:\\dir" => (true, false),
+            "C:\\dir\\a.log" => (false, true),
+            _ => (false, false),
+        }
+    }
+
+    #[test]
+    fn open_path_allows_only_local_targets() {
+        assert_eq!(classify_target("http://127.0.0.1:8025/", &fs).unwrap(), OpenKind::Url);
+        assert_eq!(classify_target("http://localhost", &fs).unwrap(), OpenKind::Url);
+        assert_eq!(classify_target("http://localhost:80/x?y=1", &fs).unwrap(), OpenKind::Url);
+        assert_eq!(classify_target("C:\\dir", &fs).unwrap(), OpenKind::Dir);
+        assert_eq!(classify_target("C:\\dir\\a.log", &fs).unwrap(), OpenKind::File);
+        for bad in [
+            "http://evil.com",
+            "http://localhost.evil.com/",
+            "http://127.0.0.1.evil.com/",
+            "http://localhost:80@evil.com/",
+            "https://localhost/",
+            "file:///C:/Windows/notepad.exe",
+            "ms-msdt:/id",
+            "http://127.0.0.1:80/a b",
+            "http://localhost:/x",
+            "",
+            "C:\\nope",
+        ] {
+            assert!(classify_target(bad, &fs).is_err(), "{bad} must be refused");
+        }
+    }
+}

@@ -1,0 +1,8 @@
+name = "memcached"
+label = "Memcached"
+enabled = false
+order = 50
+bin = "{root}/bin/memcached/{version}/memcached.exe"
+args = ["-p", "11211", "-U", "0", "-l", "127.0.0.1"]
+port = 11211
+health = "tcp"

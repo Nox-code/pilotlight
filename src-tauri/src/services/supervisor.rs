@@ -1,0 +1,718 @@
+//! Process supervisor: starts services inside Job Objects, captures their console output,
+//! watches health, stops them gracefully when it is safe to, and reports state changes.
+//!
+//! Lock discipline: the entry map is never held across IO that can block (health probes,
+//! waiting for processes, the change callback).
+
+use std::collections::HashMap;
+use std::fs::OpenOptions;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+
+use crate::error::{CmdError, CmdResult};
+use crate::services::health;
+use crate::services::job::{spawn_in_job, Job};
+use crate::services::manifest::{ResolvedService, ResolvedStop};
+use crate::types::{HealthKind, ServiceState, ServiceStatus};
+use crate::util::fs::now_ms;
+
+/// Console logs are rotated (to `<name>.1`) when they exceed this at start.
+pub const MAX_CONSOLE_BYTES: u64 = 5 * 1024 * 1024;
+const POLL: Duration = Duration::from_millis(250);
+/// How long to wait for a job to empty after `TerminateJobObject` before reporting stopped.
+const TERMINATE_WAIT: Duration = Duration::from_secs(3);
+
+pub type ChangeFn = dyn Fn(&[ServiceStatus]) + Send + Sync;
+/// Looks up which PID listens on a port (the caller owns the `ports` module).
+pub type PortOwner<'a> = &'a dyn Fn(u16) -> Option<u32>;
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+struct Entry {
+    state: ServiceState,
+    started_at: Option<u64>,
+    last_error: Option<String>,
+    child: Option<Child>,
+    job: Option<Arc<Job>>,
+    generation: u64,
+    console_log: PathBuf,
+}
+
+impl Entry {
+    fn status(&self, name: &str) -> ServiceStatus {
+        ServiceStatus {
+            name: name.to_string(),
+            state: self.state,
+            pid: self.child.as_ref().map(Child::id),
+            started_at: self.started_at,
+            last_error: self.last_error.clone(),
+        }
+    }
+
+    fn job_pids(&self) -> Vec<u32> {
+        self.job.as_ref().map(|j| j.pids()).unwrap_or_default()
+    }
+
+    /// `Some(reason)` once the root process has exited and nothing is left in the job.
+    fn exit_reason(&mut self) -> Option<String> {
+        let code = match self.child.as_mut()?.try_wait() {
+            Ok(Some(status)) => status.code(),
+            Ok(None) => return None,
+            Err(e) => return Some(format!("lost track of the process: {e}")),
+        };
+        if !self.job_pids().is_empty() {
+            return None; // the root left but descendants still run
+        }
+        Some(match code {
+            Some(c) => format!("exited with code {c}"),
+            None => "exited".to_string(),
+        })
+    }
+}
+
+/// A snapshot of one managed (started by Kiln) service.
+#[derive(Debug, Clone)]
+pub struct Managed {
+    pub name: String,
+    pub state: ServiceState,
+    pub root_pid: Option<u32>,
+    pub pids: Vec<u32>,
+    pub started_at: Option<u64>,
+}
+
+struct Inner {
+    entries: Mutex<HashMap<String, Entry>>,
+    on_change: Mutex<Option<Arc<ChangeFn>>>,
+    next_generation: AtomicU64,
+}
+
+#[derive(Clone)]
+pub struct Supervisor {
+    inner: Arc<Inner>,
+}
+
+impl Default for Supervisor {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Supervisor {
+    pub fn new() -> Self {
+        Supervisor {
+            inner: Arc::new(Inner { entries: Mutex::new(HashMap::new()), on_change: Mutex::new(None), next_generation: AtomicU64::new(1) }),
+        }
+    }
+
+    /// Registers the callback invoked (outside any lock) after every state change.
+    pub fn set_on_change(&self, f: impl Fn(&[ServiceStatus]) + Send + Sync + 'static) {
+        *lock(&self.inner.on_change) = Some(Arc::new(f));
+    }
+
+    // ---- queries ------------------------------------------------------------------------
+
+    /// Statuses of every service Kiln has started (running, starting, stopping or crashed).
+    pub fn statuses(&self) -> Vec<ServiceStatus> {
+        statuses_of(&self.inner)
+    }
+
+    /// Status of one service; `stopped` if Kiln is not managing it.
+    pub fn status(&self, name: &str) -> ServiceStatus {
+        lock(&self.inner.entries).get(name).map(|e| e.status(name)).unwrap_or_else(|| stopped_status(name))
+    }
+
+    /// PIDs currently in the service's job (empty if not managed).
+    pub fn job_pids(&self, name: &str) -> Vec<u32> {
+        lock(&self.inner.entries).get(name).map(Entry::job_pids).unwrap_or_default()
+    }
+
+    /// Names in the `starting` or `running` state.
+    pub fn running_names(&self) -> Vec<String> {
+        let mut v: Vec<String> =
+            lock(&self.inner.entries).iter().filter(|(_, e)| matches!(e.state, ServiceState::Starting | ServiceState::Running)).map(|(n, _)| n.clone()).collect();
+        v.sort();
+        v
+    }
+
+    /// Every entry with its root PID and job PIDs (for the monitor).
+    pub fn managed(&self) -> Vec<Managed> {
+        let mut v: Vec<Managed> = lock(&self.inner.entries)
+            .iter()
+            .map(|(n, e)| Managed {
+                name: n.clone(),
+                state: e.state,
+                root_pid: e.child.as_ref().map(Child::id),
+                pids: e.job_pids(),
+                started_at: e.started_at,
+            })
+            .collect();
+        v.sort_by(|a, b| a.name.cmp(&b.name));
+        v
+    }
+
+    // ---- start --------------------------------------------------------------------------
+
+    pub fn start(&self, svc: &ResolvedService) -> CmdResult<ServiceStatus> {
+        if let Some(e) = lock(&self.inner.entries).get(&svc.name) {
+            if matches!(e.state, ServiceState::Starting | ServiceState::Running | ServiceState::Stopping) {
+                return Err(CmdError::Busy(format!("{} is already {:?}", svc.label, e.state).to_lowercase()));
+            }
+        }
+        if !svc.bin.is_file() {
+            return Err(CmdError::not_found(format!("{} not found: {}", svc.label, svc.bin.display())));
+        }
+
+        if let Some(dir) = svc.console_log.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        rotate_if_large(&svc.console_log, MAX_CONSOLE_BYTES)?;
+        let mut log = OpenOptions::new().create(true).append(true).open(&svc.console_log)?;
+        writeln!(log, "\n=== kiln: starting {} at {} ===", svc.name, now_ms())?;
+        let log_err = log.try_clone()?;
+
+        if let Some(pid_file) = &svc.pid_file {
+            let _ = std::fs::remove_file(pid_file); // stale pid files make apache/nginx refuse to start
+        }
+
+        let mut cmd = Command::new(&svc.bin);
+        cmd.args(&svc.args).envs(&svc.env).stdin(Stdio::null()).stdout(Stdio::from(log)).stderr(Stdio::from(log_err));
+        if svc.cwd.is_dir() {
+            cmd.current_dir(&svc.cwd);
+        }
+        let (child, job) = spawn_in_job(&mut cmd).map_err(|e| CmdError::Io(format!("cannot start {}: {e}", svc.label)))?;
+
+        let generation = self.inner.next_generation.fetch_add(1, Ordering::Relaxed);
+        let status = {
+            let mut g = lock(&self.inner.entries);
+            let entry = Entry {
+                state: ServiceState::Starting,
+                started_at: Some(now_ms()),
+                last_error: None,
+                child: Some(child),
+                job: Some(Arc::new(job)),
+                generation,
+                console_log: svc.console_log.clone(),
+            };
+            let status = entry.status(&svc.name);
+            g.insert(svc.name.clone(), entry);
+            status
+        };
+        emit(&self.inner);
+
+        let inner = self.inner.clone();
+        let (name, kind, port, path, timeout) = (svc.name.clone(), svc.health, svc.port, svc.health_path.clone(), svc.start_timeout_ms);
+        std::thread::Builder::new()
+            .name(format!("kiln-health-{name}"))
+            .spawn(move || health_loop(inner, name, generation, kind, port, path, timeout))
+            .map_err(|e| CmdError::Io(format!("cannot start health thread: {e}")))?;
+        Ok(status)
+    }
+
+    // ---- stop ---------------------------------------------------------------------------
+
+    /// Stops a service: the manifest's graceful `[stop]` command first (only if the process
+    /// listening on the service port belongs to our job, when `require_port_owner`), then a
+    /// job terminate. A crashed entry is just acknowledged (cleared).
+    pub fn stop(&self, svc: &ResolvedService, port_owner: PortOwner) -> CmdResult<ServiceStatus> {
+        let (job, child) = {
+            let mut g = lock(&self.inner.entries);
+            let Some(e) = g.get_mut(&svc.name) else { return Ok(stopped_status(&svc.name)) };
+            match e.state {
+                ServiceState::Stopping => return Err(CmdError::Busy(format!("{} is already stopping", svc.label))),
+                ServiceState::Crashed | ServiceState::Stopped | ServiceState::External => {
+                    g.remove(&svc.name);
+                    drop(g);
+                    emit(&self.inner);
+                    return Ok(stopped_status(&svc.name));
+                }
+                ServiceState::Starting | ServiceState::Running => {}
+            }
+            e.state = ServiceState::Stopping;
+            (e.job.clone(), e.child.take())
+        };
+        emit(&self.inner);
+
+        if let (Some(job), Some(stop)) = (&job, &svc.stop) {
+            let owner_ok = !stop.require_port_owner || svc.port.and_then(port_owner).is_some_and(|pid| job.pids().contains(&pid));
+            if owner_ok {
+                run_stop_command(stop, job);
+            }
+        }
+        if let Some(job) = &job {
+            job.terminate();
+            wait_job_empty(job, TERMINATE_WAIT);
+        }
+        if let Some(mut child) = child {
+            let _ = child.wait();
+        }
+
+        lock(&self.inner.entries).remove(&svc.name);
+        emit(&self.inner);
+        Ok(stopped_status(&svc.name))
+    }
+
+    /// Stops everything Kiln started, highest `order` first. Services without a matching
+    /// manifest are terminated directly.
+    pub fn stop_everything(&self, services: &[ResolvedService], port_owner: PortOwner) {
+        let mut names: Vec<String> = lock(&self.inner.entries).keys().cloned().collect();
+        let order_of = |n: &String| services.iter().find(|s| &s.name == n).map_or(0, |s| s.order);
+        names.sort_by(|a, b| order_of(b).cmp(&order_of(a)).then_with(|| a.cmp(b)));
+        for name in names {
+            match services.iter().find(|s| s.name == name) {
+                Some(svc) => {
+                    let _ = self.stop(svc, port_owner);
+                }
+                None => self.terminate_unchecked(&name),
+            }
+        }
+    }
+
+    /// Terminates a managed service by name without a manifest (no graceful stop command) and
+    /// forgets it. Used when its manifest no longer resolves.
+    pub fn terminate_unchecked(&self, name: &str) {
+        let removed = lock(&self.inner.entries).remove(name);
+        if let Some(mut e) = removed {
+            if let Some(j) = &e.job {
+                j.terminate();
+                wait_job_empty(j, TERMINATE_WAIT);
+            }
+            if let Some(c) = e.child.as_mut() {
+                let _ = c.wait();
+            }
+        }
+        emit(&self.inner);
+    }
+
+    // ---- exits --------------------------------------------------------------------------
+
+    /// Detects `running` services whose process tree is gone and marks them `crashed`.
+    /// Returns their names. Call about once a second.
+    pub fn poll_exits(&self) -> Vec<String> {
+        let mut pending = Vec::new();
+        {
+            let mut g = lock(&self.inner.entries);
+            for (name, e) in g.iter_mut() {
+                if e.state != ServiceState::Running {
+                    continue;
+                }
+                if let Some(reason) = e.exit_reason() {
+                    pending.push(begin_crash(name, e, format!("{reason} unexpectedly")));
+                }
+            }
+        }
+        if pending.is_empty() {
+            return Vec::new();
+        }
+        emit(&self.inner); // crashed is visible at once; the slow cleanup runs outside the lock
+        let mut crashed: Vec<String> = pending.iter().map(|c| c.name.clone()).collect();
+        for c in pending {
+            finish_crash(&self.inner, c);
+        }
+        emit(&self.inner);
+        crashed.sort();
+        crashed
+    }
+}
+
+fn stopped_status(name: &str) -> ServiceStatus {
+    ServiceStatus { name: name.to_string(), state: ServiceState::Stopped, pid: None, started_at: None, last_error: None }
+}
+
+fn statuses_of(inner: &Inner) -> Vec<ServiceStatus> {
+    let mut v: Vec<ServiceStatus> = lock(&inner.entries).iter().map(|(n, e)| e.status(n)).collect();
+    v.sort_by(|a, b| a.name.cmp(&b.name));
+    v
+}
+
+fn emit(inner: &Inner) {
+    let cb = lock(&inner.on_change).clone();
+    if let Some(cb) = cb {
+        let list = statuses_of(inner);
+        cb(&list);
+    }
+}
+
+/// The slow half of a crash, detached from the entry so it can run without the entries lock.
+struct Crash {
+    name: String,
+    generation: u64,
+    reason: String,
+    job: Option<Arc<Job>>,
+    child: Option<Child>,
+    console_log: PathBuf,
+}
+
+/// Under the lock: marks the entry crashed (reason only) and takes its job and child.
+fn begin_crash(name: &str, e: &mut Entry, reason: String) -> Crash {
+    e.state = ServiceState::Crashed;
+    e.last_error = Some(reason.clone());
+    Crash { name: name.to_string(), generation: e.generation, reason, job: e.job.take(), child: e.child.take(), console_log: e.console_log.clone() }
+}
+
+/// Outside the lock: kills what is left of the job, reaps the child, then records the reason
+/// plus the last console lines (unless the entry was replaced meanwhile).
+fn finish_crash(inner: &Inner, c: Crash) {
+    if let Some(j) = &c.job {
+        j.terminate();
+        wait_job_empty(j, TERMINATE_WAIT);
+    }
+    if let Some(mut child) = c.child {
+        let _ = child.wait();
+    }
+    let tail = tail_lines(&c.console_log, 20);
+    let message = if tail.is_empty() { c.reason } else { format!("{}\n{tail}", c.reason) };
+    if let Some(e) = lock(&inner.entries).get_mut(&c.name) {
+        if e.generation == c.generation && e.state == ServiceState::Crashed {
+            e.last_error = Some(message);
+        }
+    }
+}
+
+/// Waits (bounded) until the job has no processes left.
+fn wait_job_empty(job: &Job, max: Duration) {
+    let deadline = Instant::now() + max;
+    while !job.pids().is_empty() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+fn health_loop(inner: Arc<Inner>, name: String, generation: u64, kind: HealthKind, port: Option<u16>, path: String, timeout_ms: u64) {
+    let started = Instant::now();
+    loop {
+        std::thread::sleep(POLL);
+
+        // Is this attempt still current, and is the process alive?
+        {
+            let mut g = lock(&inner.entries);
+            let Some(e) = g.get_mut(&name) else { return };
+            if e.generation != generation || e.state != ServiceState::Starting {
+                return;
+            }
+            if let Some(reason) = e.exit_reason() {
+                let crash = begin_crash(&name, e, format!("{reason} during startup"));
+                drop(g);
+                emit(&inner);
+                finish_crash(&inner, crash);
+                emit(&inner);
+                return;
+            }
+        }
+
+        let healthy = match (kind, port) {
+            (HealthKind::Tcp, Some(p)) => health::tcp(p),
+            (HealthKind::Http, Some(p)) => health::http(p, &path),
+            _ => true, // process: alive is enough
+        };
+        let timed_out = !healthy && started.elapsed() >= Duration::from_millis(timeout_ms);
+
+        if healthy || timed_out {
+            let crash = {
+                let mut g = lock(&inner.entries);
+                let Some(e) = g.get_mut(&name) else { return };
+                if e.generation != generation || e.state != ServiceState::Starting {
+                    return;
+                }
+                if healthy {
+                    e.state = ServiceState::Running;
+                    None
+                } else {
+                    Some(begin_crash(&name, e, format!("did not become healthy within {timeout_ms} ms")))
+                }
+            };
+            emit(&inner);
+            if let Some(crash) = crash {
+                finish_crash(&inner, crash);
+                emit(&inner);
+            }
+            return;
+        }
+    }
+}
+
+/// Runs the graceful stop command and waits for the job to empty (or the timeout).
+fn run_stop_command(stop: &ResolvedStop, job: &Job) {
+    let mut cmd = Command::new(&stop.bin);
+    cmd.args(&stop.args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW);
+    let Ok(mut child) = cmd.spawn() else { return };
+    let deadline = Instant::now() + Duration::from_millis(stop.timeout_ms);
+    while Instant::now() < deadline && !job.pids().is_empty() {
+        // a stop command that failed will not make the service exit: fall through to terminate
+        if matches!(child.try_wait(), Ok(Some(status)) if !status.success()) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Renames `path` to `<path>.1` (replacing an older one) when it is larger than `max`.
+pub fn rotate_if_large(path: &Path, max: u64) -> std::io::Result<bool> {
+    match std::fs::metadata(path) {
+        Ok(m) if m.len() > max => {
+            let mut rotated = path.as_os_str().to_owned();
+            rotated.push(".1");
+            std::fs::rename(path, rotated)?;
+            Ok(true)
+        }
+        _ => Ok(false),
+    }
+}
+
+/// The last `n` lines of a file (reads at most the final 64 KiB), lossy UTF-8.
+pub fn tail_lines(path: &Path, n: usize) -> String {
+    let Ok(mut f) = std::fs::File::open(path) else { return String::new() };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let start = len.saturating_sub(64 * 1024);
+    if f.seek(SeekFrom::Start(start)).is_err() {
+        return String::new();
+    }
+    let mut buf = Vec::new();
+    if f.read_to_end(&mut buf).is_err() {
+        return String::new();
+    }
+    let text = String::from_utf8_lossy(&buf);
+    let lines: Vec<&str> = text.lines().collect();
+    let skip = lines.len().saturating_sub(n);
+    lines[skip..].join("\n")
+}
+
+/// A minimal resolved service for tests (also used by the lifecycle tests).
+#[cfg(test)]
+pub(crate) fn test_service(dir: &Path, name: &str, bin: &str, args: &[&str]) -> ResolvedService {
+    ResolvedService {
+        name: name.into(),
+        label: name.into(),
+        enabled: true,
+        order: 0,
+        version: None,
+        versions_dir: None,
+        laragon_section: name.into(),
+        bin: bin.into(),
+        args: args.iter().map(|s| s.to_string()).collect(),
+        cwd: dir.to_path_buf(),
+        port: None,
+        extra_ports: vec![],
+        health: HealthKind::Process,
+        health_path: "/".into(),
+        start_timeout_ms: 5000,
+        env: std::collections::BTreeMap::new(),
+        pid_file: None,
+        main_config: None,
+        stop: None,
+        logs: vec![],
+        console_log: dir.join("logs").join(format!("{name}.console.log")),
+        service_dir: None,
+        php_hooks: vec![],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    const PING: &str = "C:\\Windows\\System32\\PING.EXE";
+    const CMD: &str = "C:\\Windows\\System32\\cmd.exe";
+
+    fn svc(dir: &Path, name: &str, bin: &str, args: &[&str]) -> ResolvedService {
+        test_service(dir, name, bin, args)
+    }
+
+    fn ping(dir: &Path, name: &str) -> ResolvedService {
+        svc(dir, name, PING, &["-n", "30", "127.0.0.1"])
+    }
+
+    fn wait_for(what: &str, mut f: impl FnMut() -> bool) {
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_secs(10) {
+            if f() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!("timed out waiting for {what}");
+    }
+
+    fn no_owner(_: u16) -> Option<u32> {
+        None
+    }
+
+    #[test]
+    fn rotation_and_tail() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.console.log");
+        assert!(!rotate_if_large(&p, 10).unwrap()); // missing file
+        std::fs::write(&p, "l1\nl2\nl3\nl4\n").unwrap();
+        assert!(!rotate_if_large(&p, 100).unwrap());
+        assert_eq!(tail_lines(&p, 2), "l3\nl4");
+        assert_eq!(tail_lines(&p, 50), "l1\nl2\nl3\nl4");
+        assert!(rotate_if_large(&p, 5).unwrap());
+        assert!(!p.exists());
+        assert_eq!(std::fs::read_to_string(dir.path().join("a.console.log.1")).unwrap(), "l1\nl2\nl3\nl4\n");
+        assert_eq!(tail_lines(&p, 3), "");
+    }
+
+    #[test]
+    fn start_runs_stop_cleans_and_reports_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = ping(dir.path(), "pinger");
+        let pid_file = dir.path().join("stale.pid");
+        std::fs::write(&pid_file, "999").unwrap();
+        s.pid_file = Some(pid_file.clone());
+
+        let sup = Supervisor::new();
+        let seen = Arc::new(Mutex::new(Vec::<ServiceState>::new()));
+        let seen2 = seen.clone();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls2 = calls.clone();
+        sup.set_on_change(move |list| {
+            calls2.fetch_add(1, Ordering::Relaxed);
+            if let Some(st) = list.first() {
+                seen2.lock().unwrap().push(st.state);
+            }
+        });
+
+        let st = sup.start(&s).unwrap();
+        assert_eq!(st.state, ServiceState::Starting);
+        assert!(!pid_file.exists(), "stale pid file must be deleted");
+        assert!(matches!(sup.start(&s), Err(CmdError::Busy(_))));
+
+        wait_for("running", || sup.status("pinger").state == ServiceState::Running);
+        assert!(!sup.job_pids("pinger").is_empty());
+        assert_eq!(sup.running_names(), ["pinger"]);
+        let m = sup.managed();
+        assert_eq!(m.len(), 1);
+        assert_eq!(m[0].root_pid, sup.status("pinger").pid);
+        assert!(std::fs::read_to_string(&s.console_log).unwrap().contains("=== kiln: starting pinger"));
+
+        let st = sup.stop(&s, &no_owner).unwrap();
+        assert_eq!(st.state, ServiceState::Stopped);
+        assert!(sup.job_pids("pinger").is_empty());
+        assert!(sup.statuses().is_empty());
+        assert!(sup.running_names().is_empty());
+
+        let seen = seen.lock().unwrap();
+        assert!(seen.contains(&ServiceState::Starting) && seen.contains(&ServiceState::Running) && seen.contains(&ServiceState::Stopping));
+        assert!(calls.load(Ordering::Relaxed) >= 4);
+    }
+
+    #[test]
+    fn immediate_exit_is_crashed_with_code_and_log_tail() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = svc(dir.path(), "boom", CMD, &["/c", "echo kaboom-line & exit 3"]);
+        let sup = Supervisor::new();
+        sup.start(&s).unwrap();
+        wait_for("crashed with log tail", || {
+            let st = sup.status("boom");
+            st.state == ServiceState::Crashed && st.last_error.is_some_and(|e| e.contains("kaboom-line"))
+        });
+        let err = sup.status("boom").last_error.unwrap();
+        assert!(err.contains("code 3"), "{err}");
+        assert!(err.contains("kaboom-line"), "{err}");
+        // stopping a crashed service just clears it
+        assert_eq!(sup.stop(&s, &no_owner).unwrap().state, ServiceState::Stopped);
+        assert!(sup.statuses().is_empty());
+    }
+
+    #[test]
+    fn missing_binary_is_not_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = svc(dir.path(), "ghost", "C:\\definitely\\not\\here.exe", &[]);
+        assert!(matches!(Supervisor::new().start(&s), Err(CmdError::NotFound(_))));
+    }
+
+    #[test]
+    fn unexpected_exit_of_a_running_service_is_detected() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = ping(dir.path(), "victim");
+        let sup = Supervisor::new();
+        sup.start(&s).unwrap();
+        wait_for("running", || sup.status("victim").state == ServiceState::Running);
+        assert!(sup.poll_exits().is_empty());
+
+        // kill it behind the supervisor's back
+        lock(&sup.inner.entries).get("victim").unwrap().job.as_ref().unwrap().terminate();
+        let mut crashed = Vec::new();
+        wait_for("poll_exits to notice", || {
+            crashed = sup.poll_exits();
+            !crashed.is_empty()
+        });
+        assert_eq!(crashed, ["victim"]);
+        assert_eq!(sup.status("victim").state, ServiceState::Crashed);
+        assert!(sup.status("victim").last_error.unwrap().contains("unexpectedly"));
+        // a crashed service can be started again
+        sup.start(&s).unwrap();
+        wait_for("running again", || sup.status("victim").state == ServiceState::Running);
+        sup.stop_everything(&[s], &no_owner);
+        assert!(sup.statuses().is_empty());
+    }
+
+    #[test]
+    fn failing_stop_command_falls_through_to_terminate_quickly() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = ping(dir.path(), "failstop");
+        s.stop = Some(ResolvedStop { bin: CMD.into(), args: vec!["/c".into(), "exit".into(), "1".into()], timeout_ms: 20_000, require_port_owner: false });
+        let sup = Supervisor::new();
+        sup.start(&s).unwrap();
+        wait_for("running", || sup.status("failstop").state == ServiceState::Running);
+        let t = Instant::now();
+        sup.stop(&s, &no_owner).unwrap();
+        assert!(t.elapsed() < Duration::from_secs(10), "waited out the stop timeout: {:?}", t.elapsed());
+        assert!(sup.job_pids("failstop").is_empty());
+        assert!(sup.statuses().is_empty());
+    }
+
+    #[test]
+    fn terminate_unchecked_kills_a_service_without_a_manifest() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = ping(dir.path(), "orphan");
+        let sup = Supervisor::new();
+        sup.start(&s).unwrap();
+        wait_for("running", || sup.status("orphan").state == ServiceState::Running);
+        let job = lock(&sup.inner.entries).get("orphan").unwrap().job.clone().unwrap();
+        sup.terminate_unchecked("orphan");
+        assert!(job.pids().is_empty());
+        assert!(sup.statuses().is_empty());
+    }
+
+    #[test]
+    fn graceful_stop_runs_only_when_port_owner_is_in_the_job() {
+        let dir = tempfile::tempdir().unwrap();
+        let marker = dir.path().join("stop-ran.txt");
+        let stop = ResolvedStop {
+            bin: CMD.into(),
+            args: vec!["/c".into(), "type".into(), "nul".into(), ">".into(), marker.to_string_lossy().into_owned()],
+            timeout_ms: 300,
+            require_port_owner: true,
+        };
+        let mut s = ping(dir.path(), "guarded");
+        s.port = Some(45999);
+        s.stop = Some(stop);
+        let sup = Supervisor::new();
+
+        // owner is somebody else (think MySQL80): the stop command must NOT run
+        sup.start(&s).unwrap();
+        wait_for("running", || sup.status("guarded").state == ServiceState::Running);
+        let foreign = |_: u16| Some(4u32);
+        sup.stop(&s, &foreign).unwrap();
+        assert!(!marker.exists(), "graceful stop ran against a foreign port owner");
+
+        // owner is our own root process: it runs
+        sup.start(&s).unwrap();
+        wait_for("running", || sup.status("guarded").state == ServiceState::Running);
+        let ours = sup.status("guarded").pid.unwrap();
+        sup.stop(&s, &move |_| Some(ours)).unwrap();
+        assert!(marker.exists(), "graceful stop did not run for our own port owner");
+        assert!(sup.job_pids("guarded").is_empty());
+    }
+}

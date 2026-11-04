@@ -1,0 +1,24 @@
+//! Orchestration of the pure/IO layers.
+pub mod lifecycle;
+pub mod monitor_loop;
+pub mod nuke;
+pub mod switch_php;
+
+use std::path::Path;
+
+use crate::env::{self, PathEditOutcome};
+use crate::error::CmdError;
+
+/// Edits the user PATH: `(backups_dir, transform)`. Production uses [`real_path_edit`]; tests
+/// inject fakes so nothing ever touches the real registry.
+pub type PathEditFn<'a> = &'a dyn Fn(&Path, &dyn Fn(&str) -> String) -> Result<PathEditOutcome, CmdError>;
+
+/// The real HKCU Path edit.
+pub fn real_path_edit(backups: &Path, f: &dyn Fn(&str) -> String) -> Result<PathEditOutcome, CmdError> {
+    env::apply_user_path_edit(backups, f)
+}
+
+/// Windows-style spelling of a path (backslashes), as PATH entries are written.
+pub fn win_path(p: &Path) -> String {
+    p.to_string_lossy().replace('/', "\\")
+}

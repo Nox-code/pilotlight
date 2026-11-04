@@ -1,0 +1,11 @@
+# Unversioned: the exe lives directly in bin/mailpit.
+name = "mailpit"
+label = "Mailpit"
+enabled = true
+order = 60
+bin = "{root}/bin/mailpit/mailpit.exe"
+args = ["--listen", "127.0.0.1:8025", "--smtp", "127.0.0.1:1025"]
+cwd = "{root}/bin/mailpit"
+port = 8025
+extra_ports = [1025]
+health = "http"

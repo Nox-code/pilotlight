@@ -1,0 +1,299 @@
+//! DTOs shared with the frontend. Mirrors src/lib/types.ts exactly (camelCase on the wire).
+
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::CmdError;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ServiceState {
+    Stopped,
+    Starting,
+    Running,
+    Stopping,
+    Crashed,
+    External,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HealthKind {
+    Tcp,
+    Http,
+    Process,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    Laragon,
+    Standalone,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppConfig {
+    pub root: String,
+    pub root_valid: bool,
+    pub mode: Mode,
+    pub versions: HashMap<String, String>,
+    pub home: String,
+    pub home_fallback: bool,
+    pub services_dir: String,
+    pub scripts_dir: String,
+    pub logs_dir: String,
+    pub backups_dir: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogSource {
+    pub id: String,
+    pub label: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceInfo {
+    pub name: String,
+    pub label: String,
+    pub enabled: bool,
+    pub order: i32,
+    pub version: Option<String>,
+    pub versions: Vec<String>,
+    pub bin: Option<String>,
+    pub main_config: Option<String>,
+    pub port: Option<u16>,
+    pub extra_ports: Vec<u16>,
+    pub health: HealthKind,
+    pub logs: Vec<LogSource>,
+    pub manifest_path: String,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceStatus {
+    pub name: String,
+    pub state: ServiceState,
+    pub pid: Option<u32>,
+    /// unix ms
+    pub started_at: Option<u64>,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessRef {
+    pub pid: u32,
+    pub name: String,
+    pub exe: Option<String>,
+    /// Windows service name hosting this PID, if any.
+    pub service: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum PortStatus {
+    Free { port: u16 },
+    Ours { port: u16, pid: u32 },
+    Conflict { port: u16, owner: ProcessRef },
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceSample {
+    pub name: String,
+    pub state: ServiceState,
+    pub pids: Vec<u32>,
+    /// % of the whole machine
+    pub cpu: f32,
+    pub mem_bytes: u64,
+    pub uptime_secs: Option<u64>,
+    pub ports: Vec<PortStatus>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonitorTick {
+    pub ts: u64,
+    pub laragon_running: bool,
+    pub cpu_count: u32,
+    pub services: Vec<ServiceSample>,
+    pub total_cpu: f32,
+    pub total_mem_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionResult {
+    pub name: String,
+    pub ok: bool,
+    pub error: Option<CmdError>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionReport {
+    pub results: Vec<ActionResult>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhpVersion {
+    pub folder: String,
+    pub version: String,
+    pub path: String,
+    pub has_cgi: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HookVersion {
+    pub file: String,
+    pub version: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhpState {
+    pub versions: Vec<PhpVersion>,
+    pub selected: Option<String>,
+    pub ini_version: Option<String>,
+    pub hook_versions: Vec<HookVersion>,
+    pub path_versions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhpSwitchReport {
+    pub from: Option<String>,
+    pub to: String,
+    pub stopped: Vec<String>,
+    pub killed: Vec<ProcessRef>,
+    pub path_removed: Vec<String>,
+    pub path_added: String,
+    pub backups: Vec<String>,
+    pub restarted: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PhpStep {
+    Stopping,
+    Killing,
+    Path,
+    Hooks,
+    Config,
+    Restarting,
+    Done,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhpProgress {
+    pub step: PhpStep,
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhpDone {
+    pub ok: bool,
+    pub report: Option<PhpSwitchReport>,
+    pub error: Option<CmdError>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NukePreview {
+    pub targets: Vec<ProcessRef>,
+    pub skipped: Vec<ProcessRef>,
+    pub path_entries: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NukeFailure {
+    pub process: ProcessRef,
+    pub error: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NukeReport {
+    pub killed: Vec<ProcessRef>,
+    pub failed: Vec<NukeFailure>,
+    pub skipped: Vec<ProcessRef>,
+    pub path_removed: Vec<String>,
+    pub path_backup: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogChunk {
+    pub path: String,
+    pub exists: bool,
+    pub offset: u64,
+    pub size: u64,
+    pub text: String,
+    pub reset: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScriptInfo {
+    pub name: String,
+    pub path: String,
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScriptResult {
+    pub name: String,
+    pub exit_code: Option<i32>,
+    pub timed_out: bool,
+    pub output: String,
+    pub duration_ms: u64,
+    pub log_path: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApacheIncludeStatus {
+    pub main_config: Option<String>,
+    pub include_path: String,
+    pub included: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn port_status_is_internally_tagged() {
+        let owner = ProcessRef { pid: 7, name: "mysqld.exe".into(), exe: None, service: Some("MySQL80".into()) };
+        let v = serde_json::to_value(PortStatus::Conflict { port: 3306, owner }).unwrap();
+        assert_eq!(
+            v,
+            json!({ "kind": "conflict", "port": 3306, "owner": { "pid": 7, "name": "mysqld.exe", "exe": null, "service": "MySQL80" } })
+        );
+        assert_eq!(serde_json::to_value(PortStatus::Free { port: 80 }).unwrap(), json!({ "kind": "free", "port": 80 }));
+    }
+
+    #[test]
+    fn camel_case_and_lowercase_enums() {
+        let s = ServiceStatus { name: "a".into(), state: ServiceState::Running, pid: Some(1), started_at: Some(2), last_error: None };
+        let v = serde_json::to_value(s).unwrap();
+        assert_eq!(v["startedAt"], 2);
+        assert_eq!(v["state"], "running");
+        assert_eq!(serde_json::to_value(PhpStep::Hooks).unwrap(), json!("hooks"));
+        assert_eq!(serde_json::to_value(Mode::Standalone).unwrap(), json!("standalone"));
+    }
+}

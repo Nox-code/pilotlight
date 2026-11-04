@@ -1,0 +1,216 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { api, errorMessage } from '../lib/api';
+  import Button from '../lib/components/Button.svelte';
+  import Dialog from '../lib/components/Dialog.svelte';
+  import EmptyState from '../lib/components/EmptyState.svelte';
+  import Icon from '../lib/components/Icon.svelte';
+  import PhpStepper from '../lib/components/PhpStepper.svelte';
+  import { monitor } from '../lib/stores/monitor.svelte';
+  import { php, phpDrift } from '../lib/stores/php.svelte';
+  import { stack } from '../lib/stores/stack.svelte';
+  import { toasts } from '../lib/stores/toasts.svelte';
+  import type { ApacheIncludeStatus, Mode } from '../lib/types';
+
+  let mode = $state<Mode | null>(null);
+  let include = $state<ApacheIncludeStatus | null>(null);
+  let addingInclude = $state(false);
+  let includeAsk = $state(false);
+  const laragonRunning = $derived(monitor.latest?.laragonRunning ?? false);
+
+  const drift = $derived(php.state ? phpDrift(php.state) : []);
+  const showProgress = $derived(php.switching || php.report !== null || php.error !== null);
+  const errorText = $derived(typeof php.error === 'string' ? php.error : (php.error?.message ?? ''));
+
+  onMount(() => {
+    php.init();
+    void php.refresh();
+    api.getConfig().then(
+      async (c) => {
+        mode = c.mode;
+        if (c.mode === 'standalone') {
+          try {
+            include = await api.apacheIncludeStatus();
+          } catch {
+            include = null;
+          }
+        }
+      },
+      () => (mode = null),
+    );
+  });
+
+  async function addInclude() {
+    addingInclude = true;
+    try {
+      include = await api.ensureApacheInclude();
+      toasts.push('success', 'Include line added to the Apache config.');
+    } catch (e) {
+      toasts.push('error', `Add Include line: ${errorMessage(e)}`);
+    } finally {
+      addingInclude = false;
+      includeAsk = false;
+    }
+  }
+</script>
+
+{#if php.state === null && php.loadError}
+  <EmptyState icon="php" title="Could not read PHP versions">
+    <p>{php.loadError}</p>
+    <div class="mt-3"><Button onclick={() => php.refresh()}>Try again</Button></div>
+  </EmptyState>
+{:else if php.state === null}
+  <p class="text-ash" role="status">Loading PHP versions...</p>
+{:else}
+  {@const st = php.state}
+  <div class="mx-auto flex max-w-3xl flex-col gap-5">
+    {#if mode === 'standalone' && include && !include.included}
+      <div class="flex items-center justify-between gap-4 rounded-panel border border-amber/40 bg-amber-dim px-4 py-3">
+        <p class="text-bisque">
+          Apache does not load Kiln's PHP settings yet. Add one Include line to
+          <span class="mono break-all select-text">{include.mainConfig ?? 'the Apache config'}</span>.
+        </p>
+        <Button variant="primary" disabled={addingInclude || !include.mainConfig} onclick={() => (includeAsk = true)}>Add Include line</Button>
+      </div>
+    {/if}
+
+    {#if drift.length}
+      <div class="rounded-panel border border-amber/40 bg-amber-dim px-4 py-3" role="alert">
+        <p class="flex items-center gap-2 font-semibold text-amber"><Icon name="alert" size={16} /> PHP sources disagree</p>
+        <ul class="mt-1.5 list-disc pl-6 text-bisque">
+          {#each drift as d, i (i)}<li>{d}</li>{/each}
+        </ul>
+        <p class="mt-1.5 text-ash">Switching to a version again brings them back in step.</p>
+      </div>
+    {/if}
+
+    {#if st.versions.length === 0}
+      <EmptyState icon="php" title="No PHP versions found">
+        Put PHP folders in <span class="mono">bin\php</span> under your stack root, then reload.
+        <div class="mt-3"><Button onclick={() => php.refresh()}>Reload</Button></div>
+      </EmptyState>
+    {:else}
+      <section aria-labelledby="php-versions">
+        <h2 id="php-versions" class="mb-2 text-lg">Versions</h2>
+        <ul class="divide-y divide-seam overflow-hidden rounded-panel border border-seam bg-clay">
+          {#each st.versions as v (v.folder)}
+            {@const isActive = v.folder === st.selected}
+            <li class="flex items-center gap-4 px-4 py-3 {isActive ? 'bg-clay-hi' : ''}">
+              <span class="w-1 self-stretch rounded-full {isActive ? 'bg-amber' : 'bg-transparent'}"></span>
+              <div class="min-w-0 flex-1">
+                <p class="flex items-center gap-2">
+                  <span class="text-lg font-semibold">PHP {v.version}</span>
+                  {#if isActive}
+                    <span class="rounded-full bg-amber-dim px-2 py-0.5 text-xs text-amber">Active</span>
+                  {/if}
+                  {#if !v.hasCgi}
+                    <span class="rounded-full bg-ember-dim px-2 py-0.5 text-xs text-ember" title="php-cgi.exe is missing">
+                      No php-cgi
+                    </span>
+                  {/if}
+                </p>
+                <p class="mono truncate text-xs text-dust" title={v.path}>{v.folder}</p>
+              </div>
+              <Button
+                variant={isActive ? 'ghost' : 'secondary'}
+                disabled={isActive || stack.busy || !v.hasCgi || laragonRunning}
+                title={!v.hasCgi ? 'php-cgi.exe is missing' : laragonRunning ? 'Close Laragon first' : undefined}
+                onclick={() => php.requestSwitch(v.folder)}
+              >
+                {isActive ? 'In use' : 'Switch'}
+              </Button>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+
+    {#if showProgress}
+      <section
+        class="rounded-panel border bg-clay p-4 {php.error ? 'border-ember/50' : 'border-seam'}"
+        aria-labelledby="php-switch"
+        aria-live="polite"
+      >
+        <h2 id="php-switch" class="mb-3 text-lg">
+          {php.switching ? `Switching to ${php.target ?? 'PHP'}` : php.error ? 'Switch failed' : `Switched to ${php.report?.to ?? ''}`}
+        </h2>
+        <PhpStepper />
+        {#if php.error}
+          <p class="mt-3 text-ember" role="alert">{errorText}</p>
+        {/if}
+        {#if php.report}
+          {@const r = php.report}
+          <dl class="mt-4 grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1.5 border-t border-seam pt-3 text-sm">
+            <dt class="text-ash">From</dt>
+            <dd class="mono">{r.from ?? 'none'}</dd>
+            <dt class="text-ash">To</dt>
+            <dd class="mono">{r.to}</dd>
+            <dt class="text-ash">PATH entry</dt>
+            <dd class="mono break-all select-text">{r.pathAdded}</dd>
+            {#if r.pathRemoved.length}
+              <dt class="text-ash">PATH removed</dt>
+              <dd class="mono break-all select-text">{r.pathRemoved.join('; ')}</dd>
+            {/if}
+            {#if r.stopped.length}
+              <dt class="text-ash">Stopped</dt>
+              <dd>{r.stopped.join(', ')}</dd>
+            {/if}
+            {#if r.killed.length}
+              <dt class="text-ash">Killed</dt>
+              <dd>{r.killed.map((p) => `${p.name} (${p.pid})`).join(', ')}</dd>
+            {/if}
+            {#if r.restarted.length}
+              <dt class="text-ash">Restarted</dt>
+              <dd>{r.restarted.join(', ')}</dd>
+            {/if}
+            {#if r.backups.length}
+              <dt class="text-ash">Backups</dt>
+              <dd class="mono text-xs break-all select-text">{r.backups.join('; ')}</dd>
+            {/if}
+          </dl>
+          {#each r.warnings as w, i (i)}
+            <p class="mt-2 flex items-start gap-2 text-amber"><Icon name="alert" size={15} /> {w}</p>
+          {/each}
+        {/if}
+        {#if !php.switching}
+          <div class="mt-3 flex justify-end"><Button variant="ghost" onclick={() => php.dismissResult()}>Dismiss</Button></div>
+        {/if}
+      </section>
+    {/if}
+
+    <section aria-labelledby="php-sources">
+      <h2 id="php-sources" class="mb-2 text-lg">Where PHP is set</h2>
+      <dl class="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-1.5 rounded-panel border border-seam bg-kiln p-4 text-sm">
+        <dt class="text-ash">Kiln selection</dt>
+        <dd class="mono">{st.selected ?? 'none'}</dd>
+        {#if mode === 'laragon' || st.iniVersion !== null}
+          <dt class="text-ash">laragon.ini</dt>
+          <dd class="mono">{st.iniVersion ?? 'not set'}</dd>
+        {/if}
+        {#each st.hookVersions as h (h.file)}
+          <dt class="min-w-0 truncate text-ash" title={h.file}>{h.file}</dt>
+          <dd class="mono">{h.version ?? 'not set'}</dd>
+        {/each}
+        <dt class="text-ash">PATH</dt>
+        <dd class="mono">{st.pathVersions.length ? st.pathVersions.join(', ') : 'no PHP entry'}</dd>
+      </dl>
+      <p class="mt-3 text-ash">
+        Open a new terminal to see the change in <span class="mono">php -v</span>. Terminals that are already open
+        keep the old PATH, and VS Code needs a restart.
+      </p>
+    </section>
+  </div>
+{/if}
+
+<Dialog open={includeAsk} title="Add Include line" onclose={() => (includeAsk = false)}>
+  <p>
+    Kiln will add an <code>Include</code> line for <span class="mono break-all">{include?.includePath}</span> to
+    <span class="mono break-all">{include?.mainConfig}</span>.
+  </p>
+  {#snippet footer()}
+    <Button variant="ghost" onclick={() => (includeAsk = false)}>Cancel</Button>
+    <Button variant="primary" disabled={addingInclude || !include?.mainConfig} onclick={addInclude}>
+      Add Include line
+    </Button>
+  {/snippet}
+</Dialog>

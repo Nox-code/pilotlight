@@ -1,0 +1,279 @@
+//! Kiln home resolution (done in step 1) and kiln.json load/save (step 2a).
+//!
+//! PORTABLE layout: all state lives in KILN_HOME, the folder holding kiln.exe, unless the
+//! `KILN_HOME` env var overrides it or the folder is not writable (then `%LOCALAPPDATA%\Kiln`).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::CmdError;
+use crate::types::{AppConfig, Mode};
+
+#[derive(Debug, Clone)]
+pub struct AppPaths {
+    pub home: PathBuf,
+    pub home_fallback: bool,
+    pub config_file: PathBuf,
+    pub services: PathBuf,
+    pub scripts: PathBuf,
+    pub templates: PathBuf,
+    pub backups: PathBuf,
+    pub logs: PathBuf,
+    pub webview: PathBuf,
+}
+
+impl AppPaths {
+    pub fn from_home(home: PathBuf, home_fallback: bool) -> Self {
+        Self {
+            config_file: home.join("kiln.json"),
+            services: home.join("services"),
+            scripts: home.join("scripts"),
+            templates: home.join("templates"),
+            backups: home.join("backups"),
+            logs: home.join("logs"),
+            webview: home.join("webview"),
+            home,
+            home_fallback,
+        }
+    }
+
+    /// Resolves KILN_HOME from the real environment (see module docs) and creates the home
+    /// and webview directories.
+    pub fn resolve() -> Self {
+        let env_home = std::env::var_os("KILN_HOME").filter(|v| !v.is_empty()).map(PathBuf::from);
+        let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
+        let local = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(PathBuf::from);
+        let paths = Self::resolve_with(env_home, exe_dir, local);
+        let _ = std::fs::create_dir_all(&paths.webview);
+        paths
+    }
+
+    /// Pure-ish core of [`resolve`](Self::resolve): picks the first writable candidate.
+    pub fn resolve_with(env_home: Option<PathBuf>, exe_dir: Option<PathBuf>, local_app_data: Option<PathBuf>) -> Self {
+        for candidate in env_home.into_iter().chain(exe_dir) {
+            if is_writable_dir(&candidate) {
+                return Self::from_home(candidate, false);
+            }
+        }
+        let fallback = local_app_data.unwrap_or_else(std::env::temp_dir).join("Kiln");
+        let _ = std::fs::create_dir_all(&fallback);
+        Self::from_home(fallback, true)
+    }
+}
+
+/// The Laragon location probed on first run.
+pub const FIRST_RUN_ROOT: &str = "C:\\laragon";
+
+/// Persisted `kiln.json`. (`types::AppConfig` is the wire DTO built from this.)
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KilnJson {
+    /// Empty string = not configured yet.
+    #[serde(default)]
+    pub root: String,
+    /// Service/php name -> chosen version folder.
+    #[serde(default)]
+    pub versions: BTreeMap<String, String>,
+}
+
+impl KilnJson {
+    pub fn root_path(&self) -> PathBuf {
+        PathBuf::from(&self.root)
+    }
+}
+
+/// First-run default: `candidate` if `candidate\bin` exists, else nothing.
+pub fn first_run_root(candidate: &Path) -> Option<String> {
+    candidate.join("bin").is_dir().then(|| candidate.to_string_lossy().into_owned())
+}
+
+/// Parses kiln.json text.
+pub fn parse(text: &str) -> Result<KilnJson, CmdError> {
+    serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| CmdError::invalid(format!("kiln.json is not valid: {e}")))
+}
+
+/// Loads kiln.json. A missing file gives the first-run default (`first_run` is the Laragon
+/// candidate, normally [`FIRST_RUN_ROOT`]); a corrupt file is an error.
+pub fn load_from(config_file: &Path, first_run: &Path) -> Result<KilnJson, CmdError> {
+    match std::fs::read_to_string(config_file) {
+        Ok(text) => parse(&text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Ok(KilnJson { root: first_run_root(first_run).unwrap_or_default(), versions: BTreeMap::new() })
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Like [`load_from`], but a config that exists and cannot be read or parsed is moved aside to
+/// `<file>.corrupt-<unix ms>` (so the next save cannot silently destroy it) and defaults are used.
+pub fn load_or_quarantine(config_file: &Path, first_run: &Path) -> KilnJson {
+    match load_from(config_file, first_run) {
+        Ok(cfg) => cfg,
+        Err(e) => {
+            let mut aside = config_file.as_os_str().to_owned();
+            aside.push(format!(".corrupt-{}", crate::util::fs::now_ms()));
+            match std::fs::rename(config_file, &aside) {
+                Ok(()) => eprintln!("kiln: {e}; moved it to {}; starting with an empty configuration", Path::new(&aside).display()),
+                Err(re) => eprintln!("kiln: {e}; could not move it aside ({re}); starting with an empty configuration"),
+            }
+            KilnJson::default()
+        }
+    }
+}
+
+pub fn load(paths: &AppPaths) -> Result<KilnJson, CmdError> {
+    load_from(&paths.config_file, Path::new(FIRST_RUN_ROOT))
+}
+
+pub fn save(paths: &AppPaths, cfg: &KilnJson) -> std::io::Result<()> {
+    save_to(&paths.config_file, cfg)
+}
+
+pub fn save_to(config_file: &Path, cfg: &KilnJson) -> std::io::Result<()> {
+    let mut text = serde_json::to_string_pretty(cfg).map_err(std::io::Error::other)?;
+    text.push('\n');
+    if let Some(dir) = config_file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    crate::util::fs::write_atomic(config_file, text.as_bytes())
+}
+
+/// A root is usable when `{root}\bin` exists.
+pub fn validate_root(root: &Path) -> bool {
+    !root.as_os_str().is_empty() && root.join("bin").is_dir()
+}
+
+/// `laragon` when `{root}\usr\laragon.ini` exists, otherwise `standalone`. Computed on every load.
+pub fn detect_mode(root: &Path) -> Mode {
+    if !root.as_os_str().is_empty() && root.join("usr").join("laragon.ini").is_file() {
+        Mode::Laragon
+    } else {
+        Mode::Standalone
+    }
+}
+
+/// Builds the wire DTO.
+pub fn to_wire(paths: &AppPaths, cfg: &KilnJson) -> AppConfig {
+    let root = cfg.root_path();
+    let s = |p: &Path| p.to_string_lossy().into_owned();
+    AppConfig {
+        root: cfg.root.clone(),
+        root_valid: validate_root(&root),
+        mode: detect_mode(&root),
+        versions: cfg.versions.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        home: s(&paths.home),
+        home_fallback: paths.home_fallback,
+        services_dir: s(&paths.services),
+        scripts_dir: s(&paths.scripts),
+        logs_dir: s(&paths.logs),
+        backups_dir: s(&paths.backups),
+    }
+}
+
+/// Creates the directory if needed and proves it is writable with a probe file.
+fn is_writable_dir(dir: &Path) -> bool {
+    if std::fs::create_dir_all(dir).is_err() {
+        return false;
+    }
+    let probe = dir.join(format!(".kiln-write-probe-{}", std::process::id()));
+    let ok = std::fs::write(&probe, b"").is_ok();
+    let _ = std::fs::remove_file(&probe);
+    ok
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn corrupt_config_is_moved_aside_and_defaults_used() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("kiln.json");
+        std::fs::write(&f, "{ not json").unwrap();
+        let cfg = load_or_quarantine(&f, &dir.path().join("no-laragon"));
+        assert_eq!(cfg, KilnJson::default());
+        assert!(!f.exists());
+        let moved: Vec<_> = std::fs::read_dir(dir.path()).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(moved.len(), 1);
+        assert!(moved[0].starts_with("kiln.json.corrupt-"), "{moved:?}");
+        assert_eq!(std::fs::read_to_string(dir.path().join(&moved[0])).unwrap(), "{ not json");
+    }
+
+    #[test]
+    fn env_home_wins() {
+        let env = tempfile::tempdir().unwrap();
+        let exe = tempfile::tempdir().unwrap();
+        let p = AppPaths::resolve_with(Some(env.path().to_path_buf()), Some(exe.path().to_path_buf()), None);
+        assert_eq!(p.home, env.path());
+        assert!(!p.home_fallback);
+        assert_eq!(p.config_file, env.path().join("kiln.json"));
+        assert_eq!(p.webview, env.path().join("webview"));
+    }
+
+    #[test]
+    fn exe_dir_used_without_env() {
+        let exe = tempfile::tempdir().unwrap();
+        let p = AppPaths::resolve_with(None, Some(exe.path().to_path_buf()), None);
+        assert_eq!(p.home, exe.path());
+        assert!(!p.home_fallback);
+    }
+
+    #[test]
+    fn first_run_defaults_to_candidate_with_bin() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg_file = dir.path().join("kiln.json");
+        let candidate = dir.path().join("laragon");
+        // no candidate: root unset
+        let c = load_from(&cfg_file, &candidate).unwrap();
+        assert_eq!(c.root, "");
+        std::fs::create_dir_all(candidate.join("bin")).unwrap();
+        let c = load_from(&cfg_file, &candidate).unwrap();
+        assert_eq!(c.root, candidate.to_string_lossy());
+        assert!(c.versions.is_empty());
+    }
+
+    #[test]
+    fn save_then_load_round_trips_and_existing_file_wins() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg_file = dir.path().join("sub").join("kiln.json");
+        let mut c = KilnJson { root: "C:\\kiln".into(), versions: BTreeMap::new() };
+        c.versions.insert("php".into(), "php-8.4.8".into());
+        save_to(&cfg_file, &c).unwrap();
+        let again = load_from(&cfg_file, dir.path()).unwrap();
+        assert_eq!(again, c);
+        let text = std::fs::read_to_string(&cfg_file).unwrap();
+        assert!(text.contains("\"versions\""));
+    }
+
+    #[test]
+    fn parse_tolerates_missing_fields_and_rejects_garbage() {
+        assert_eq!(parse("{}").unwrap(), KilnJson::default());
+        assert_eq!(parse("\u{feff}{\"root\":\"C:\\\\x\"}").unwrap().root, "C:\\x");
+        assert!(matches!(parse("{nope"), Err(CmdError::Invalid(_))));
+    }
+
+    #[test]
+    fn mode_is_detected_from_laragon_ini() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(detect_mode(dir.path()), Mode::Standalone);
+        std::fs::create_dir_all(dir.path().join("bin").join("php").join("php-8.3.1")).unwrap();
+        assert_eq!(detect_mode(dir.path()), Mode::Standalone);
+        assert!(validate_root(dir.path()));
+        std::fs::create_dir_all(dir.path().join("usr")).unwrap();
+        std::fs::write(dir.path().join("usr").join("laragon.ini"), "[php]\r\n").unwrap();
+        assert_eq!(detect_mode(dir.path()), Mode::Laragon);
+        assert_eq!(detect_mode(Path::new("")), Mode::Standalone);
+        assert!(!validate_root(Path::new("")));
+    }
+
+    #[test]
+    fn unwritable_exe_dir_falls_back_to_local_app_data() {
+        let local = tempfile::tempdir().unwrap();
+        let file = tempfile::NamedTempFile::new().unwrap(); // a file, so create_dir_all under it fails
+        let bad = file.path().join("sub");
+        let p = AppPaths::resolve_with(None, Some(bad), Some(local.path().to_path_buf()));
+        assert!(p.home_fallback);
+        assert_eq!(p.home, local.path().join("Kiln"));
+    }
+}

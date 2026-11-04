@@ -1,0 +1,188 @@
+// Mirrors src-tauri/src/types.rs and error.rs exactly (docs/plan.md section 4,
+// with the section 0 standalone/Laragon-adapter and PORTABLE amendments applied).
+
+export type ServiceState = 'stopped' | 'starting' | 'running' | 'stopping' | 'crashed' | 'external';
+export type HealthKind = 'tcp' | 'http' | 'process';
+export type CmdErrorKind =
+  | 'laragonRunning'
+  | 'portInUse'
+  | 'notFound'
+  | 'manifest'
+  | 'io'
+  | 'win32'
+  | 'invalid'
+  | 'busy'
+  | 'cancelled';
+export interface CmdError {
+  kind: CmdErrorKind;
+  message: string;
+}
+
+export type Mode = 'laragon' | 'standalone';
+
+export interface AppConfig {
+  root: string;
+  rootValid: boolean;
+  mode: Mode;
+  /** Chosen version folder per service name, e.g. { php: "php-8.3.6-nts-Win32-vs16-x64" }. */
+  versions: Record<string, string>;
+  /** KILN_HOME: folder holding kiln.json, services, scripts, templates, backups, logs, webview. */
+  home: string;
+  /** True when the exe folder was not writable and %LOCALAPPDATA%\Kiln is used instead. */
+  homeFallback: boolean;
+  servicesDir: string;
+  scriptsDir: string;
+  logsDir: string;
+  backupsDir: string;
+}
+
+/** id = "<service>:<logId>"; "<service>:console" is always present. */
+export interface LogSource {
+  id: string;
+  label: string;
+  path: string;
+}
+export interface ServiceInfo {
+  name: string;
+  label: string;
+  enabled: boolean;
+  order: number;
+  version: string | null;
+  /** Discovered version folders. */
+  versions: string[];
+  bin: string | null;
+  mainConfig: string | null;
+  port: number | null;
+  extraPorts: number[];
+  health: HealthKind;
+  logs: LogSource[];
+  manifestPath: string;
+  error: string | null;
+}
+export interface ServiceStatus {
+  name: string;
+  state: ServiceState;
+  pid: number | null;
+  /** unix ms */
+  startedAt: number | null;
+  lastError: string | null;
+}
+export interface ProcessRef {
+  pid: number;
+  name: string;
+  exe: string | null;
+  /** Windows service name hosting this PID, if any. */
+  service: string | null;
+}
+export type PortStatus =
+  | { kind: 'free'; port: number }
+  | { kind: 'ours'; port: number; pid: number }
+  | { kind: 'conflict'; port: number; owner: ProcessRef };
+export interface ServiceSample {
+  name: string;
+  state: ServiceState;
+  pids: number[];
+  /** % of the whole machine */
+  cpu: number;
+  memBytes: number;
+  uptimeSecs: number | null;
+  ports: PortStatus[];
+}
+export interface MonitorTick {
+  ts: number;
+  laragonRunning: boolean;
+  cpuCount: number;
+  services: ServiceSample[];
+  totalCpu: number;
+  totalMemBytes: number;
+}
+export interface ActionResult {
+  name: string;
+  ok: boolean;
+  error: CmdError | null;
+}
+export interface ActionReport {
+  results: ActionResult[];
+}
+export interface PhpVersion {
+  folder: string;
+  version: string;
+  path: string;
+  hasCgi: boolean;
+}
+export interface HookVersion {
+  file: string;
+  version: string | null;
+}
+export interface PhpState {
+  versions: PhpVersion[];
+  /** config.versions.php */
+  selected: string | null;
+  /** laragon.ini [php] Version; null in standalone mode. */
+  iniVersion: string | null;
+  hookVersions: HookVersion[];
+  pathVersions: string[];
+}
+export interface PhpSwitchReport {
+  from: string | null;
+  to: string;
+  stopped: string[];
+  killed: ProcessRef[];
+  pathRemoved: string[];
+  pathAdded: string;
+  backups: string[];
+  restarted: string[];
+  warnings: string[];
+}
+export type PhpStep = 'stopping' | 'killing' | 'path' | 'hooks' | 'config' | 'restarting' | 'done';
+export interface PhpProgress {
+  step: PhpStep;
+  detail: string | null;
+}
+export interface PhpDone {
+  ok: boolean;
+  report: PhpSwitchReport | null;
+  error: CmdError | null;
+}
+export interface NukePreview {
+  targets: ProcessRef[];
+  skipped: ProcessRef[];
+  pathEntries: string[];
+}
+export interface NukeFailure {
+  process: ProcessRef;
+  error: string;
+}
+export interface NukeReport {
+  killed: ProcessRef[];
+  failed: NukeFailure[];
+  skipped: ProcessRef[];
+  pathRemoved: string[];
+  pathBackup: string | null;
+}
+export interface LogChunk {
+  path: string;
+  exists: boolean;
+  offset: number;
+  size: number;
+  text: string;
+  reset: boolean;
+}
+export interface ScriptInfo {
+  name: string;
+  path: string;
+  description: string | null;
+}
+export interface ScriptResult {
+  name: string;
+  exitCode: number | null;
+  timedOut: boolean;
+  output: string;
+  durationMs: number;
+  logPath: string;
+}
+export interface ApacheIncludeStatus {
+  mainConfig: string | null;
+  includePath: string;
+  included: boolean;
+}

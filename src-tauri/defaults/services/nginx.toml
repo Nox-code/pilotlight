@@ -1,0 +1,16 @@
+# Disabled by default: unused, and it conflicts with Apache on :80.
+name = "nginx"
+label = "Nginx"
+enabled = false
+order = 30
+bin = "{root}/bin/nginx/{version}/nginx.exe"
+cwd = "{root}/bin/nginx/{version}"
+main_config = "{root}/bin/nginx/{version}/conf/nginx.conf"
+port = 80
+health = "tcp"
+pid_file = "{root}/bin/nginx/{version}/logs/nginx.pid"
+
+[[logs]]
+id = "error"
+label = "Error log"
+path = "{root}/bin/nginx/{version}/logs/error.log"

@@ -1,0 +1,108 @@
+//! The 1 s monitor thread: detect crashed services, sample processes/ports, emit `monitor://tick`.
+
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::monitor::sampler::{SampleInput, Sampler};
+use crate::services::guard;
+use crate::state::AppState;
+use crate::types::ServiceState;
+use crate::{ports, winsvc};
+
+/// How long the Windows-service PID map is reused between refreshes.
+const SERVICE_PIDS_TTL: Duration = Duration::from_secs(10);
+
+/// Builds sampler inputs from the cached entries plus what the supervisor manages (pure).
+pub fn build_inputs(entries: &[crate::services::manifest::ServiceEntry], managed: &[crate::services::supervisor::Managed]) -> Vec<SampleInput> {
+    let by_name: HashMap<&str, &crate::services::supervisor::Managed> = managed.iter().map(|m| (m.name.as_str(), m)).collect();
+    entries
+        .iter()
+        .map(|e| {
+            let m = by_name.get(e.info.name.as_str());
+            SampleInput {
+                name: e.info.name.clone(),
+                state: m.map_or(ServiceState::Stopped, |m| m.state),
+                pids: m.map(|m| m.pids.clone()).unwrap_or_default(),
+                bin: e.info.bin.clone(),
+                ports: e.info.port.into_iter().chain(e.info.extra_ports.iter().copied()).collect(),
+                started_at_ms: m.and_then(|m| m.started_at),
+            }
+        })
+        .collect()
+}
+
+/// Starts the loop on its own thread. The supervisor's change callback already emits
+/// `services://changed`, so `poll_exits` needs no extra event here.
+pub fn spawn(app: AppHandle) {
+    let spawned = std::thread::Builder::new().name("kiln-monitor".into()).spawn(move || {
+        let mut sampler = match Sampler::new() {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("kiln: monitor disabled: {e}");
+                return;
+            }
+        };
+        // enumerating Windows services is comparatively costly: refresh it every ~10 s
+        let mut service_pids: HashMap<u32, String> = HashMap::new();
+        let mut services_at: Option<Instant> = None;
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            let state = app.state::<AppState>();
+            state.supervisor.poll_exits();
+
+            if services_at.is_none_or(|t| t.elapsed() >= SERVICE_PIDS_TTL) {
+                service_pids = winsvc::service_pids();
+                services_at = Some(Instant::now());
+            }
+
+            let inputs = build_inputs(&state.entries(), &state.supervisor.managed());
+            // laragon.exe is only looked for when the guard applies (laragon mode)
+            let laragon = guard::guard_applies(state.mode()) && guard::laragon_running();
+            let tick = sampler.sample(&inputs, &ports::listeners(), &service_pids, laragon);
+            let _ = app.emit("monitor://tick", tick);
+        }
+    });
+    if let Err(e) = spawned {
+        eprintln!("kiln: cannot start monitor thread: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::services::manifest::ServiceEntry;
+    use crate::services::supervisor::Managed;
+    use crate::types::{HealthKind, ServiceInfo};
+
+    fn entry(name: &str, port: Option<u16>, extra: &[u16]) -> ServiceEntry {
+        ServiceEntry {
+            info: ServiceInfo {
+                name: name.into(),
+                label: name.into(),
+                enabled: true,
+                order: 0,
+                version: None,
+                versions: vec![],
+                bin: Some(format!("C:/x/{name}.exe")),
+                main_config: None,
+                port,
+                extra_ports: extra.to_vec(),
+                health: HealthKind::Process,
+                logs: vec![],
+                manifest_path: String::new(),
+                error: None,
+            },
+            resolved: None,
+        }
+    }
+
+    #[test]
+    fn inputs_merge_entries_with_managed_state() {
+        let managed = [Managed { name: "a".into(), state: ServiceState::Running, root_pid: Some(5), pids: vec![5, 6], started_at: Some(9) }];
+        let inputs = build_inputs(&[entry("a", Some(80), &[443]), entry("b", None, &[])], &managed);
+        assert_eq!((inputs[0].state, inputs[0].pids.clone(), inputs[0].ports.clone(), inputs[0].started_at_ms), (ServiceState::Running, vec![5, 6], vec![80, 443], Some(9)));
+        assert_eq!((inputs[1].state, inputs[1].pids.len(), inputs[1].ports.len()), (ServiceState::Stopped, 0, 0));
+    }
+}

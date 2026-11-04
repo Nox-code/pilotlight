@@ -1,0 +1,11 @@
+# logfile "" in redis.windows.conf means stdout, so the console log is the log.
+name = "redis"
+label = "Redis"
+enabled = false
+order = 40
+bin = "{root}/bin/redis/{version}/redis-server.exe"
+args = ["redis.windows.conf"]
+cwd = "{root}/bin/redis/{version}"
+main_config = "{root}/bin/redis/{version}/redis.windows.conf"
+port = 6379
+health = "tcp"

@@ -1,0 +1,120 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import Button from './lib/components/Button.svelte';
+  import Icon, { type IconName } from './lib/components/Icon.svelte';
+  import NukeDialog from './lib/components/NukeDialog.svelte';
+  import PhpSwitchDialog from './lib/components/PhpSwitchDialog.svelte';
+  import Toasts from './lib/components/Toasts.svelte';
+  import { api } from './lib/api';
+  import CommandPalette from './lib/palette/CommandPalette.svelte';
+  import { monitor } from './lib/stores/monitor.svelte';
+  import { nav, type View } from './lib/stores/nav.svelte';
+  import { services } from './lib/stores/services.svelte';
+  import { stack } from './lib/stores/stack.svelte';
+  import Dashboard from './views/Dashboard.svelte';
+  import Logs from './views/Logs.svelte';
+  import Monitor from './views/Monitor.svelte';
+  import Php from './views/Php.svelte';
+  import Settings from './views/Settings.svelte';
+
+  const items: { view: View; label: string; icon: IconName }[] = [
+    { view: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
+    { view: 'monitor', label: 'Monitor', icon: 'monitor' },
+    { view: 'logs', label: 'Logs', icon: 'logs' },
+    { view: 'php', label: 'PHP', icon: 'php' },
+    { view: 'settings', label: 'Settings', icon: 'settings' },
+  ];
+  const activeIndex = $derived(items.findIndex((i) => i.view === nav.view));
+  const title = $derived(items[activeIndex]?.label ?? '');
+
+  onMount(() => {
+    void monitor.init(); // app-lifetime listener: palette and PHP view need laragonRunning
+    const ready = services.init();
+    // first run / broken root: land on Settings so the user can choose the root folder
+    api.getConfig().then(
+      (c) => {
+        if (!c.rootValid) nav.go('settings');
+      },
+      () => {},
+    );
+    return () => {
+      void ready.then((unlisten) => unlisten());
+    };
+  });
+
+  function onKeydown(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      nav.togglePalette();
+    }
+  }
+</script>
+
+<svelte:window onkeydown={onKeydown} />
+
+<div class="grid h-screen grid-cols-[13rem_1fr] bg-soot">
+  <aside class="flex flex-col border-r border-seam bg-kiln">
+    <div class="flex items-center gap-2.5 px-5 pt-5 pb-6">
+      <span class="flex size-8 items-center justify-center rounded-ctl bg-amber-dim text-amber">
+        <Icon name="flame" size={18} />
+      </span>
+      <span class="text-xl font-semibold tracking-tight">Kiln</span>
+    </div>
+
+    <nav class="relative flex flex-col gap-0.5 px-3" aria-label="Main">
+      <span
+        class="absolute left-0 h-9 w-[3px] rounded-r bg-amber transition-transform duration-150 ease-out"
+        style:transform="translateY({activeIndex * 2.375}rem)"
+      ></span>
+      {#each items as item (item.view)}
+        <button
+          type="button"
+          class="flex h-9 items-center gap-3 rounded-ctl px-3 text-base transition-colors duration-150 {nav.view === item.view
+            ? 'bg-clay text-bisque'
+            : 'text-ash hover:bg-clay/60 hover:text-bisque'}"
+          aria-current={nav.view === item.view ? 'page' : undefined}
+          onclick={() => nav.go(item.view)}
+        >
+          <Icon name={item.icon} size={17} />
+          {item.label}
+        </button>
+      {/each}
+    </nav>
+
+    <div class="mt-auto px-5 py-4 text-xs text-dust">
+      <kbd class="rounded border border-seam bg-clay px-1.5 py-0.5 text-ash">Ctrl K</kbd>
+      <span class="ml-1.5">opens the command palette</span>
+    </div>
+  </aside>
+
+  <div class="flex min-h-0 flex-col">
+    <header class="flex h-14 shrink-0 items-center justify-between border-b border-seam px-6">
+      <h1 class="text-xl">{title}</h1>
+      <div class="flex items-center gap-2">
+        <Button variant="ghost" icon="search" onclick={() => nav.togglePalette()}>Commands</Button>
+        <Button variant="danger" icon="flame" disabled={stack.busy && !nav.nukeRunning} onclick={() => (nav.nukeOpen = true)}>
+          Nuke
+        </Button>
+      </div>
+    </header>
+
+    <main class="min-h-0 flex-1 overflow-auto p-6">
+      {#if nav.view === 'dashboard'}
+        <Dashboard />
+      {:else if nav.view === 'monitor'}
+        <Monitor />
+      {:else if nav.view === 'logs'}
+        <Logs />
+      {:else if nav.view === 'php'}
+        <Php />
+      {:else}
+        <Settings />
+      {/if}
+    </main>
+  </div>
+</div>
+
+<CommandPalette />
+<NukeDialog />
+<PhpSwitchDialog />
+<Toasts />

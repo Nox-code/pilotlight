@@ -1,0 +1,86 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import type {
+  ActionReport,
+  ApacheIncludeStatus,
+  AppConfig,
+  CmdError,
+  CmdErrorKind,
+  LogChunk,
+  MonitorTick,
+  NukePreview,
+  NukeReport,
+  PhpDone,
+  PhpProgress,
+  PhpState,
+  PhpSwitchReport,
+  ScriptInfo,
+  ScriptResult,
+  ServiceInfo,
+  ServiceStatus,
+} from './types';
+
+const KINDS: readonly string[] = [
+  'laragonRunning',
+  'portInUse',
+  'notFound',
+  'manifest',
+  'io',
+  'win32',
+  'invalid',
+  'busy',
+  'cancelled',
+] satisfies CmdErrorKind[];
+
+export function isCmdError(e: unknown): e is CmdError {
+  if (typeof e !== 'object' || e === null) return false;
+  const rec = e as Record<string, unknown>; // narrowing an unknown object, keys checked below
+  return typeof rec.message === 'string' && typeof rec.kind === 'string' && KINDS.includes(rec.kind);
+}
+
+export function isBusyError(e: unknown): boolean {
+  return isCmdError(e) && e.kind === 'busy';
+}
+
+export function errorMessage(e: unknown): string {
+  if (isCmdError(e)) return e.message;
+  if (e instanceof Error) return e.message;
+  if (typeof e === 'string') return e;
+  return 'Unknown error';
+}
+
+export const api = {
+  getConfig: () => invoke<AppConfig>('get_config'),
+  setRoot: (root: string) => invoke<AppConfig>('set_root', { root }),
+  listServices: () => invoke<ServiceInfo[]>('list_services'),
+  getStatuses: () => invoke<ServiceStatus[]>('get_statuses'),
+  startService: (name: string) => invoke<ServiceStatus>('start_service', { name }),
+  stopService: (name: string) => invoke<ServiceStatus>('stop_service', { name }),
+  restartService: (name: string) => invoke<ServiceStatus>('restart_service', { name }),
+  startAll: () => invoke<ActionReport>('start_all'),
+  stopAll: () => invoke<ActionReport>('stop_all'),
+  restartAll: () => invoke<ActionReport>('restart_all'),
+  setServiceVersion: (name: string, folder: string) => invoke<ServiceInfo>('set_service_version', { name, folder }),
+  listPhpVersions: () => invoke<PhpState>('list_php_versions'),
+  switchPhp: (folder: string) => invoke<PhpSwitchReport>('switch_php', { folder }),
+  apacheIncludeStatus: () => invoke<ApacheIncludeStatus>('apache_include_status'),
+  ensureApacheInclude: () => invoke<ApacheIncludeStatus>('ensure_apache_include'),
+  previewNuke: () => invoke<NukePreview>('preview_nuke'),
+  nuke: () => invoke<NukeReport>('nuke'),
+  readLog: (sourceId: string, offset: number | null, maxBytes: number | null) =>
+    invoke<LogChunk>('read_log', { sourceId, offset, maxBytes }),
+  listScripts: () => invoke<ScriptInfo[]>('list_scripts'),
+  runScript: (name: string) => invoke<ScriptResult>('run_script', { name }),
+  openPath: (target: string) => invoke<null>('open_path', { target }),
+  stopOsService: (name: string) => invoke<null>('stop_os_service', { name }),
+};
+
+export const on = {
+  monitorTick: (cb: (p: MonitorTick) => void): Promise<UnlistenFn> =>
+    listen<MonitorTick>('monitor://tick', (e) => cb(e.payload)),
+  servicesChanged: (cb: (p: ServiceStatus[]) => void): Promise<UnlistenFn> =>
+    listen<ServiceStatus[]>('services://changed', (e) => cb(e.payload)),
+  phpProgress: (cb: (p: PhpProgress) => void): Promise<UnlistenFn> =>
+    listen<PhpProgress>('php://progress', (e) => cb(e.payload)),
+  phpDone: (cb: (p: PhpDone) => void): Promise<UnlistenFn> => listen<PhpDone>('php://done', (e) => cb(e.payload)),
+};
