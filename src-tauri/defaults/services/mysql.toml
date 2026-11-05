@@ -9,12 +9,8 @@ port = 3306
 health = "tcp"
 start_timeout_ms = 30000
 
-# Graceful stop, only when OUR mysqld owns {port}; otherwise the job is terminated.
-[stop]
-bin = "{root}/bin/mysql/{version}/bin/mysqladmin.exe"
-args = ["--defaults-file={root}/bin/mysql/{version}/my.ini", "--protocol=TCP", "--host=127.0.0.1", "--port={port}", "--user=root", "shutdown"]
-timeout_ms = 20000
-require_port_owner = true
+# No [stop]: Kiln terminates the job (mysqld and its monitor process). A graceful
+# mysqladmin shutdown would need root's password.
 
 [[logs]]
 id = "error"

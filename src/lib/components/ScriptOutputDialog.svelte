@@ -17,14 +17,14 @@
   width="42rem"
 >
   {#if r}
-    <p class="mb-3 flex items-center gap-2 text-sm {ok ? 'text-celadon' : 'text-ember'}">
+    <p class="mb-3 flex items-center gap-2 text-sm {ok ? 'text-ok' : 'text-danger'}">
       <span class="font-semibold">{verdict}</span>
-      <span class="text-dust">in {(r.durationMs / 1000).toFixed(1)}s</span>
+      <span class="text-faint">in {(r.durationMs / 1000).toFixed(1)}s</span>
     </p>
     <pre
-      class="max-h-[50vh] overflow-auto rounded-ctl border border-seam bg-soot p-3 text-xs leading-relaxed whitespace-pre-wrap">{r.output ||
+      class="max-h-[50vh] overflow-auto rounded-ctl border border-line bg-surface p-3 text-xs leading-relaxed whitespace-pre-wrap">{r.output ||
         '(no output)'}</pre>
-    <p class="mt-3 text-xs text-dust">Full log: <span class="mono select-text">{r.logPath}</span></p>
+    <p class="mt-3 text-xs text-faint">Full log: <span class="mono select-text">{r.logPath}</span></p>
   {/if}
   {#snippet footer()}
     <Button onclick={() => (scripts.open = false)}>Close</Button>

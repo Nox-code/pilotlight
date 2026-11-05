@@ -41,7 +41,7 @@
   </div>
 
   {#if !services.loaded}
-    <p class="text-ash" aria-live="polite">Loading services...</p>
+    <p class="text-muted" aria-live="polite">Loading services...</p>
   {:else if visible.length === 0}
     <EmptyState icon="dashboard" title="No services found">
       Choose a root folder in Settings and Kiln will list the services it finds.

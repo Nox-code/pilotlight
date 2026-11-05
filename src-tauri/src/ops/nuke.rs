@@ -1,4 +1,5 @@
-//! Nuke: kill everything under the stack dirs and strip those dirs from the user PATH.
+//! Nuke: kill everything under the stack dirs and, only when asked, strip those dirs from the
+//! user PATH.
 //! Scope is `{root}\bin\php` plus the service folders ONLY (git, composer, python, `{root}\bin`
 //! and friends are kept). Windows services (e.g. MySQL80) are never touched.
 
@@ -25,11 +26,11 @@ pub fn preview(state: &AppState) -> CmdResult<NukePreview> {
     Ok(NukePreview { targets, skipped, path_entries })
 }
 
-pub fn run(state: &AppState) -> CmdResult<NukeReport> {
-    run_with(state, &super::real_path_edit)
+pub fn run(state: &AppState, clean_path: bool) -> CmdResult<NukeReport> {
+    run_with(state, clean_path, &super::real_path_edit)
 }
 
-pub fn run_with(state: &AppState, edit_path: PathEditFn) -> CmdResult<NukeReport> {
+pub fn run_with(state: &AppState, clean_path: bool, edit_path: PathEditFn) -> CmdResult<NukeReport> {
     let dirs = dirs_of(state);
 
     // stop what Kiln manages first (graceful where the manifest allows), then sweep the rest
@@ -40,18 +41,23 @@ pub fn run_with(state: &AppState, edit_path: PathEditFn) -> CmdResult<NukeReport
     let killed = nuke::kill(&targets)?;
 
     let removed = RefCell::new(Vec::new());
-    let outcome = edit_path(&state.paths.backups, &|path| {
-        let edit = remove_under(path, &dirs);
-        *removed.borrow_mut() = edit.removed;
-        edit.value
-    })?;
+    let backup = if clean_path {
+        let outcome = edit_path(&state.paths.backups, &|path| {
+            let edit = remove_under(path, &dirs);
+            *removed.borrow_mut() = edit.removed;
+            edit.value
+        })?;
+        outcome.backup
+    } else {
+        None
+    };
 
     Ok(NukeReport {
         killed: killed.killed,
         failed: killed.failed,
         skipped,
         path_removed: removed.into_inner(),
-        path_backup: outcome.backup.map(|b| b.to_string_lossy().into_owned()),
+        path_backup: backup.map(|b| b.to_string_lossy().into_owned()),
     })
 }
 
@@ -63,7 +69,7 @@ mod tests {
     use std::path::Path;
 
     #[test]
-    fn nuke_removes_only_stack_entries_from_a_fake_path() {
+    fn nuke_removes_only_stack_entries_from_a_fake_path_when_asked() {
         let root = tempfile::tempdir().unwrap();
         let home = tempfile::tempdir().unwrap();
         let r = root.path().to_string_lossy().replace('/', "\\");
@@ -77,9 +83,14 @@ mod tests {
             let after = f(&before);
             Ok(PathEditOutcome { before: before.clone(), after, changed: true, backup: None })
         };
-        let report = run_with(&state, &edit).unwrap();
+        let report = run_with(&state, true, &edit).unwrap();
         assert_eq!(report.path_removed.len(), 2, "{:?}", report.path_removed);
         assert!(report.path_removed.iter().all(|e| e.contains("bin\\php") || e.contains("bin\\apache")));
         assert!(report.killed.is_empty() && report.failed.is_empty());
+
+        // without the opt-in, PATH is never touched
+        let untouched = |_: &Path, _: &dyn Fn(&str) -> String| -> CmdResult<PathEditOutcome> { panic!("PATH edited without opt-in") };
+        let report = run_with(&state, false, &untouched).unwrap();
+        assert!(report.path_removed.is_empty() && report.path_backup.is_none());
     }
 }

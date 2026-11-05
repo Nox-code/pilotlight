@@ -28,11 +28,11 @@
   });
 </script>
 
-<svg {width} {height} viewBox="0 0 {width} {height}" role="img" aria-label={label} class="text-amber">
+<svg {width} {height} viewBox="0 0 {width} {height}" role="img" aria-label={label} class="text-accent">
   {#if points.length > 1}
     <polygon points={area} fill="currentColor" fill-opacity="0.16" />
     <polyline points={line} fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" />
   {:else}
-    <line x1={pad} x2={width - pad} y1={height - pad} y2={height - pad} stroke="var(--color-seam)" stroke-width="1" />
+    <line x1={pad} x2={width - pad} y1={height - pad} y2={height - pad} stroke="var(--color-line)" stroke-width="1" />
   {/if}
 </svg>

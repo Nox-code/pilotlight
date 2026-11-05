@@ -12,10 +12,10 @@
   let { variant = 'secondary', size = 'md', icon, children, class: klass = '', type = 'button', ...rest }: Props = $props();
 
   const variants = {
-    primary: 'bg-amber text-soot hover:brightness-110 font-semibold',
-    secondary: 'bg-clay-hi text-bisque border border-seam hover:border-dust',
-    ghost: 'text-ash hover:text-bisque hover:bg-clay-hi',
-    danger: 'bg-ember-dim text-ember border border-ember/40 hover:bg-ember hover:text-soot',
+    primary: 'bg-accent text-surface hover:brightness-110 font-semibold',
+    secondary: 'bg-card-hi text-fg border border-line hover:border-faint',
+    ghost: 'text-muted hover:text-fg hover:bg-card-hi',
+    danger: 'bg-danger-dim text-danger border border-danger/40 hover:bg-danger hover:text-surface',
   } as const;
   const sizes = { sm: 'h-7 px-2.5 text-sm gap-1.5', md: 'h-9 px-3.5 text-base gap-2' } as const;
 </script>

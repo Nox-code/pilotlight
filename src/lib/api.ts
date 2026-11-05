@@ -66,7 +66,7 @@ export const api = {
   apacheIncludeStatus: () => invoke<ApacheIncludeStatus>('apache_include_status'),
   ensureApacheInclude: () => invoke<ApacheIncludeStatus>('ensure_apache_include'),
   previewNuke: () => invoke<NukePreview>('preview_nuke'),
-  nuke: () => invoke<NukeReport>('nuke'),
+  nuke: (cleanPath: boolean) => invoke<NukeReport>('nuke', { cleanPath }),
   readLog: (sourceId: string, offset: number | null, maxBytes: number | null) =>
     invoke<LogChunk>('read_log', { sourceId, offset, maxBytes }),
   listScripts: () => invoke<ScriptInfo[]>('list_scripts'),

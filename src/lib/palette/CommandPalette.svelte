@@ -87,14 +87,14 @@
     aria-label="Search commands"
     autocomplete="off"
     spellcheck="false"
-    class="mb-3 h-10 w-full rounded-ctl border border-seam bg-soot px-3 text-lg text-bisque placeholder:text-dust"
+    class="mb-3 h-10 w-full rounded-ctl border border-line bg-surface px-3 text-lg text-fg placeholder:text-faint"
     placeholder="Type a command, e.g. restart apache"
     bind:value={query}
     oninput={() => (active = 0)}
     onkeydown={onKeydown}
   />
   {#if shown.length === 0}
-    <p class="py-6 text-center text-ash">Nothing matches "{query}".</p>
+    <p class="py-6 text-center text-muted">Nothing matches "{query}".</p>
   {/if}
   <ul id="pal-list" role="listbox" aria-label="Commands" bind:this={list} class="-mx-2 max-h-[50vh] overflow-auto">
     {#each shown as a, i (a.id)}
@@ -108,17 +108,17 @@
         class="flex items-center justify-between gap-3 rounded-ctl px-3 py-2 {a.disabled
           ? 'cursor-not-allowed opacity-40'
           : 'cursor-pointer'} {a.group === 'Danger'
-          ? 'text-ember'
+          ? 'text-danger'
           : i === active
-            ? 'text-bisque'
-            : 'text-ash'} {i === active ? 'bg-clay-hi' : ''}"
+            ? 'text-fg'
+            : 'text-muted'} {i === active ? 'bg-card-hi' : ''}"
         onmousemove={() => (active = i)}
         onclick={() => run(a)}
       >
         <span class="min-w-0 truncate">{a.label}</span>
-        <span class="flex shrink-0 items-center gap-2 text-xs text-dust">
+        <span class="flex shrink-0 items-center gap-2 text-xs text-faint">
           {#if a.hint}<span class="max-w-52 truncate">{a.hint}</span>{/if}
-          <span class="rounded border border-seam px-1.5 py-0.5">{a.group}</span>
+          <span class="rounded border border-line px-1.5 py-0.5">{a.group}</span>
         </span>
       </li>
     {/each}

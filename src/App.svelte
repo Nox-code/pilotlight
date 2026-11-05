@@ -52,10 +52,10 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="grid h-screen grid-cols-[13rem_1fr] bg-soot">
-  <aside class="flex flex-col border-r border-seam bg-kiln">
+<div class="grid h-screen grid-cols-[13rem_1fr] bg-surface">
+  <aside class="flex flex-col border-r border-line bg-sidebar">
     <div class="flex items-center gap-2.5 px-5 pt-5 pb-6">
-      <span class="flex size-8 items-center justify-center rounded-ctl bg-amber-dim text-amber">
+      <span class="flex size-8 items-center justify-center rounded-ctl bg-accent-dim text-accent">
         <Icon name="flame" size={18} />
       </span>
       <span class="text-xl font-semibold tracking-tight">Kiln</span>
@@ -63,15 +63,15 @@
 
     <nav class="relative flex flex-col gap-0.5 px-3" aria-label="Main">
       <span
-        class="absolute left-0 h-9 w-[3px] rounded-r bg-amber transition-transform duration-150 ease-out"
+        class="absolute left-0 h-9 w-[3px] rounded-r bg-accent transition-transform duration-150 ease-out"
         style:transform="translateY({activeIndex * 2.375}rem)"
       ></span>
       {#each items as item (item.view)}
         <button
           type="button"
           class="flex h-9 items-center gap-3 rounded-ctl px-3 text-base transition-colors duration-150 {nav.view === item.view
-            ? 'bg-clay text-bisque'
-            : 'text-ash hover:bg-clay/60 hover:text-bisque'}"
+            ? 'bg-card text-fg'
+            : 'text-muted hover:bg-card/60 hover:text-fg'}"
           aria-current={nav.view === item.view ? 'page' : undefined}
           onclick={() => nav.go(item.view)}
         >
@@ -81,14 +81,14 @@
       {/each}
     </nav>
 
-    <div class="mt-auto px-5 py-4 text-xs text-dust">
-      <kbd class="rounded border border-seam bg-clay px-1.5 py-0.5 text-ash">Ctrl K</kbd>
+    <div class="mt-auto px-5 py-4 text-xs text-faint">
+      <kbd class="rounded border border-line bg-card px-1.5 py-0.5 text-muted">Ctrl K</kbd>
       <span class="ml-1.5">opens the command palette</span>
     </div>
   </aside>
 
   <div class="flex min-h-0 flex-col">
-    <header class="flex h-14 shrink-0 items-center justify-between border-b border-seam px-6">
+    <header class="flex h-14 shrink-0 items-center justify-between border-b border-line px-6">
       <h1 class="text-xl">{title}</h1>
       <div class="flex items-center gap-2">
         <Button variant="ghost" icon="search" onclick={() => nav.togglePalette()}>Commands</Button>

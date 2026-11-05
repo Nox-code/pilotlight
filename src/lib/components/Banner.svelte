@@ -11,9 +11,9 @@
   let { tone = 'warn', title, children, actions }: Props = $props();
 
   const tones = {
-    warn: 'border-amber/40 bg-amber-dim text-amber',
-    error: 'border-ember/40 bg-ember-dim text-ember',
-    info: 'border-slip/40 bg-clay text-slip',
+    warn: 'border-accent/40 bg-accent-dim text-accent',
+    error: 'border-danger/40 bg-danger-dim text-danger',
+    info: 'border-info/40 bg-card text-info',
   } as const;
 </script>
 
@@ -21,7 +21,7 @@
   <Icon name="alert" size={18} class="mt-0.5 shrink-0" />
   <div class="min-w-0 flex-1">
     <p class="font-semibold">{title}</p>
-    {#if children}<div class="mt-0.5 text-bisque/80">{@render children()}</div>{/if}
+    {#if children}<div class="mt-0.5 text-fg/80">{@render children()}</div>{/if}
   </div>
   {#if actions}<div class="flex shrink-0 items-center gap-2">{@render actions()}</div>{/if}
 </div>

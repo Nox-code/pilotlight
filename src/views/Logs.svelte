@@ -121,7 +121,7 @@
 </script>
 
 {#if !services.loaded}
-  <p class="text-ash" role="status">Loading services...</p>
+  <p class="text-muted" role="status">Loading services...</p>
 {:else if all.length === 0}
   <EmptyState icon="logs" title="No logs to show">
     Services declare their logs in their manifests. Add a service or check Settings for your stack root.
@@ -129,10 +129,10 @@
 {:else}
   <div class="flex h-[calc(100vh-6.5rem)] min-h-96 flex-col gap-3">
     <div class="flex flex-wrap items-center gap-3">
-      <label class="flex items-center gap-2 text-ash">
+      <label class="flex items-center gap-2 text-muted">
         <span>Log</span>
         <select
-          class="h-9 rounded-ctl border border-seam bg-clay px-2.5 text-bisque"
+          class="h-9 rounded-ctl border border-line bg-card px-2.5 text-fg"
           value={selected?.id}
           onchange={(e) => (chosen = e.currentTarget.value)}
         >
@@ -143,11 +143,11 @@
           {/each}
         </select>
       </label>
-      <label class="flex items-center gap-2 text-ash">
-        <input type="checkbox" class="size-4 accent-amber" bind:checked={follow} />
+      <label class="flex items-center gap-2 text-muted">
+        <input type="checkbox" class="size-4 accent-accent" bind:checked={follow} />
         Follow
       </label>
-      <span class="mono min-w-0 flex-1 truncate text-xs text-dust" title={selected?.path}>{selected?.path}</span>
+      <span class="mono min-w-0 flex-1 truncate text-xs text-faint" title={selected?.path}>{selected?.path}</span>
       <Button icon="folder" onclick={openFolder}>Open folder</Button>
     </div>
 
@@ -156,23 +156,23 @@
     <div
       bind:this={viewport}
       onscroll={onScroll}
-      class="min-h-80 flex-1 overflow-auto rounded-panel border border-seam bg-kiln p-3"
+      class="min-h-80 flex-1 overflow-auto rounded-panel border border-line bg-sidebar p-3"
       role="log"
       aria-label="Log output"
       tabindex="0"
     >
       {#if readError}
-        <p class="mb-2 text-ember" role="alert">Could not read this log: {readError}</p>
+        <p class="mb-2 text-danger" role="alert">Could not read this log: {readError}</p>
       {/if}
       {#if !exists}
-        <p class="text-ash">
+        <p class="text-muted">
           This log file does not exist yet. It appears once the service has written to it.
         </p>
       {:else if text === '' && !readError}
-        <p class="text-dust">The log is empty.</p>
+        <p class="text-faint">The log is empty.</p>
       {/if}
       <pre class="text-xs leading-relaxed whitespace-pre-wrap break-all">{text}</pre>
     </div>
-    <p class="text-xs text-dust">Showing the last {MAX_LINES.toLocaleString()} lines. {lines.length.toLocaleString()} loaded.</p>
+    <p class="text-xs text-faint">Showing the last {MAX_LINES.toLocaleString()} lines. {lines.length.toLocaleString()} loaded.</p>
   </div>
 {/if}

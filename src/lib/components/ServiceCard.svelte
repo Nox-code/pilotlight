@@ -94,17 +94,17 @@
   }
 </script>
 
-<article class="flex flex-col gap-3 rounded-panel border border-seam bg-clay p-4" aria-label={info.label}>
+<article class="flex flex-col gap-3 rounded-panel border border-line bg-card p-4" aria-label={info.label}>
   <header class="flex items-center gap-3">
     <StatusDot state={svcState} />
     <h2 class="text-lg">{info.label}</h2>
-    <span class="text-sm text-ash">{svcState}</span>
+    <span class="text-sm text-muted">{svcState}</span>
     <div class="ml-auto">
       {#if info.versions.length > 1}
         <label class="sr-only" for="ver-{info.name}">{info.label} version</label>
         <select
           id="ver-{info.name}"
-          class="mono h-7 max-w-52 rounded-ctl border border-seam bg-clay-hi px-2 text-sm text-bisque disabled:opacity-40"
+          class="mono h-7 max-w-52 rounded-ctl border border-line bg-card-hi px-2 text-sm text-fg disabled:opacity-40"
           disabled={svcState !== 'stopped' || stack.busy}
           title={svcState !== 'stopped' ? 'Stop the service to change version' : 'Version'}
           value={info.version ?? ''}
@@ -115,7 +115,7 @@
           {/each}
         </select>
       {:else if info.version}
-        <span class="mono text-sm text-ash">{info.version}</span>
+        <span class="mono text-sm text-muted">{info.version}</span>
       {/if}
     </div>
   </header>
@@ -124,7 +124,7 @@
     <Banner tone="error" title="Manifest error"><span class="mono break-all">{info.error}</span></Banner>
   {/if}
   {#if status?.lastError}
-    <p class="text-sm text-ember">{status.lastError}</p>
+    <p class="text-sm text-danger">{status.lastError}</p>
   {/if}
 
   {#if sample && sample.ports.length > 0}
@@ -134,7 +134,7 @@
       {/each}
     </div>
   {:else if info.port !== null}
-    <span class="mono text-sm text-ash">:{info.port}</span>
+    <span class="mono text-sm text-muted">:{info.port}</span>
   {/if}
 
   {#if include && !include.included}
@@ -147,7 +147,7 @@
   {/if}
 
   <div class="flex items-center gap-4">
-    <div class="flex flex-col gap-0.5 text-xs text-ash">
+    <div class="flex flex-col gap-0.5 text-xs text-muted">
       <Sparkline
         values={cpuHistory}
         max={Math.max(10, ...cpuHistory)}
@@ -157,7 +157,7 @@
       />
       <span class="mono">CPU {sample ? pct(sample.cpu) : '-'}</span>
     </div>
-    <div class="flex flex-col gap-0.5 text-xs text-ash">
+    <div class="flex flex-col gap-0.5 text-xs text-muted">
       <Sparkline values={monitor.memOf(info.name)} width={110} height={26} label="{info.label} memory history" />
       <span class="mono">RAM {sample ? bytes(sample.memBytes) : '-'}</span>
     </div>

@@ -302,10 +302,10 @@ pub async fn preview_nuke(app: AppHandle) -> CmdResult<NukePreview> {
 }
 
 #[tauri::command]
-pub async fn nuke(app: AppHandle) -> CmdResult<NukeReport> {
-    blocking(app, |s| {
+pub async fn nuke(app: AppHandle, clean_path: bool) -> CmdResult<NukeReport> {
+    blocking(app, move |s| {
         let _op = s.try_op()?;
-        nuke_ops::run(s)
+        nuke_ops::run(s, clean_path)
     })
     .await
 }

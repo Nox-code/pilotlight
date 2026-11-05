@@ -83,15 +83,15 @@
 </script>
 
 {#if loadError}
-  <p class="text-ember" role="alert">Could not read settings: {loadError}</p>
+  <p class="text-danger" role="alert">Could not read settings: {loadError}</p>
 {:else if config === null}
-  <p class="text-ash" role="status">Loading settings...</p>
+  <p class="text-muted" role="status">Loading settings...</p>
 {:else}
   <div class="mx-auto flex max-w-3xl flex-col gap-6">
     {#if !config.rootValid}
-      <section class="rounded-panel border border-amber/50 bg-amber-dim p-5" aria-labelledby="onboard">
+      <section class="rounded-panel border border-accent/50 bg-accent-dim p-5" aria-labelledby="onboard">
         <h2 id="onboard" class="text-xl">Choose your root folder</h2>
-        <p class="mt-1.5 max-w-prose text-bisque">
+        <p class="mt-1.5 max-w-prose text-fg">
           Kiln looks for <span class="mono">bin\&lt;service&gt;\&lt;version&gt;</span> inside one root folder, such as
           <span class="mono">C:\kiln</span> or an existing <span class="mono">C:\laragon</span>. Kiln never downloads
           binaries: put Apache, MySQL, PHP and the rest there first, then enter the folder below.
@@ -100,9 +100,9 @@
     {/if}
 
     {#if config.homeFallback}
-      <div class="flex items-start gap-3 rounded-panel border border-amber/40 bg-amber-dim px-4 py-3" role="alert">
-        <span class="mt-0.5 text-amber"><Icon name="alert" size={16} /></span>
-        <p class="text-bisque">
+      <div class="flex items-start gap-3 rounded-panel border border-accent/40 bg-accent-dim px-4 py-3" role="alert">
+        <span class="mt-0.5 text-accent"><Icon name="alert" size={16} /></span>
+        <p class="text-fg">
           Kiln cannot write next to its own exe, so it keeps its data in
           <span class="mono break-all select-text">{config.home}</span> instead.
         </p>
@@ -114,8 +114,8 @@
         <h2 id="root-h" class="text-lg">Stack root</h2>
         <span
           class="rounded-full px-2.5 py-0.5 text-xs {config.mode === 'laragon'
-            ? 'bg-celadon-dim text-celadon'
-            : 'bg-clay-hi text-slip'}"
+            ? 'bg-ok-dim text-ok'
+            : 'bg-card-hi text-info'}"
         >
           {config.mode === 'laragon' ? 'Laragon-compatible' : 'Standalone'}
         </span>
@@ -124,9 +124,9 @@
         <div class="flex gap-2">
           <input
             type="text"
-            class="mono h-9 min-w-0 flex-1 rounded-ctl border bg-soot px-3 text-bisque placeholder:text-dust {rootError
-              ? 'border-ember'
-              : 'border-seam'}"
+            class="mono h-9 min-w-0 flex-1 rounded-ctl border bg-surface px-3 text-fg placeholder:text-faint {rootError
+              ? 'border-danger'
+              : 'border-line'}"
             placeholder="C:\kiln"
             aria-label="Stack root folder"
             aria-invalid={rootError ? 'true' : undefined}
@@ -137,7 +137,7 @@
           />
           <Button type="submit" variant="primary" disabled={saving}>{saving ? 'Checking...' : 'Save root'}</Button>
         </div>
-        <p id="root-msg" class="min-h-5 text-sm {rootError ? 'text-ember' : config.rootValid ? 'text-celadon' : 'text-ash'}">
+        <p id="root-msg" class="min-h-5 text-sm {rootError ? 'text-danger' : config.rootValid ? 'text-ok' : 'text-muted'}">
           {#if rootError}
             {rootError}
           {:else if config.rootValid}
@@ -151,12 +151,12 @@
 
     <section aria-labelledby="folders-h">
       <h2 id="folders-h" class="mb-2 text-lg">Folders</h2>
-      <ul class="divide-y divide-seam overflow-hidden rounded-panel border border-seam bg-clay">
+      <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card">
         {#each folders as f (f.label)}
           <li class="flex items-center gap-4 px-4 py-2.5">
             <div class="min-w-0 flex-1">
               <p>{f.label}</p>
-              <p class="mono truncate text-xs text-dust" title={f.path}>{f.path}</p>
+              <p class="mono truncate text-xs text-faint" title={f.path}>{f.path}</p>
             </div>
             <Button size="sm" icon="folder" onclick={() => open(f.path)} aria-label="Open {f.label} folder">Open</Button>
           </li>
@@ -166,7 +166,7 @@
 
     <section aria-labelledby="manifests-h">
       <h2 id="manifests-h" class="mb-2 text-lg">Service manifests</h2>
-      <p class="mb-3 max-w-prose text-ash">
+      <p class="mb-3 max-w-prose text-muted">
         Edit a manifest in the services folder, then reload to pick up the change without restarting Kiln.
       </p>
       <Button icon="restart" disabled={reloading} onclick={reload}>Reload manifests</Button>

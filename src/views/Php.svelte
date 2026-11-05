@@ -60,13 +60,13 @@
     <div class="mt-3"><Button onclick={() => php.refresh()}>Try again</Button></div>
   </EmptyState>
 {:else if php.state === null}
-  <p class="text-ash" role="status">Loading PHP versions...</p>
+  <p class="text-muted" role="status">Loading PHP versions...</p>
 {:else}
   {@const st = php.state}
   <div class="mx-auto flex max-w-3xl flex-col gap-5">
     {#if mode === 'standalone' && include && !include.included}
-      <div class="flex items-center justify-between gap-4 rounded-panel border border-amber/40 bg-amber-dim px-4 py-3">
-        <p class="text-bisque">
+      <div class="flex items-center justify-between gap-4 rounded-panel border border-accent/40 bg-accent-dim px-4 py-3">
+        <p class="text-fg">
           Apache does not load Kiln's PHP settings yet. Add one Include line to
           <span class="mono break-all select-text">{include.mainConfig ?? 'the Apache config'}</span>.
         </p>
@@ -75,12 +75,12 @@
     {/if}
 
     {#if drift.length}
-      <div class="rounded-panel border border-amber/40 bg-amber-dim px-4 py-3" role="alert">
-        <p class="flex items-center gap-2 font-semibold text-amber"><Icon name="alert" size={16} /> PHP sources disagree</p>
-        <ul class="mt-1.5 list-disc pl-6 text-bisque">
+      <div class="rounded-panel border border-accent/40 bg-accent-dim px-4 py-3" role="alert">
+        <p class="flex items-center gap-2 font-semibold text-accent"><Icon name="alert" size={16} /> PHP sources disagree</p>
+        <ul class="mt-1.5 list-disc pl-6 text-fg">
           {#each drift as d, i (i)}<li>{d}</li>{/each}
         </ul>
-        <p class="mt-1.5 text-ash">Switching to a version again brings them back in step.</p>
+        <p class="mt-1.5 text-muted">Switching to a version again brings them back in step.</p>
       </div>
     {/if}
 
@@ -92,24 +92,24 @@
     {:else}
       <section aria-labelledby="php-versions">
         <h2 id="php-versions" class="mb-2 text-lg">Versions</h2>
-        <ul class="divide-y divide-seam overflow-hidden rounded-panel border border-seam bg-clay">
+        <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card">
           {#each st.versions as v (v.folder)}
             {@const isActive = v.folder === st.selected}
-            <li class="flex items-center gap-4 px-4 py-3 {isActive ? 'bg-clay-hi' : ''}">
-              <span class="w-1 self-stretch rounded-full {isActive ? 'bg-amber' : 'bg-transparent'}"></span>
+            <li class="flex items-center gap-4 px-4 py-3 {isActive ? 'bg-card-hi' : ''}">
+              <span class="w-1 self-stretch rounded-full {isActive ? 'bg-accent' : 'bg-transparent'}"></span>
               <div class="min-w-0 flex-1">
                 <p class="flex items-center gap-2">
                   <span class="text-lg font-semibold">PHP {v.version}</span>
                   {#if isActive}
-                    <span class="rounded-full bg-amber-dim px-2 py-0.5 text-xs text-amber">Active</span>
+                    <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">Active</span>
                   {/if}
                   {#if !v.hasCgi}
-                    <span class="rounded-full bg-ember-dim px-2 py-0.5 text-xs text-ember" title="php-cgi.exe is missing">
+                    <span class="rounded-full bg-danger-dim px-2 py-0.5 text-xs text-danger" title="php-cgi.exe is missing">
                       No php-cgi
                     </span>
                   {/if}
                 </p>
-                <p class="mono truncate text-xs text-dust" title={v.path}>{v.folder}</p>
+                <p class="mono truncate text-xs text-faint" title={v.path}>{v.folder}</p>
               </div>
               <Button
                 variant={isActive ? 'ghost' : 'secondary'}
@@ -127,7 +127,7 @@
 
     {#if showProgress}
       <section
-        class="rounded-panel border bg-clay p-4 {php.error ? 'border-ember/50' : 'border-seam'}"
+        class="rounded-panel border bg-card p-4 {php.error ? 'border-danger/50' : 'border-line'}"
         aria-labelledby="php-switch"
         aria-live="polite"
       >
@@ -136,40 +136,40 @@
         </h2>
         <PhpStepper />
         {#if php.error}
-          <p class="mt-3 text-ember" role="alert">{errorText}</p>
+          <p class="mt-3 text-danger" role="alert">{errorText}</p>
         {/if}
         {#if php.report}
           {@const r = php.report}
-          <dl class="mt-4 grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1.5 border-t border-seam pt-3 text-sm">
-            <dt class="text-ash">From</dt>
+          <dl class="mt-4 grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1.5 border-t border-line pt-3 text-sm">
+            <dt class="text-muted">From</dt>
             <dd class="mono">{r.from ?? 'none'}</dd>
-            <dt class="text-ash">To</dt>
+            <dt class="text-muted">To</dt>
             <dd class="mono">{r.to}</dd>
-            <dt class="text-ash">PATH entry</dt>
+            <dt class="text-muted">PATH entry</dt>
             <dd class="mono break-all select-text">{r.pathAdded}</dd>
             {#if r.pathRemoved.length}
-              <dt class="text-ash">PATH removed</dt>
+              <dt class="text-muted">PATH removed</dt>
               <dd class="mono break-all select-text">{r.pathRemoved.join('; ')}</dd>
             {/if}
             {#if r.stopped.length}
-              <dt class="text-ash">Stopped</dt>
+              <dt class="text-muted">Stopped</dt>
               <dd>{r.stopped.join(', ')}</dd>
             {/if}
             {#if r.killed.length}
-              <dt class="text-ash">Killed</dt>
+              <dt class="text-muted">Killed</dt>
               <dd>{r.killed.map((p) => `${p.name} (${p.pid})`).join(', ')}</dd>
             {/if}
             {#if r.restarted.length}
-              <dt class="text-ash">Restarted</dt>
+              <dt class="text-muted">Restarted</dt>
               <dd>{r.restarted.join(', ')}</dd>
             {/if}
             {#if r.backups.length}
-              <dt class="text-ash">Backups</dt>
+              <dt class="text-muted">Backups</dt>
               <dd class="mono text-xs break-all select-text">{r.backups.join('; ')}</dd>
             {/if}
           </dl>
           {#each r.warnings as w, i (i)}
-            <p class="mt-2 flex items-start gap-2 text-amber"><Icon name="alert" size={15} /> {w}</p>
+            <p class="mt-2 flex items-start gap-2 text-accent"><Icon name="alert" size={15} /> {w}</p>
           {/each}
         {/if}
         {#if !php.switching}
@@ -180,21 +180,21 @@
 
     <section aria-labelledby="php-sources">
       <h2 id="php-sources" class="mb-2 text-lg">Where PHP is set</h2>
-      <dl class="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-1.5 rounded-panel border border-seam bg-kiln p-4 text-sm">
-        <dt class="text-ash">Kiln selection</dt>
+      <dl class="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-1.5 rounded-panel border border-line bg-sidebar p-4 text-sm">
+        <dt class="text-muted">Kiln selection</dt>
         <dd class="mono">{st.selected ?? 'none'}</dd>
         {#if mode === 'laragon' || st.iniVersion !== null}
-          <dt class="text-ash">laragon.ini</dt>
+          <dt class="text-muted">laragon.ini</dt>
           <dd class="mono">{st.iniVersion ?? 'not set'}</dd>
         {/if}
         {#each st.hookVersions as h (h.file)}
-          <dt class="min-w-0 truncate text-ash" title={h.file}>{h.file}</dt>
+          <dt class="min-w-0 truncate text-muted" title={h.file}>{h.file}</dt>
           <dd class="mono">{h.version ?? 'not set'}</dd>
         {/each}
-        <dt class="text-ash">PATH</dt>
+        <dt class="text-muted">PATH</dt>
         <dd class="mono">{st.pathVersions.length ? st.pathVersions.join(', ') : 'no PHP entry'}</dd>
       </dl>
-      <p class="mt-3 text-ash">
+      <p class="mt-3 text-muted">
         Open a new terminal to see the change in <span class="mono">php -v</span>. Terminals that are already open
         keep the old PATH, and VS Code needs a restart.
       </p>

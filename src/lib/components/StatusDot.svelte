@@ -8,12 +8,12 @@
   let { state, size = 9 }: Props = $props();
 
   const colour: Record<ServiceState, string> = {
-    stopped: 'bg-dust',
-    starting: 'bg-amber',
-    running: 'bg-celadon animate-breathe',
-    stopping: 'bg-amber',
-    crashed: 'bg-ember',
-    external: 'bg-slip',
+    stopped: 'bg-faint',
+    starting: 'bg-accent',
+    running: 'bg-ok animate-breathe',
+    stopping: 'bg-accent',
+    crashed: 'bg-danger',
+    external: 'bg-info',
   };
 </script>
 

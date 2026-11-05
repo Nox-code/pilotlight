@@ -25,7 +25,7 @@
     return `:${p.port} ${p.owner.name}${p.owner.service ? ` (${p.owner.service})` : ''}`;
   }
   function portTone(p: PortStatus): string {
-    return p.kind === 'conflict' ? 'text-ember' : p.kind === 'ours' ? 'text-celadon' : 'text-ash';
+    return p.kind === 'conflict' ? 'text-danger' : p.kind === 'ours' ? 'text-ok' : 'text-muted';
   }
 </script>
 
@@ -35,15 +35,15 @@
   </EmptyState>
 {:else}
   <div class="flex flex-col gap-4">
-    <p class="text-sm text-ash">
-      Total <span class="mono text-bisque">{pct(tick.totalCpu)}</span> CPU,
-      <span class="mono text-bisque">{bytes(tick.totalMemBytes)}</span> RAM across
-      <span class="mono text-bisque">{tick.cpuCount}</span> cores.
+    <p class="text-sm text-muted">
+      Total <span class="mono text-fg">{pct(tick.totalCpu)}</span> CPU,
+      <span class="mono text-fg">{bytes(tick.totalMemBytes)}</span> RAM across
+      <span class="mono text-fg">{tick.cpuCount}</span> cores.
     </p>
-    <div class="overflow-x-auto rounded-panel border border-seam bg-clay">
+    <div class="overflow-x-auto rounded-panel border border-line bg-card">
       <table class="w-full border-collapse text-left">
         <caption class="sr-only">Live service resource usage</caption>
-        <thead class="border-b border-seam text-sm text-ash">
+        <thead class="border-b border-line text-sm text-muted">
           <tr>
             <th scope="col" class="px-4 py-2.5 font-medium">Service</th>
             <th scope="col" class="px-4 py-2.5 font-medium">State</th>
@@ -60,20 +60,20 @@
             {@const children = s.pids.slice(1)}
             {@const open = expanded[s.name] ?? false}
             {@const cpuHistory = monitor.cpuOf(s.name)}
-            <tr class="border-b border-seam/60 align-top last:border-0">
+            <tr class="border-b border-line/60 align-top last:border-0">
               <th scope="row" class="px-4 py-3 font-medium">{labelOf(s.name)}</th>
               <td class="px-4 py-3">
                 <span class="inline-flex items-center gap-2"><StatusDot state={s.state} />{s.state}</span>
               </td>
               <td class="px-4 py-3">
                 {#if root === undefined}
-                  <span class="text-dust">-</span>
+                  <span class="text-faint">-</span>
                 {:else}
                   <div class="mono">{root}</div>
                   {#if children.length > 0}
                     <button
                       type="button"
-                      class="mt-0.5 inline-flex items-center gap-1 text-sm text-ash hover:text-bisque"
+                      class="mt-0.5 inline-flex items-center gap-1 text-sm text-muted hover:text-fg"
                       aria-expanded={open}
                       aria-label="{open ? 'Hide' : 'Show'} {children.length} child processes of {labelOf(s.name)}"
                       onclick={() => (expanded[s.name] = !open)}
@@ -82,7 +82,7 @@
                       +{children.length} children
                     </button>
                     {#if open}
-                      <ul class="mono mt-1 text-sm text-ash">
+                      <ul class="mono mt-1 text-sm text-muted">
                         {#each children as pid (pid)}<li>{pid}</li>{/each}
                       </ul>
                     {/if}
@@ -105,7 +105,7 @@
               </td>
               <td class="px-4 py-3">
                 {#if s.ports.length === 0}
-                  <span class="text-dust">-</span>
+                  <span class="text-faint">-</span>
                 {:else}
                   <ul class="mono text-sm">
                     {#each s.ports as p, i (i)}<li class={portTone(p)}>{portText(p)}</li>{/each}

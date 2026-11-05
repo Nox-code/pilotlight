@@ -12,22 +12,22 @@
     {@const isNow = current === i && php.switching}
     {@const isFail = current === i && failed}
     <li
-      class="flex items-center gap-3 {isNow ? 'text-bisque' : isDone ? 'text-celadon' : isFail ? 'text-ember' : 'text-dust'}"
+      class="flex items-center gap-3 {isNow ? 'text-fg' : isDone ? 'text-ok' : isFail ? 'text-danger' : 'text-faint'}"
       aria-current={isNow ? 'step' : undefined}
     >
       <span
         class="flex size-5 items-center justify-center rounded-full border {isNow
-          ? 'animate-breathe border-amber text-amber'
+          ? 'animate-breathe border-accent text-accent'
           : isDone
-            ? 'border-celadon/60'
+            ? 'border-ok/60'
             : isFail
-              ? 'border-ember/60'
-              : 'border-seam'}"
+              ? 'border-danger/60'
+              : 'border-line'}"
       >
         {#if isDone}<Icon name="check" size={12} />{:else if isFail}<Icon name="x" size={12} />{/if}
       </span>
       <span>{s.label}</span>
-      {#if isNow && php.detail}<span class="mono min-w-0 truncate text-xs text-ash">{php.detail}</span>{/if}
+      {#if isNow && php.detail}<span class="mono min-w-0 truncate text-xs text-muted">{php.detail}</span>{/if}
     </li>
   {/each}
 </ol>

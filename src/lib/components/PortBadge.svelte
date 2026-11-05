@@ -11,10 +11,10 @@
 
   const tone = $derived(
     status.kind === 'free'
-      ? 'border-seam text-ash'
+      ? 'border-line text-muted'
       : status.kind === 'ours'
-        ? 'border-celadon/40 bg-celadon-dim text-celadon'
-        : 'border-ember/40 bg-ember-dim text-ember',
+        ? 'border-ok/40 bg-ok-dim text-ok'
+        : 'border-danger/40 bg-danger-dim text-danger',
   );
   const word = $derived(status.kind === 'free' ? 'free' : status.kind === 'ours' ? 'in use by Kiln' : 'conflict');
 </script>
@@ -26,7 +26,7 @@
   </span>
   {#if status.kind === 'conflict'}
     {@const o = status.owner}
-    <span class="text-sm text-ash">
+    <span class="text-sm text-muted">
       <span class="mono">{o.name}</span> (PID <span class="mono">{o.pid}</span>){#if o.service}, Windows service
         <span class="mono">{o.service}</span>{/if}
     </span>

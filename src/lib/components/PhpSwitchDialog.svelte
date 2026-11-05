@@ -27,7 +27,7 @@
     Switch to <span class="font-semibold">PHP {target?.version ?? php.pendingSwitch}</span>? This changes your
     machine setup, not just Kiln:
   </p>
-  <ul class="mt-3 list-disc space-y-1.5 pl-6 text-bisque">
+  <ul class="mt-3 list-disc space-y-1.5 pl-6 text-fg">
     <li>
       {#if running.length}
         These services will be stopped and restarted: <span class="font-semibold">{running.join(', ')}</span>.
@@ -39,7 +39,7 @@
     <li>The <span class="mono">bin\php</span> entry in your user PATH will be replaced.</li>
     <li>Apache PHP config files will be rewritten (backups are kept).</li>
   </ul>
-  <p class="mt-3 text-ash">Open a new terminal afterwards: terminals that are already open keep the old PATH.</p>
+  <p class="mt-3 text-muted">Open a new terminal afterwards: terminals that are already open keep the old PATH.</p>
   {#snippet footer()}
     <Button variant="ghost" onclick={cancel}>Cancel</Button>
     <Button variant="primary" onclick={confirm}>Switch PHP</Button>

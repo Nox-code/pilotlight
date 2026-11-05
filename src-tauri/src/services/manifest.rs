@@ -670,11 +670,7 @@ mod tests {
         assert_eq!(my.args, ["--defaults-file=C:/laragon/bin/mysql/mysql-8.3.0-winx64/my.ini"]);
         assert_eq!(my.cwd.to_string_lossy(), "C:/laragon/bin/mysql/mysql-8.3.0-winx64");
         assert_eq!(my.service_dir.as_ref().unwrap().to_string_lossy(), "C:/laragon/bin/mysql");
-        let stop = my.stop.as_ref().unwrap();
-        assert_eq!(stop.bin.to_string_lossy(), "C:/laragon/bin/mysql/mysql-8.3.0-winx64/bin/mysqladmin.exe");
-        assert_eq!(stop.args[0], "--defaults-file=C:/laragon/bin/mysql/mysql-8.3.0-winx64/my.ini");
-        assert_eq!(stop.args[3], "--port=3306");
-        assert_eq!((stop.timeout_ms, stop.require_port_owner), (20000, true));
+        assert!(my.stop.is_none(), "mysql is terminated, not shut down via mysqladmin");
         assert_eq!(my.start_timeout_ms, 30000);
         assert_eq!(my.logs[0].id, "mysql:error");
         assert_eq!(my.logs[0].path, "C:/laragon/data/mysql-8/DESKTOP-NOX.err");
