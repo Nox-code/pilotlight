@@ -95,10 +95,13 @@ class ServicesStore {
 
   /** Loads the initial state and subscribes to services://changed. Returns the unsubscribe function. */
   async init(): Promise<UnlistenFn> {
+    // Each event is the supervisor's full list of managed services: a service missing from it has
+    // been stopped and forgotten, so it must not keep its last state (e.g. "stopping").
     const unlisten = await on.servicesChanged((s) => {
       const at = ++this.#tick;
+      for (const x of this.statuses) this.#eventAt.set(x.name, at);
       for (const x of s) this.#eventAt.set(x.name, at);
-      this.#merge(s);
+      this.statuses = s;
     });
     const unlistenCrash = await on.servicesCrashed((list) => {
       for (const c of list) toasts.push('error', `${c.label} stopped unexpectedly${c.error ? `: ${c.error}` : ''}`);
