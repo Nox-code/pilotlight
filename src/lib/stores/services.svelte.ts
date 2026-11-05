@@ -100,8 +100,14 @@ class ServicesStore {
       for (const x of s) this.#eventAt.set(x.name, at);
       this.#merge(s);
     });
+    const unlistenCrash = await on.servicesCrashed((list) => {
+      for (const c of list) toasts.push('error', `${c.label} stopped unexpectedly${c.error ? `: ${c.error}` : ''}`);
+    });
     await this.refresh();
-    return unlisten;
+    return () => {
+      unlisten();
+      unlistenCrash();
+    };
   }
 }
 

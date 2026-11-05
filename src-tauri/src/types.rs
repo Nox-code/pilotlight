@@ -156,6 +156,15 @@ pub struct PhpVersion {
     pub has_ini: bool,
 }
 
+/// Payload of `services://crashed`: a running service exited on its own.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CrashNotice {
+    pub name: String,
+    pub label: String,
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Site {

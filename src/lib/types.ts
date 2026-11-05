@@ -53,6 +53,13 @@ export interface Prefs {
   sitesDir: string;
   /** "Open terminal" program. */
   terminal: 'powershell' | 'pwsh' | 'cmd';
+  /** Windows notification when a running service crashes while Kiln is hidden. */
+  notifyCrash: boolean;
+}
+export interface CrashNotice {
+  name: string;
+  label: string;
+  error: string | null;
 }
 
 /** id = "<service>:<logId>"; "<service>:console" is always present. */

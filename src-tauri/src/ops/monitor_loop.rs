@@ -33,6 +33,34 @@ pub fn build_inputs(entries: &[crate::services::manifest::ServiceEntry], managed
         .collect()
 }
 
+/// Tells the UI (toast) and, when Kiln is hidden or minimised, Windows (notification) that
+/// running services died.
+fn report_crashes(app: &AppHandle, state: &AppState, names: &[String]) {
+    use tauri_plugin_notification::NotificationExt;
+    let entries = state.entries();
+    let crashes: Vec<crate::types::CrashNotice> = names
+        .iter()
+        .map(|n| crate::types::CrashNotice {
+            name: n.clone(),
+            label: entries.iter().find(|e| &e.info.name == n).map_or_else(|| n.clone(), |e| e.info.label.clone()),
+            error: state.supervisor.status(n).last_error,
+        })
+        .collect();
+    let _ = app.emit("services://crashed", &crashes);
+    let hidden = app
+        .get_webview_window("main")
+        .is_none_or(|w| !w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false));    if hidden && state.cfg().prefs.notify_crash {
+        for c in &crashes {
+            let _ = app
+                .notification()
+                .builder()
+                .title(format!("{} stopped unexpectedly", c.label))
+                .body(c.error.clone().unwrap_or_else(|| "Open Kiln to see its log.".into()))
+                .show();
+        }
+    }
+}
+
 /// Starts the loop on its own thread. The supervisor's change callback already emits
 /// `services://changed`, so `poll_exits` needs no extra event here.
 pub fn spawn(app: AppHandle) {
@@ -50,7 +78,10 @@ pub fn spawn(app: AppHandle) {
         loop {
             std::thread::sleep(Duration::from_secs(1));
             let state = app.state::<AppState>();
-            state.supervisor.poll_exits();
+            let crashed = state.supervisor.poll_exits();
+            if !crashed.is_empty() {
+                report_crashes(&app, &state, &crashed);
+            }
 
             if services_at.is_none_or(|t| t.elapsed() >= SERVICE_PIDS_TTL) {
                 service_pids = winsvc::service_pids();

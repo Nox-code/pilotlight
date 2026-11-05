@@ -111,6 +111,8 @@ pub struct Prefs {
     pub sites_dir: String,
     /// "Open terminal" program: one of `ops::sites::TERMINALS`.
     pub terminal: String,
+    /// Windows notification when a running service crashes while Kiln is hidden.
+    pub notify_crash: bool,
 }
 
 impl Default for Prefs {
@@ -120,6 +122,7 @@ impl Default for Prefs {
             sites_tld: crate::sites::DEFAULT_TLD.to_string(),
             sites_dir: String::new(),
             terminal: "powershell".to_string(),
+            notify_crash: true,
         }
     }
 }

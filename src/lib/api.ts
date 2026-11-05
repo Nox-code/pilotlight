@@ -12,6 +12,7 @@ import type {
   NukeReport,
   PhpDone,
   PhpProgress,
+  CrashNotice,
   PhpIniInfo,
   SitesApplyReport,
   SitesState,
@@ -93,6 +94,8 @@ export const on = {
     listen<MonitorTick>('monitor://tick', (e) => cb(e.payload)),
   servicesChanged: (cb: (p: ServiceStatus[]) => void): Promise<UnlistenFn> =>
     listen<ServiceStatus[]>('services://changed', (e) => cb(e.payload)),
+  servicesCrashed: (cb: (p: CrashNotice[]) => void): Promise<UnlistenFn> =>
+    listen<CrashNotice[]>('services://crashed', (e) => cb(e.payload)),
   phpProgress: (cb: (p: PhpProgress) => void): Promise<UnlistenFn> =>
     listen<PhpProgress>('php://progress', (e) => cb(e.payload)),
   phpDone: (cb: (p: PhpDone) => void): Promise<UnlistenFn> => listen<PhpDone>('php://done', (e) => cb(e.payload)),

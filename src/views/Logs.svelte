@@ -7,6 +7,7 @@
   import { services } from '../lib/stores/services.svelte';
   import { sites } from '../lib/stores/sites.svelte';
   import { toasts } from '../lib/stores/toasts.svelte';
+  import { countLevels, filterEntries, parseEntries, type LevelFilter, type LogEntry } from '../lib/logparse';
   import type { LogSource } from '../lib/types';
 
   const MAX_LINES = 5000;
@@ -47,7 +48,14 @@
   });
 
   let lines = $state.raw<string[]>([]);
+  /** Lines dropped off the front (MAX_LINES), so entry keys stay stable as the buffer slides. */
+  let base = $state(0);
+  /** "Clear view": absolute line number before which nothing is shown. */
+  let hideBefore = $state(0);
   let tail = $state('');
+  let level = $state<LevelFilter>('all');
+  let query = $state('');
+  let expanded = $state<Record<number, boolean>>({});
   let exists = $state(true);
   let readError = $state<string | null>(null);
   let follow = $state(true);
@@ -57,6 +65,9 @@
   $effect(() => {
     const id = selectedId;
     lines = [];
+    base = 0;
+    hideBefore = 0;
+    expanded = {};
     tail = '';
     exists = true;
     readError = null;
@@ -75,11 +86,13 @@
         readError = null;
         exists = chunk.exists;
         if (!chunk.exists) {
+          base += lines.length;
           lines = [];
           carry = '';
           tail = '';
         }
         if (chunk.reset) {
+          base += lines.length;
           lines = [];
           carry = '';
         }
@@ -90,7 +103,9 @@
           carry = parts.pop() ?? '';
           if (parts.length > 0) {
             const next = lines.concat(parts.map((l) => l.replace(/\r$/, '')));
-            lines = next.length > MAX_LINES ? next.slice(next.length - MAX_LINES) : next;
+            const drop = Math.max(0, next.length - MAX_LINES);
+            base += drop;
+            lines = drop ? next.slice(drop) : next;
           }
           tail = carry;
         } else if (chunk.reset) {
@@ -111,10 +126,28 @@
     };
   });
 
-  const text = $derived(lines.join('\n') + (tail ? (lines.length ? '\n' : '') + tail : ''));
+  const skip = $derived(Math.max(0, hideBefore - base));
+  const entries = $derived(parseEntries(tail ? [...lines.slice(skip), tail] : lines.slice(skip)));
+  const shown = $derived(filterEntries(entries, level, query));
+  const counts = $derived(countLevels(entries));
+  const keyOf = (e: LogEntry) => base + skip + e.start;
+
+  function clearView() {
+    hideBefore = base + lines.length;
+    expanded = {};
+  }
+
+  const tone: Record<string, string> = {
+    error: 'border-danger text-danger',
+    warning: 'border-accent text-accent',
+    info: 'border-transparent text-fg',
+    debug: 'border-transparent text-faint',
+    none: 'border-transparent text-fg',
+  };
+  const HEAD_MAX = 300;
 
   $effect(() => {
-    void text;
+    void shown;
     if (!follow) return;
     void tick().then(() => {
       if (viewport) viewport.scrollTop = viewport.scrollHeight;
@@ -171,6 +204,32 @@
       <Button icon="folder" onclick={openFolder}>Open folder</Button>
     </div>
 
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="flex overflow-hidden rounded-ctl border border-line" role="radiogroup" aria-label="Show">
+        {#each [['all', `All (${entries.length})`], ['warning', `Warnings and errors (${counts.warning + counts.error})`], ['error', `Errors (${counts.error})`]] as [v, label] (v)}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={level === v}
+            class="h-8 px-3 text-sm {level === v ? 'bg-card-hi text-fg' : 'text-muted hover:text-fg'} {v === 'error' && counts.error ? 'text-danger' : ''}"
+            onclick={() => (level = v as LevelFilter)}
+          >
+            {label}
+          </button>
+        {/each}
+      </div>
+      <label class="sr-only" for="log-search">Search the log</label>
+      <input
+        id="log-search"
+        class="h-8 w-64 rounded-ctl border border-line bg-card px-3 text-sm text-fg placeholder:text-faint"
+        placeholder="Search, including stack traces"
+        bind:value={query}
+      />
+      <Button size="sm" variant="ghost" icon="x" onclick={clearView} title="Hide what is loaded now; new lines still appear. The file is not changed.">
+        Clear view
+      </Button>
+    </div>
+
     <!-- Scrollable region must be keyboard focusable. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
@@ -188,10 +247,43 @@
         <p class="text-muted">
           This log file does not exist yet. It appears once the service has written to it.
         </p>
-      {:else if text === '' && !readError}
-        <p class="text-faint">The log is empty.</p>
+      {:else if entries.length === 0 && !readError}
+        <p class="text-faint">{hideBefore ? 'Nothing new since you cleared the view.' : 'The log is empty.'}</p>
+      {:else if shown.length === 0}
+        <p class="text-faint">No entries match.</p>
       {/if}
-      <pre class="text-xs leading-relaxed whitespace-pre-wrap break-all">{text}</pre>
+      <div class="mono flex flex-col gap-px text-xs leading-relaxed">
+        {#each shown as e (keyOf(e))}
+          {@const k = keyOf(e)}
+          {@const open = expanded[k] ?? (!e.laravel && e.body.length <= 20)}
+          {@const long = e.head.length > HEAD_MAX}
+          <div class="border-l-2 pl-2 {tone[e.level ?? 'none']}">
+            <div class="flex items-start gap-1.5">
+              {#if e.body.length || long}
+                <button
+                  type="button"
+                  class="mt-0.5 shrink-0 text-faint hover:text-fg"
+                  aria-expanded={open}
+                  aria-label={open ? 'Fold' : 'Unfold'}
+                  onclick={() => (expanded[k] = !open)}
+                >
+                  <span class="inline-block transition-transform {open ? 'rotate-90' : ''}">&#9656;</span>
+                </button>
+              {/if}
+              <span class="min-w-0 whitespace-pre-wrap break-all">{open || !long ? e.head : e.head.slice(0, HEAD_MAX) + '...'}</span>
+            </div>
+            {#if e.body.length}
+              {#if open}
+                <pre class="whitespace-pre-wrap break-all pl-4 text-muted">{e.body.join('\n')}</pre>
+              {:else}
+                <button type="button" class="pl-4 text-faint hover:text-fg" onclick={() => (expanded[k] = true)}>
+                  {e.body.length} more line{e.body.length === 1 ? '' : 's'}
+                </button>
+              {/if}
+            {/if}
+          </div>
+        {/each}
+      </div>
     </div>
     <p class="text-xs text-faint">Showing the last {MAX_LINES.toLocaleString()} lines. {lines.length.toLocaleString()} loaded.</p>
   </div>
