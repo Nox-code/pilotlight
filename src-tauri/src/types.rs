@@ -414,3 +414,68 @@ mod tests {
         assert_eq!(serde_json::to_value(Mode::Standalone).unwrap(), json!("standalone"));
     }
 }
+
+// ---- new site -----------------------------------------------------------------------------
+
+/// One thing the new site wizard checked before offering its options.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewSiteCheck {
+    pub id: String,
+    pub label: String,
+    /// "ok", "warn" or "fail".
+    pub level: String,
+    pub detail: String,
+    /// What it gates: "all", "laravel" (every Laravel template), "kit" (starter kits), "assets"
+    /// (npm build), "sqlite", "mysql".
+    pub gates: Vec<String>,
+    /// A one-click fix the UI can offer.
+    pub fix: Option<NewSiteFix>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum NewSiteFix {
+    EnableExtension { folder: String, name: String },
+    CreatePhpIni { folder: String },
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewSiteEnv {
+    pub checks: Vec<NewSiteCheck>,
+    /// The stack's PHP version, which the new site uses.
+    pub php: Option<String>,
+    pub tld: String,
+    pub dir: String,
+    pub scheme: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewSiteRequest {
+    pub name: String,
+    /// "blank", "laravel", "react", "vue" or "livewire".
+    pub template: String,
+    /// "sqlite" or "mysql" (Laravel only).
+    pub database: String,
+    /// npm install + build for plain Laravel (the starter kits always build).
+    pub build_assets: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewSiteProgress {
+    pub step: Option<String>,
+    pub line: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewSiteReport {
+    pub name: String,
+    pub domain: String,
+    pub path: String,
+    pub warnings: Vec<String>,
+    pub millis: u64,
+}

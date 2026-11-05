@@ -17,7 +17,8 @@
     | 'external'
     | 'chevron'
     | 'globe'
-    | 'terminal';
+    | 'terminal'
+    | 'plus';
 
   // Stroke icons on a 24 grid; each entry is a list of path data strings.
   const paths: Record<IconName, string[]> = {
@@ -32,6 +33,7 @@
     flame: ['M12 2.5c.5 3.5 5.5 6 5.5 11a5.5 5.5 0 0 1-11 0c0-2 .8-3.4 2-4.5.2 1.4.8 2.2 1.7 2.7C10 8.5 10.8 5 12 2.5z'],
     search: ['M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13z', 'M16 16l4.5 4.5'],
     x: ['M6 6l12 12', 'M18 6L6 18'],
+    plus: ['M12 5v14', 'M5 12h14'],
     check: ['M5 12.5l4.5 4.5L19 7.5'],
     alert: ['M12 3.5l9.5 16.5h-19z', 'M12 10v4.5', 'M12 17.2v.1'],
     folder: ['M3 6.5h6.5l2 2.5H21v10H3z'],

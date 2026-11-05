@@ -21,7 +21,8 @@ pub fn sites_dir(state: &AppState) -> PathBuf {
     }
 }
 
-fn tld(state: &AppState) -> String {
+/// The configured TLD, or the default when the setting is not valid.
+pub fn tld(state: &AppState) -> String {
     let t = state.cfg().prefs.sites_tld.trim().to_ascii_lowercase();
     if sites::validate_tld(&t).is_ok() {
         t

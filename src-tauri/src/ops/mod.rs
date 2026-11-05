@@ -2,6 +2,7 @@
 pub mod artisan;
 pub mod lifecycle;
 pub mod monitor_loop;
+pub mod new_site;
 pub mod nuke;
 pub mod site_procs;
 pub mod sites;

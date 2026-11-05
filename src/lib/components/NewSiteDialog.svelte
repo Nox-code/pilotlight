@@ -1,0 +1,320 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import { api, errorMessage, isCmdError, on } from '../api';
+  import { sites } from '../stores/sites.svelte';
+  import { toasts } from '../stores/toasts.svelte';
+  import type { NewSiteCheck, NewSiteDatabase, NewSiteEnv, NewSiteFix, NewSiteReport, NewSiteTemplate } from '../types';
+  import Button from './Button.svelte';
+  import Dialog from './Dialog.svelte';
+  import Icon from './Icon.svelte';
+
+  interface Props {
+    open: boolean;
+    onclose: () => void;
+  }
+  let { open, onclose }: Props = $props();
+
+  const TEMPLATES: { id: NewSiteTemplate; label: string; blurb: string }[] = [
+    { id: 'blank', label: 'Blank PHP', blurb: 'A folder with public/index.php' },
+    { id: 'laravel', label: 'Laravel', blurb: 'composer create-project laravel/laravel' },
+    { id: 'react', label: 'Laravel + React', blurb: 'Starter kit with Inertia, auth and Tailwind' },
+    { id: 'vue', label: 'Laravel + Vue', blurb: 'Starter kit with Inertia, auth and Tailwind' },
+    { id: 'livewire', label: 'Laravel + Livewire', blurb: 'Starter kit with Livewire, auth and Tailwind' },
+  ];
+
+  let env = $state<NewSiteEnv | null>(null);
+  let envError = $state<string | null>(null);
+  let checking = $state(false);
+  let fixing = $state<string | null>(null);
+
+  let name = $state('');
+  let nameCheck = $state<NewSiteCheck | null>(null);
+  let template = $state<NewSiteTemplate>('laravel');
+  let database = $state<NewSiteDatabase>('sqlite');
+  let buildAssets = $state(false);
+
+  let phase = $state<'form' | 'running' | 'done'>('form');
+  let step = $state('');
+  let lines = $state<string[]>([]);
+  let report = $state<NewSiteReport | null>(null);
+  let failure = $state<string | null>(null);
+  let outEl = $state<HTMLPreElement>();
+
+  async function loadEnv() {
+    checking = true;
+    envError = null;
+    try {
+      env = await api.newSitePreflight();
+    } catch (e) {
+      envError = errorMessage(e);
+    } finally {
+      checking = false;
+    }
+  }
+
+  // fresh checks each time the dialog opens
+  $effect(() => {
+    if (open && phase === 'form') void loadEnv();
+  });
+
+  // name check, debounced
+  $effect(() => {
+    const n = name.trim();
+    if (!open || !n) {
+      nameCheck = null;
+      return;
+    }
+    const t = setTimeout(async () => {
+      try {
+        const c = await api.checkSiteName(n);
+        if (name.trim() === n) nameCheck = c;
+      } catch {
+        nameCheck = null;
+      }
+    }, 200);
+    return () => clearTimeout(t);
+  });
+
+  const isLaravel = $derived(template !== 'blank');
+  const isKit = $derived(isLaravel && template !== 'laravel');
+
+  function gatesFor(t: NewSiteTemplate, db: NewSiteDatabase, assets: boolean): string[] {
+    const g = ['all'];
+    if (t !== 'blank') {
+      g.push('laravel', db);
+      if (t !== 'laravel') g.push('kit');
+      if (assets || t !== 'laravel') g.push('assets');
+    }
+    return g;
+  }
+  const failing = (gates: string[]) =>
+    (env?.checks ?? []).filter((c) => c.level === 'fail' && c.gates.some((g) => gates.includes(g)));
+  const reasonFor = (gates: string[]) => failing(gates)[0];
+
+  const templateBlock = (t: NewSiteTemplate) => reasonFor(gatesFor(t, 'sqlite', false).filter((g) => g !== 'sqlite'));
+  const dbBlock = (db: NewSiteDatabase) => reasonFor([db]);
+  const assetsBlock = $derived(reasonFor(['assets']));
+
+  // keep the choices on something that works when the checks change
+  $effect(() => {
+    if (!env) return;
+    if (templateBlock(template)) template = TEMPLATES.find((t) => !templateBlock(t.id))?.id ?? 'blank';
+    if (isLaravel && dbBlock(database)) database = database === 'sqlite' ? 'mysql' : 'sqlite';
+    if (assetsBlock) buildAssets = false;
+  });
+
+  const gates = $derived(gatesFor(template, database, buildAssets));
+  const blockers = $derived(failing(gates));
+  /** Problems and warnings that matter for what is picked. */
+  const relevant = $derived(
+    (env?.checks ?? []).filter((c) => c.level !== 'ok' && c.gates.some((g) => gates.includes(g))),
+  );
+  const okChecks = $derived((env?.checks ?? []).filter((c) => c.level === 'ok' && c.gates.some((g) => gates.includes(g))));
+  const canCreate = $derived(!!env && !checking && nameCheck?.level === 'ok' && blockers.length === 0 && !fixing);
+
+  async function applyFix(c: NewSiteCheck, fix: NewSiteFix) {
+    fixing = c.id;
+    try {
+      if (fix.kind === 'enableExtension') {
+        await api.setPhpExtension(fix.folder, fix.name, true);
+        toasts.push('success', `Enabled ${fix.name} in php.ini`);
+      } else {
+        await api.createPhpIni(fix.folder, 'development');
+        toasts.push('success', 'Created php.ini');
+      }
+      await loadEnv();
+    } catch (e) {
+      toasts.push('error', `Fix: ${errorMessage(e)}`);
+    } finally {
+      fixing = null;
+    }
+  }
+
+  async function create() {
+    phase = 'running';
+    step = 'Starting';
+    lines = [];
+    failure = null;
+    report = null;
+    const unlisten = await on.newSiteProgress(async (p) => {
+      if (p.step) step = p.step;
+      if (p.line !== null) {
+        lines.push(p.line);
+        if (lines.length > 2000) lines.splice(0, lines.length - 2000);
+        await tick();
+        outEl?.scrollTo({ top: outEl.scrollHeight });
+      }
+    });
+    try {
+      report = await api.createSite({ name: name.trim(), template, database, buildAssets });
+      phase = 'done';
+      await sites.refresh();
+      // vhost + hosts entry (Windows asks for permission when hosts changes)
+      await sites.apply();
+    } catch (e) {
+      failure = isCmdError(e) && e.kind === 'cancelled' ? 'Cancelled; the half-made folder was removed.' : errorMessage(e);
+      phase = 'done';
+    } finally {
+      unlisten();
+    }
+  }
+
+  function close() {
+    if (phase === 'running') return;
+    phase = 'form';
+    name = '';
+    nameCheck = null;
+    report = null;
+    failure = null;
+    lines = [];
+    onclose();
+  }
+
+  const levelClass = { ok: 'text-ok', warn: 'text-accent', fail: 'text-danger' } as const;
+</script>
+
+<Dialog {open} title="New site" onclose={close} width="44rem" dismissable={phase !== 'running'}>
+  {#if phase === 'form'}
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-col gap-1.5">
+        <label for="new-site-name" class="text-sm text-muted">Name</label>
+        <div class="flex items-center gap-2">
+          <!-- svelte-ignore a11y_autofocus -->
+          <input
+            id="new-site-name"
+            class="mono h-9 w-64 rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
+            placeholder="my-app"
+            spellcheck="false"
+            autocomplete="off"
+            autofocus
+            bind:value={name}
+            oninput={() => (name = name.toLowerCase().replace(/[\s_.]+/g, '-'))}
+          />
+          {#if nameCheck}
+            <span class="min-w-0 truncate text-sm {nameCheck.level === 'ok' ? 'mono text-ok' : 'text-danger'}">{nameCheck.detail}</span>
+          {:else if env}
+            <span class="mono truncate text-sm text-faint">{env.dir}\&lt;name&gt;</span>
+          {/if}
+        </div>
+      </div>
+
+      {#if envError}
+        <p class="text-sm text-danger">Could not check this PC: {envError}</p>
+      {/if}
+
+      <fieldset class="flex flex-col gap-1.5">
+        <legend class="mb-1.5 text-sm text-muted">Start from</legend>
+        <div class="grid grid-cols-2 gap-2">
+          {#each TEMPLATES as t (t.id)}
+            {@const block = env ? templateBlock(t.id) : undefined}
+            <label
+              class="flex cursor-pointer flex-col gap-0.5 rounded-ctl border px-3 py-2 transition-colors
+                {template === t.id ? 'border-accent bg-accent-dim' : 'border-line hover:border-faint'}
+                {block || !env ? 'cursor-not-allowed opacity-50' : ''}"
+              title={block ? `${block.label}: ${block.detail}` : undefined}
+            >
+              <span class="flex items-center gap-2">
+                <input type="radio" class="accent-accent" name="template" value={t.id} bind:group={template} disabled={!!block || !env} />
+                <span class="font-medium">{t.label}</span>
+              </span>
+              <span class="pl-5 text-xs text-faint">{block ? `Needs ${block.label}` : t.blurb}</span>
+            </label>
+          {/each}
+        </div>
+      </fieldset>
+
+      {#if isLaravel}
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <span class="text-sm text-muted">Database</span>
+          {#each [{ id: 'sqlite', label: 'SQLite (a file in the project)' }, { id: 'mysql', label: 'MySQL (creates a database)' }] as d (d.id)}
+            {@const block = dbBlock(d.id as NewSiteDatabase)}
+            <label class="flex items-center gap-1.5 text-sm {block ? 'opacity-50' : ''}" title={block ? `${block.label}: ${block.detail}` : undefined}>
+              <input type="radio" class="accent-accent" name="database" value={d.id} bind:group={database} disabled={!!block} />
+              {d.label}
+            </label>
+          {/each}
+        </div>
+        <label class="flex items-center gap-2 text-sm {assetsBlock && !isKit ? 'opacity-50' : ''}">
+          <input
+            type="checkbox"
+            class="size-4 accent-accent"
+            checked={isKit || buildAssets}
+            disabled={isKit || !!assetsBlock}
+            onchange={(e) => (buildAssets = e.currentTarget.checked)}
+          />
+          Install npm packages and build the assets
+          {#if isKit}<span class="text-xs text-faint">(the starter kits need it)</span>{/if}
+        </label>
+      {/if}
+
+      <section class="flex flex-col gap-1.5 rounded-ctl border border-line bg-surface/50 px-3 py-2.5" aria-label="Checks">
+        <div class="flex items-center justify-between">
+          <span class="text-sm text-muted">
+            {#if checking}
+              Checking what this PC can build...
+            {:else if blockers.length}
+              {blockers.length} problem{blockers.length === 1 ? '' : 's'} to fix first
+            {:else}
+              Ready{env?.php && isLaravel ? `, using PHP ${env.php}` : ''}
+            {/if}
+          </span>
+          <Button size="sm" variant="ghost" icon="restart" disabled={checking} onclick={loadEnv}>Check again</Button>
+        </div>
+        {#each relevant as c (c.id)}
+          <div class="flex items-start gap-2 text-sm">
+            <span class="mt-0.5 {levelClass[c.level]}"><Icon name={c.level === 'fail' ? 'x' : 'alert'} size={14} /></span>
+            <span class="min-w-0 flex-1"><span class="font-medium">{c.label}</span> <span class="text-muted">{c.detail}</span></span>
+            {#if c.fix}
+              {@const fix = c.fix}
+              <Button size="sm" disabled={fixing !== null} onclick={() => applyFix(c, fix)}>
+                {fixing === c.id ? 'Fixing...' : fix.kind === 'enableExtension' ? `Enable ${fix.name}` : 'Create php.ini'}
+              </Button>
+            {/if}
+          </div>
+        {/each}
+        {#if okChecks.length}
+          <p class="text-xs text-faint">
+            <Icon name="check" size={12} class="inline text-ok" />
+            {okChecks.map((c) => c.detail).join(' · ')}
+          </p>
+        {/if}
+      </section>
+    </div>
+  {:else}
+    <div class="flex flex-col gap-3">
+      {#if phase === 'running'}
+        <p class="flex items-center gap-2" role="status"><span class="size-2 animate-pulse rounded-full bg-accent"></span> {step}...</p>
+      {:else if report}
+        <p class="flex items-center gap-2 text-ok"><Icon name="check" size={16} /> Created {report.domain} in {Math.round(report.millis / 1000)} s</p>
+        {#each report.warnings as w (w)}
+          <p class="flex items-start gap-2 text-sm text-accent"><Icon name="alert" size={14} class="mt-0.5" /> {w}</p>
+        {/each}
+      {:else if failure}
+        <p class="text-danger">{failure}</p>
+      {/if}
+      {#if lines.length}
+        <pre
+          bind:this={outEl}
+          class="mono h-72 overflow-auto rounded-ctl border border-line bg-surface px-3 py-2 text-xs whitespace-pre-wrap text-muted">{lines.join('\n')}</pre>
+      {/if}
+    </div>
+  {/if}
+
+  {#snippet footer()}
+    {#if phase === 'form'}
+      <Button variant="ghost" onclick={close}>Cancel</Button>
+      <Button variant="primary" icon="plus" disabled={!canCreate} onclick={create}>Create {name.trim() ? `${name.trim()}.${env?.tld ?? ''}` : 'site'}</Button>
+    {:else if phase === 'running'}
+      <Button variant="danger" onclick={() => api.cancelNewSite()}>Cancel</Button>
+    {:else}
+      {#if report}
+        {@const r = report}
+        <Button variant="ghost" icon="folder" onclick={() => api.openPath(r.path)}>Folder</Button>
+        <Button icon="external" onclick={() => api.openSite(r.name).catch((e) => toasts.push('error', errorMessage(e)))}>Open site</Button>
+      {:else}
+        <Button variant="ghost" onclick={() => (phase = 'form')}>Back</Button>
+      {/if}
+      <Button variant="primary" onclick={close}>Close</Button>
+    {/if}
+  {/snippet}
+</Dialog>

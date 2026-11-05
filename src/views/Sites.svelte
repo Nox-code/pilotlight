@@ -4,6 +4,7 @@
   import Button from '../lib/components/Button.svelte';
   import EmptyState from '../lib/components/EmptyState.svelte';
   import Icon from '../lib/components/Icon.svelte';
+  import NewSiteDialog from '../lib/components/NewSiteDialog.svelte';
   import SiteProcs from '../lib/components/SiteProcs.svelte';
   import { nav } from '../lib/stores/nav.svelte';
   import { php } from '../lib/stores/php.svelte';
@@ -15,6 +16,7 @@
 
   let filter = $state('');
   let openProcs = $state<string | null>(null);
+  let newSite = $state(false);
   const runningProcs = (s: Site) =>
     s.procs.filter((p) => ['running', 'starting'].includes(services.statusOf(p.key)?.state ?? 'stopped')).length;
 
@@ -74,6 +76,7 @@
         <span class="inline-flex items-center gap-1.5 text-sm text-ok"><Icon name="check" size={14} /> In sync</span>
       {/if}
       <Button variant="ghost" icon="restart" onclick={() => sites.refresh()}>Rescan</Button>
+      <Button icon="plus" disabled={!st.dirExists} onclick={() => (newSite = true)}>New site</Button>
     </section>
 
     <section class="flex flex-wrap items-center gap-3 rounded-panel border border-line bg-card px-4 py-3" aria-label="HTTPS">
@@ -125,7 +128,8 @@
       </EmptyState>
     {:else if st.sites.length === 0}
       <EmptyState icon="globe" title="No sites yet">
-        Create a folder in <span class="mono">{st.dir}</span> (or <span class="mono">laravel new</span> there), then Rescan.
+        Create one with <button type="button" class="text-accent hover:underline" onclick={() => (newSite = true)}>New site</button>,
+        or make a folder in <span class="mono">{st.dir}</span> and Rescan.
       </EmptyState>
     {:else}
       <div class="flex items-center gap-3">
@@ -234,3 +238,5 @@
     {/if}
   </div>
 {/if}
+
+<NewSiteDialog open={newSite} onclose={() => (newSite = false)} />

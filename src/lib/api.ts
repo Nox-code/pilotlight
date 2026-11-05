@@ -8,6 +8,11 @@ import type {
   CmdError,
   CmdErrorKind,
   LogChunk,
+  NewSiteCheck,
+  NewSiteEnv,
+  NewSiteProgress,
+  NewSiteReport,
+  NewSiteRequest,
   MonitorTick,
   NukePreview,
   NukeReport,
@@ -77,6 +82,10 @@ export const api = {
   setSitePhp: (name: string, folder: string | null) => invoke<SitesState>('set_site_php', { name, folder }),
   setSitesHttps: (on: boolean) => invoke<SitesState>('set_sites_https', { on }),
   untrustKilnCa: () => invoke<SitesState>('untrust_kiln_ca'),
+  newSitePreflight: () => invoke<NewSiteEnv>('new_site_preflight'),
+  checkSiteName: (name: string) => invoke<NewSiteCheck>('check_site_name', { name }),
+  createSite: (request: NewSiteRequest) => invoke<NewSiteReport>('create_site', { request }),
+  cancelNewSite: () => invoke<null>('cancel_new_site'),
   runArtisan: (site: string, line: string) => invoke<ArtisanResult>('run_artisan', { site, line }),
   fixAppUrl: (site: string) => invoke<SitesState>('fix_app_url', { site }),
   addSiteProc: (site: string, label: string, command: string, withStartAll: boolean) =>
@@ -110,5 +119,7 @@ export const on = {
     listen<CrashNotice[]>('services://crashed', (e) => cb(e.payload)),
   phpProgress: (cb: (p: PhpProgress) => void): Promise<UnlistenFn> =>
     listen<PhpProgress>('php://progress', (e) => cb(e.payload)),
+  newSiteProgress: (cb: (p: NewSiteProgress) => void): Promise<UnlistenFn> =>
+    listen<NewSiteProgress>('sites://new-site', (e) => cb(e.payload)),
   phpDone: (cb: (p: PhpDone) => void): Promise<UnlistenFn> => listen<PhpDone>('php://done', (e) => cb(e.payload)),
 };

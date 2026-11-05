@@ -302,3 +302,48 @@ export interface ApacheIncludeStatus {
   includePath: string;
   included: boolean;
 }
+
+// ---- new site ----
+
+export type NewSiteTemplate = 'blank' | 'laravel' | 'react' | 'vue' | 'livewire';
+export type NewSiteDatabase = 'sqlite' | 'mysql';
+
+export type NewSiteFix = { kind: 'enableExtension'; folder: string; name: string } | { kind: 'createPhpIni'; folder: string };
+
+export interface NewSiteCheck {
+  id: string;
+  label: string;
+  level: 'ok' | 'warn' | 'fail';
+  detail: string;
+  /** 'all' | 'laravel' | 'kit' | 'assets' | 'sqlite' | 'mysql' */
+  gates: string[];
+  fix: NewSiteFix | null;
+}
+
+export interface NewSiteEnv {
+  checks: NewSiteCheck[];
+  php: string | null;
+  tld: string;
+  dir: string;
+  scheme: string;
+}
+
+export interface NewSiteRequest {
+  name: string;
+  template: NewSiteTemplate;
+  database: NewSiteDatabase;
+  buildAssets: boolean;
+}
+
+export interface NewSiteProgress {
+  step: string | null;
+  line: string | null;
+}
+
+export interface NewSiteReport {
+  name: string;
+  domain: string;
+  path: string;
+  warnings: string[];
+  millis: number;
+}
