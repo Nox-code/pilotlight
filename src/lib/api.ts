@@ -55,6 +55,7 @@ export function errorMessage(e: unknown): string {
 }
 
 export const api = {
+  frontendReady: () => invoke<null>('frontend_ready'),
   getConfig: () => invoke<AppConfig>('get_config'),
   setRoot: (root: string) => invoke<AppConfig>('set_root', { root }),
   setPrefs: (prefs: Prefs) => invoke<AppConfig>('set_prefs', { prefs }),

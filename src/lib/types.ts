@@ -59,6 +59,8 @@ export interface Prefs {
   startOnLaunch: boolean;
   /** Start Kiln (hidden in the tray) when signing in to Windows. */
   launchAtLogin: boolean;
+  /** Quitting leaves services running; the next Kiln takes them over. */
+  keepServicesOnExit: boolean;
 }
 export interface CrashNotice {
   name: string;

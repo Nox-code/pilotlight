@@ -52,13 +52,18 @@ pub fn quit_app(app: &tauri::AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("kiln-quit".into()).spawn(move || {
         let state = app.state::<AppState>();
-        if state.cfg().prefs.kill_stack_on_quit {
-            if let Err(e) = ops::nuke::run(&state, false) {
-                eprintln!("kiln: kill stack on quit: {e}");
+        let prefs = state.cfg().prefs;
+        // with keepServicesOnExit the jobs no longer kill on close: services outlive Kiln and the
+        // next Kiln adopts them, so there is nothing to stop here
+        if !prefs.keep_services_on_exit {
+            if prefs.kill_stack_on_quit {
+                if let Err(e) = ops::nuke::run(&state, false) {
+                    eprintln!("kiln: kill stack on quit: {e}");
+                }
+            } else {
+                let listeners = crate::ports::listeners();
+                state.supervisor.stop_everything(&state.resolved(), &|p| listeners.get(&p).copied());
             }
-        } else {
-            let listeners = crate::ports::listeners();
-            state.supervisor.stop_everything(&state.resolved(), &|p| listeners.get(&p).copied());
         }
         app.exit(0);
     });
@@ -93,6 +98,7 @@ fn tray_hint_once(app: &tauri::AppHandle) {
 /// starts every enabled service in the background.
 fn startup_tasks(app: &tauri::AppHandle) {
     let prefs = app.state::<AppState>().cfg().prefs;
+    app.state::<AppState>().supervisor.set_kill_on_close(!prefs.keep_services_on_exit);
     if prefs.launch_at_login {
         let state = app.state::<AppState>();
         if let Ok(exe) = std::env::current_exe() {
@@ -100,6 +106,17 @@ fn startup_tasks(app: &tauri::AppHandle) {
                 eprintln!("kiln: cannot refresh the login entry: {e}");
             }
         }
+    }
+    if !prefs.start_on_launch {
+        // take back services an earlier Kiln left running, so they can be stopped from here
+        let handle = app.clone();
+        let _ = std::thread::Builder::new().name("kiln-adopt".into()).spawn(move || {
+            let state = handle.state::<AppState>();
+            let Ok(_op) = state.try_op() else { return };
+            if !ops::lifecycle::adopt_running(&state).is_empty() {
+                tray::refresh(&handle);
+            }
+        });
     }
     if prefs.start_on_launch {
         let handle = app.clone();
@@ -109,6 +126,7 @@ fn startup_tasks(app: &tauri::AppHandle) {
                 return;
             }
             let Ok(_op) = state.try_op() else { return };
+            ops::lifecycle::adopt_running(&state);
             let report = ops::lifecycle::start_all(&state);
             let failed: Vec<String> = report.results.iter().filter(|r| !r.ok).map(|r| r.name.clone()).collect();
             if !failed.is_empty() {
@@ -125,12 +143,27 @@ fn startup_tasks(app: &tauri::AppHandle) {
     }
 }
 
-pub fn run() {
-    // a second instance would fight the first over ports, jobs and kiln.json: leave quietly
-    let Ok(_single_instance) = util::win::SingleInstance::acquire("Local\\dev.kiln.manager") else {
+/// Started with `--tray` (Windows login entry): the window stays hidden until opened from the tray.
+static START_HIDDEN: AtomicBool = AtomicBool::new(false);
+/// The window has been shown once (by the frontend's ready signal or the fallback timer).
+static REVEALED: AtomicBool = AtomicBool::new(false);
+
+/// Shows the main window the first time, unless Kiln started hidden in the tray. The window is
+/// created hidden so it never paints the wrong theme before the frontend has applied it.
+pub fn reveal_main(app: &tauri::AppHandle) {
+    if START_HIDDEN.load(Ordering::SeqCst) || REVEALED.swap(true, Ordering::SeqCst) {
         return;
-    };
+    }
+    tray::show_main(app);
+}
+
+pub fn run() {
     tauri::Builder::default()
+        // must be first: a second kiln.exe hands over to this one (which shows its window) and exits
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            REVEALED.store(true, Ordering::SeqCst);
+            tray::show_main(app);
+        }))
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let paths = AppPaths::resolve();
@@ -148,10 +181,10 @@ pub fn run() {
             app.manage(state);
 
             // started by the Windows login entry: stay in the tray until the user opens the window
-            let start_hidden = std::env::args().any(|a| a == util::autostart::TRAY_ARG);
+            START_HIDDEN.store(std::env::args().any(|a| a == util::autostart::TRAY_ARG), Ordering::SeqCst);
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title("Kiln")
-                .visible(!start_hidden)
+                .visible(false)
                 .inner_size(1240.0, 800.0)
                 .min_inner_size(960.0, 600.0)
                 .theme(Some(if light { tauri::Theme::Light } else { tauri::Theme::Dark }))
@@ -177,10 +210,17 @@ pub fn run() {
             tray::init(app.handle())?;
             ops::monitor_loop::spawn(app.handle().clone());
             startup_tasks(app.handle());
+            // fallback if the frontend never says it is ready (a script error must not leave Kiln invisible)
+            let handle = app.handle().clone();
+            let _ = std::thread::Builder::new().name("kiln-reveal".into()).spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(4));
+                reveal_main(&handle);
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
+            commands::frontend_ready,
             commands::set_root,
             commands::set_prefs,
             commands::list_services,

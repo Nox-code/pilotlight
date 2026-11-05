@@ -10,7 +10,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -18,7 +18,7 @@ use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::health;
-use crate::services::job::{spawn_in_job, Job};
+use crate::services::job::{spawn_in_job_with, Job};
 use crate::services::manifest::{ResolvedService, ResolvedStop, StopAction};
 use crate::types::{HealthKind, ServiceState, ServiceStatus};
 use crate::util::fs::now_ms;
@@ -42,6 +42,8 @@ struct Entry {
     started_at: Option<u64>,
     last_error: Option<String>,
     child: Option<Child>,
+    /// The process Kiln launched, or the root of an adopted tree (no `child` then).
+    root_pid: Option<u32>,
     job: Option<Arc<Job>>,
     generation: u64,
     console_log: PathBuf,
@@ -52,7 +54,7 @@ impl Entry {
         ServiceStatus {
             name: name.to_string(),
             state: self.state,
-            pid: self.child.as_ref().map(Child::id),
+            pid: self.root_pid,
             started_at: self.started_at,
             last_error: self.last_error.clone(),
         }
@@ -64,7 +66,11 @@ impl Entry {
 
     /// `Some(reason)` once the root process has exited and nothing is left in the job.
     fn exit_reason(&mut self) -> Option<String> {
-        let code = match self.child.as_mut()?.try_wait() {
+        let Some(child) = self.child.as_mut() else {
+            // adopted: no process handle of our own, so an empty job is the only signal
+            return (self.job.is_some() && self.job_pids().is_empty()).then(|| "exited".to_string());
+        };
+        let code = match child.try_wait() {
             Ok(Some(status)) => status.code(),
             Ok(None) => return None,
             Err(e) => return Some(format!("lost track of the process: {e}")),
@@ -93,6 +99,8 @@ struct Inner {
     entries: Mutex<HashMap<String, Entry>>,
     on_change: Mutex<Option<Arc<ChangeFn>>>,
     next_generation: AtomicU64,
+    /// New jobs get `KILL_ON_JOB_CLOSE` (services die with Kiln) unless "leave running" is on.
+    kill_on_close: AtomicBool,
 }
 
 #[derive(Clone)]
@@ -109,13 +117,30 @@ impl Default for Supervisor {
 impl Supervisor {
     pub fn new() -> Self {
         Supervisor {
-            inner: Arc::new(Inner { entries: Mutex::new(HashMap::new()), on_change: Mutex::new(None), next_generation: AtomicU64::new(1) }),
+            inner: Arc::new(Inner {
+                entries: Mutex::new(HashMap::new()),
+                on_change: Mutex::new(None),
+                next_generation: AtomicU64::new(1),
+                kill_on_close: AtomicBool::new(true),
+            }),
         }
     }
 
     /// Registers the callback invoked (outside any lock) after every state change.
     pub fn set_on_change(&self, f: impl Fn(&[ServiceStatus]) + Send + Sync + 'static) {
         *lock(&self.inner.on_change) = Some(Arc::new(f));
+    }
+
+    /// Whether services die with Kiln. Applies to running services' jobs straight away.
+    pub fn set_kill_on_close(&self, on: bool) {
+        self.inner.kill_on_close.store(on, Ordering::SeqCst);
+        for e in lock(&self.inner.entries).values() {
+            if let Some(j) = &e.job {
+                if let Err(err) = j.set_kill_on_close(on) {
+                    eprintln!("kiln: cannot update a service job: {err}");
+                }
+            }
+        }
     }
 
     // ---- queries ------------------------------------------------------------------------
@@ -150,7 +175,7 @@ impl Supervisor {
             .map(|(n, e)| Managed {
                 name: n.clone(),
                 state: e.state,
-                root_pid: e.child.as_ref().map(Child::id),
+                root_pid: e.root_pid,
                 pids: e.job_pids(),
                 started_at: e.started_at,
             })
@@ -188,7 +213,9 @@ impl Supervisor {
         if svc.cwd.is_dir() {
             cmd.current_dir(&svc.cwd);
         }
-        let (child, job) = spawn_in_job(&mut cmd).map_err(|e| CmdError::Io(format!("cannot start {}: {e}", svc.label)))?;
+        let kill = self.inner.kill_on_close.load(Ordering::SeqCst);
+        let (child, job) = spawn_in_job_with(&mut cmd, kill).map_err(|e| CmdError::Io(format!("cannot start {}: {e}", svc.label)))?;
+        let root_pid = Some(child.id());
 
         let generation = self.inner.next_generation.fetch_add(1, Ordering::Relaxed);
         let status = {
@@ -198,6 +225,7 @@ impl Supervisor {
                 started_at: Some(now_ms()),
                 last_error: None,
                 child: Some(child),
+                root_pid,
                 job: Some(Arc::new(job)),
                 generation,
                 console_log: svc.console_log.clone(),
@@ -217,13 +245,45 @@ impl Supervisor {
         Ok(status)
     }
 
+    /// Takes over a service that is already running outside Kiln (left running by an earlier
+    /// Kiln): `pids` is its whole process tree, `root` the process at the top. It becomes
+    /// `running` straight away; stop, graceful shutdown and crash detection work as usual.
+    pub fn adopt(&self, svc: &ResolvedService, root: u32, pids: &[u32]) -> CmdResult<ServiceStatus> {
+        if let Some(e) = lock(&self.inner.entries).get(&svc.name) {
+            if matches!(e.state, ServiceState::Starting | ServiceState::Running | ServiceState::Stopping) {
+                return Err(CmdError::Busy(format!("{} is already {:?}", svc.label, e.state).to_lowercase()));
+            }
+        }
+        let job = Job::adopt(pids, self.inner.kill_on_close.load(Ordering::SeqCst))
+            .map_err(|e| CmdError::Io(format!("cannot take over the running {}: {e}", svc.label)))?;
+        let generation = self.inner.next_generation.fetch_add(1, Ordering::Relaxed);
+        let status = {
+            let mut g = lock(&self.inner.entries);
+            let entry = Entry {
+                state: ServiceState::Running,
+                started_at: Some(now_ms()),
+                last_error: None,
+                child: None,
+                root_pid: Some(root),
+                job: Some(Arc::new(job)),
+                generation,
+                console_log: svc.console_log.clone(),
+            };
+            let status = entry.status(&svc.name);
+            g.insert(svc.name.clone(), entry);
+            status
+        };
+        emit(&self.inner);
+        Ok(status)
+    }
+
     // ---- stop ---------------------------------------------------------------------------
 
     /// Stops a service: the manifest's graceful `[stop]` command first (only if the process
     /// listening on the service port belongs to our job, when `require_port_owner`), then a
     /// job terminate. A crashed entry is just acknowledged (cleared).
     pub fn stop(&self, svc: &ResolvedService, port_owner: PortOwner) -> CmdResult<ServiceStatus> {
-        let (job, child) = {
+        let (job, child, root_pid) = {
             let mut g = lock(&self.inner.entries);
             let Some(e) = g.get_mut(&svc.name) else { return Ok(stopped_status(&svc.name)) };
             match e.state {
@@ -237,14 +297,14 @@ impl Supervisor {
                 ServiceState::Starting | ServiceState::Running => {}
             }
             e.state = ServiceState::Stopping;
-            (e.job.clone(), e.child.take())
+            (e.job.clone(), e.child.take(), e.root_pid)
         };
         emit(&self.inner);
 
         if let (Some(job), Some(stop)) = (&job, &svc.stop) {
             let owner_ok = !stop.require_port_owner || svc.port.and_then(port_owner).is_some_and(|pid| job.pids().contains(&pid));
             if owner_ok {
-                graceful_stop(stop, job, child.as_ref().map(Child::id));
+                graceful_stop(stop, job, root_pid);
             }
         }
         if let Some(job) = &job {
@@ -776,5 +836,36 @@ mod tests {
         // SAFETY: `h` is a live event handle.
         assert_eq!(unsafe { WaitForSingleObject(h.as_raw(), 0) }, windows_sys::Win32::Foundation::WAIT_OBJECT_0, "event was not set");
         assert!(sup.job_pids("evstop").is_empty(), "terminate fallback did not run");
+    }
+
+    #[test]
+    fn adopted_services_run_stop_and_report_exits() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = ping(dir.path(), "adoptee");
+        // an "orphan": started in a job that does not kill on close, then that job is dropped
+        let mut cmd = Command::new(CMD);
+        cmd.args(["/c", "ping", "-n", "60", "127.0.0.1"]);
+        let (mut orphan, job) = crate::services::job::spawn_in_job_with(&mut cmd, false).unwrap();
+        let pids = job.pids();
+        drop(job);
+
+        let sup = Supervisor::new();
+        let st = sup.adopt(&s, orphan.id(), &pids).unwrap();
+        assert_eq!((st.state, st.pid), (ServiceState::Running, Some(orphan.id())));
+        assert!(sup.adopt(&s, orphan.id(), &pids).is_err(), "already running");
+        assert!(sup.poll_exits().is_empty());
+        sup.stop(&s, &no_owner).unwrap();
+        let _ = orphan.wait();
+        assert_eq!(sup.status("adoptee").state, ServiceState::Stopped);
+
+        // an adopted tree that exits on its own is reported as crashed
+        let mut cmd = Command::new(CMD);
+        cmd.args(["/c", "ping", "-n", "2", "127.0.0.1"]);
+        let (mut short, job) = crate::services::job::spawn_in_job_with(&mut cmd, false).unwrap();
+        let pids = job.pids();
+        drop(job);
+        sup.adopt(&s, short.id(), &pids).unwrap();
+        let _ = short.wait();
+        wait_for("crash detected", || sup.poll_exits() == ["adoptee"]);
     }
 }

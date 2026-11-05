@@ -30,6 +30,12 @@ where
 
 // ---- config -------------------------------------------------------------------------------
 
+/// The frontend has painted with the right theme: show the window (first time only).
+#[tauri::command]
+pub fn frontend_ready(app: AppHandle) {
+    crate::reveal_main(&app);
+}
+
 #[tauri::command]
 pub fn get_config(state: State<'_, AppState>) -> CmdResult<AppConfig> {
     Ok(config::to_wire(&state.paths, &state.cfg()))
@@ -50,6 +56,7 @@ pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::
     if !crate::ops::sites::TERMINALS.contains(&prefs.terminal.as_str()) {
         return Err(CmdError::invalid(format!("unknown terminal: {}", prefs.terminal)));
     }
+    state.supervisor.set_kill_on_close(!prefs.keep_services_on_exit);
     if prefs.launch_at_login != state.cfg().prefs.launch_at_login {
         let exe = std::env::current_exe().map_err(|e| CmdError::Io(format!("cannot find kiln.exe: {e}")))?;
         crate::util::autostart::set(prefs.launch_at_login, &exe, &state.paths.backups)?;

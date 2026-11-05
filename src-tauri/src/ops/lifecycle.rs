@@ -10,6 +10,64 @@ use crate::state::AppState;
 use crate::types::{ActionReport, ActionResult, ProcessRef, ServiceState, ServiceStatus};
 use crate::{config, nuke, ports, winsvc};
 
+/// The tree to adopt from processes running a service's binary (pure): roots are matches whose
+/// parent is not also a match (mysqld's monitor, not its server child); `all` is every root
+/// plus descendants. `None` when nothing matches.
+pub fn pick_tree(matches: &[u32], procs: &[crate::monitor::tree::ProcInfo]) -> Option<(u32, Vec<u32>)> {
+    let parent: HashMap<u32, u32> = procs.iter().map(|p| (p.pid, p.ppid)).collect();
+    let roots: Vec<u32> = matches.iter().copied().filter(|m| parent.get(m).is_none_or(|pp| !matches.contains(pp))).collect();
+    let root = *roots.first()?;
+    Some((root, crate::monitor::tree::descendants(&roots, procs)))
+}
+
+/// A copy of this service's binary running outside Kiln (left running by an earlier Kiln, or
+/// started by hand): `(root, whole tree)`. Processes that belong to a Windows service are never
+/// returned, so MySQL80 and friends are left alone.
+pub fn find_unmanaged(svc: &ResolvedService) -> Option<(u32, Vec<u32>)> {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    let mut sys = System::new().ok()?;
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet));
+    let bin = svc.bin.to_string_lossy();
+    let services = winsvc::service_pids();
+    let me = std::process::id();
+    let procs: Vec<crate::monitor::tree::ProcInfo> = sys
+        .processes()
+        .iter()
+        .map(|(pid, p)| crate::monitor::tree::ProcInfo { pid: pid.as_u32(), ppid: p.parent().map_or(0, |x| x.as_u32()), cpu: 0.0, mem: 0 })
+        .collect();
+    let matches: Vec<u32> = sys
+        .processes()
+        .iter()
+        .filter(|(pid, p)| {
+            let pid = pid.as_u32();
+            pid != me && !services.contains_key(&pid) && p.exe().is_some_and(|e| crate::util::paths::same_path(&e.to_string_lossy(), &bin))
+        })
+        .map(|(pid, _)| pid.as_u32())
+        .collect();
+    pick_tree(&matches, &procs)
+}
+
+/// Adopts every enabled service whose binary is already running outside Kiln (startup, after
+/// an earlier Kiln left them running). Returns the names adopted.
+pub fn adopt_running(state: &AppState) -> Vec<String> {
+    if !config::validate_root(&state.root()) || guard::check(state.mode()).is_err() {
+        return Vec::new();
+    }
+    let mut adopted = Vec::new();
+    for svc in state.resolved().into_iter().filter(|s| s.enabled) {
+        if state.supervisor.status(&svc.name).state != ServiceState::Stopped {
+            continue;
+        }
+        if let Some((root, pids)) = find_unmanaged(&svc) {
+            match state.supervisor.adopt(&svc, root, &pids) {
+                Ok(_) => adopted.push(svc.name.clone()),
+                Err(e) => eprintln!("kiln: {e}"),
+            }
+        }
+    }
+    adopted
+}
+
 /// Declared ports of a service (main first).
 pub fn declared_ports(svc: &ResolvedService) -> Vec<u16> {
     svc.port.into_iter().chain(svc.extra_ports.iter().copied()).collect()
@@ -57,6 +115,12 @@ pub fn start(state: &AppState, name: &str) -> CmdResult<ServiceStatus> {
     let svc = state.service(name)?;
     check_root(state)?;
     guard::check(state.mode())?;
+    // already running outside Kiln (left running by an earlier Kiln): take it over, don't fail on its port
+    if !matches!(state.supervisor.status(name).state, ServiceState::Starting | ServiceState::Running | ServiceState::Stopping) {
+        if let Some((root, pids)) = find_unmanaged(&svc) {
+            return state.supervisor.adopt(&svc, root, &pids);
+        }
+    }
     port_precheck(&svc)?;
     state.supervisor.start(&svc)
 }
@@ -202,5 +266,17 @@ mod tests {
         assert!(!owns_declared_port("Other", &[80, 3306], &l, &sp), "port 9999 is not declared");
         assert!(!owns_declared_port("Spooler", &[80, 3306], &l, &sp));
         assert!(!owns_declared_port("MySQL80", &[80], &l, &sp));
+    }
+
+    #[test]
+    fn pick_tree_roots_at_the_topmost_match() {
+        use crate::monitor::tree::ProcInfo;
+        let p = |pid, ppid| ProcInfo { pid, ppid, cpu: 0.0, mem: 0 };
+        // explorer(1) -> mysqld monitor(10) -> mysqld server(11) -> helper(12)
+        let procs = [p(1, 0), p(10, 1), p(11, 10), p(12, 11), p(20, 1)];
+        let (root, all) = pick_tree(&[11, 10], &procs).unwrap();
+        assert_eq!(root, 10);
+        assert_eq!(all, [10, 11, 12]);
+        assert!(pick_tree(&[], &procs).is_none());
     }
 }

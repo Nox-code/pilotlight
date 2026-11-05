@@ -117,6 +117,8 @@ pub struct Prefs {
     pub start_on_launch: bool,
     /// Kiln starts (hidden in the tray) when you sign in to Windows (HKCU Run value).
     pub launch_at_login: bool,
+    /// Quitting (or a crash) leaves services running; the next Kiln adopts them.
+    pub keep_services_on_exit: bool,
 }
 
 impl Default for Prefs {
@@ -129,6 +131,7 @@ impl Default for Prefs {
             notify_crash: true,
             start_on_launch: false,
             launch_at_login: false,
+            keep_services_on_exit: false,
         }
     }
 }

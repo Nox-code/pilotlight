@@ -290,19 +290,46 @@
           </span>
         </label>
         <div class="my-2 border-t border-line"></div>
+        <p class="mb-1 text-muted">When Kiln quits (or crashes):</p>
         <label class="flex items-start gap-2.5 py-1">
+          <input
+            type="radio"
+            name="exit"
+            class="mt-1 size-4 accent-accent"
+            checked={!config.prefs.keepServicesOnExit}
+            onchange={() => savePrefs({ keepServicesOnExit: false })}
+          />
+          <span>
+            Stop the services Kiln runs
+            <span class="block text-xs text-faint">Gracefully on Quit. If Kiln crashes, Windows ends them at once.</span>
+          </span>
+        </label>
+        <label class="flex items-start gap-2.5 py-1">
+          <input
+            type="radio"
+            name="exit"
+            class="mt-1 size-4 accent-accent"
+            checked={config.prefs.keepServicesOnExit}
+            onchange={() => savePrefs({ keepServicesOnExit: true })}
+          />
+          <span>
+            Leave them running
+            <span class="block text-xs text-faint">
+              Your sites stay up without Kiln. The next time Kiln opens it takes them back over, so Stop works as usual.
+            </span>
+          </span>
+        </label>
+        <label class="flex items-start gap-2.5 py-1 pl-6 {config.prefs.keepServicesOnExit ? 'opacity-50' : ''}">
           <input
             type="checkbox"
             class="mt-1 size-4 accent-danger"
             checked={config.prefs.killStackOnQuit}
+            disabled={config.prefs.keepServicesOnExit}
             onchange={(e) => savePrefs({ killStackOnQuit: e.currentTarget.checked })}
           />
           <span>
-            Kill the whole stack when Kiln quits
-            <span class="block text-xs text-faint">
-              Services Kiln started always stop when it quits. This also kills stack processes it did not start,
-              like Nuke does, but leaves your PATH alone.
-            </span>
+            Also kill stack processes Kiln did not start
+            <span class="block text-xs text-faint">Like Nuke, but leaves your PATH alone.</span>
           </span>
         </label>
       </fieldset>

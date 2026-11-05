@@ -1,5 +1,7 @@
 //! Windows Job Objects: every service (and script) runs inside one, so the whole process tree
-//! can be listed and killed, and dies with Kiln (`KILL_ON_JOB_CLOSE`).
+//! can be listed and killed. By default it dies with Kiln (`KILL_ON_JOB_CLOSE`); with the
+//! "leave services running" setting that flag is cleared so services outlive Kiln, and the next
+//! Kiln adopts them into a fresh job ([`Job::adopt`]).
 
 use std::io;
 use std::mem::{size_of, zeroed};
@@ -16,7 +18,10 @@ use windows_sys::Win32::System::JobObjects::{
     QueryInformationJobObject, SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
-use windows_sys::Win32::System::Threading::{OpenThread, ResumeThread, CREATE_NO_WINDOW, CREATE_SUSPENDED, THREAD_SUSPEND_RESUME};
+use windows_sys::Win32::System::Threading::{
+    OpenProcess, OpenThread, ResumeThread, CREATE_NO_WINDOW, CREATE_SUSPENDED, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
+    THREAD_SUSPEND_RESUME,
+};
 
 use crate::util::win::OwnedHandle;
 
@@ -27,17 +32,28 @@ pub struct Job {
 impl Job {
     /// A new job whose processes are killed when the last handle to it closes.
     pub fn new_kill_on_close() -> io::Result<Job> {
+        Self::new(true)
+    }
+
+    /// A new job; `kill_on_close` decides whether its processes die with the last handle (Kiln).
+    pub fn new(kill_on_close: bool) -> io::Result<Job> {
         // SAFETY: null attributes and name are allowed; the result is checked.
         let h = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
         let handle = OwnedHandle::new(h).ok_or_else(io::Error::last_os_error)?;
+        let job = Job { handle };
+        job.set_kill_on_close(kill_on_close)?;
+        Ok(job)
+    }
 
+    /// Turns `KILL_ON_JOB_CLOSE` on or off for a live job.
+    pub fn set_kill_on_close(&self, on: bool) -> io::Result<()> {
         // SAFETY: zeroed is a valid initial value for this plain-data struct.
         let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { zeroed() };
-        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        info.BasicLimitInformation.LimitFlags = if on { JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE } else { 0 };
         // SAFETY: `info` is valid for the stated size for the duration of the call.
         let ok = unsafe {
             SetInformationJobObject(
-                handle.as_raw(),
+                self.handle.as_raw(),
                 JobObjectExtendedLimitInformation,
                 &info as *const _ as *const _,
                 size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
@@ -46,7 +62,31 @@ impl Job {
         if ok == 0 {
             return Err(io::Error::last_os_error());
         }
-        Ok(Job { handle })
+        Ok(())
+    }
+
+    /// A new job holding already-running processes (a service left running by an earlier Kiln).
+    /// `pids` should be the whole tree: later children join automatically, earlier ones do not.
+    /// Fails if any of them cannot be assigned (e.g. it belongs to another user).
+    pub fn adopt(pids: &[u32], kill_on_close: bool) -> io::Result<Job> {
+        let job = Self::new(kill_on_close)?;
+        for &pid in pids {
+            // SAFETY: plain open; the handle is checked and owned.
+            let h = OwnedHandle::new(unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid) });
+            let Some(h) = h else {
+                let e = io::Error::last_os_error();
+                // gone between the scan and now: nothing to adopt
+                if e.raw_os_error() == Some(87) {
+                    continue;
+                }
+                return Err(e);
+            };
+            // SAFETY: both handles are valid.
+            if unsafe { AssignProcessToJobObject(job.handle.as_raw(), h.as_raw()) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+        }
+        Ok(job)
     }
 
     /// Adds a running process to the job.
@@ -104,7 +144,12 @@ impl Job {
 /// Spawns `cmd` suspended and windowless, puts it in a fresh job, then resumes it, so no
 /// child it starts can escape the job.
 pub fn spawn_in_job(cmd: &mut Command) -> io::Result<(Child, Job)> {
-    let job = Job::new_kill_on_close()?;
+    spawn_in_job_with(cmd, true)
+}
+
+/// [`spawn_in_job`] with an explicit `KILL_ON_JOB_CLOSE` choice.
+pub fn spawn_in_job_with(cmd: &mut Command, kill_on_close: bool) -> io::Result<(Child, Job)> {
+    let job = Job::new(kill_on_close)?;
     cmd.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
     let mut child = cmd.spawn()?;
     let result = job.assign(&child).and_then(|_| resume_primary_thread(child.id()));
@@ -196,6 +241,22 @@ mod tests {
         for pid in pids {
             assert!(process_gone(pid), "pid {pid} survived terminate");
         }
+    }
+
+    #[test]
+    fn a_job_without_kill_on_close_lets_the_process_outlive_it_and_can_be_adopted() {
+        let mut cmd = Command::new("cmd");
+        cmd.args(["/c", "ping", "-n", "30", "127.0.0.1"]);
+        let (mut child, job) = spawn_in_job_with(&mut cmd, false).unwrap();
+        let pids = job.pids();
+        drop(job);
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(!process_gone(child.id()), "process died with a non-killing job");
+        let adopted = Job::adopt(&pids, true).unwrap();
+        assert!(adopted.pids().contains(&child.id()));
+        adopted.terminate();
+        let _ = child.wait();
+        assert!(process_gone(child.id()));
     }
 
     #[test]
