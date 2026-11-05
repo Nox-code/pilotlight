@@ -35,6 +35,7 @@ pub fn run_with(state: &AppState, clean_path: bool, edit_path: PathEditFn) -> Cm
 
     // stop what Kiln manages first (graceful where the manifest allows), then sweep the rest
     let listeners = crate::ports::listeners();
+    let stopped = state.supervisor.running_names();
     state.supervisor.stop_everything(&state.resolved(), &|p| listeners.get(&p).copied());
 
     let (targets, skipped) = nuke::scan(&dirs, &winsvc::service_pids())?;
@@ -53,6 +54,7 @@ pub fn run_with(state: &AppState, clean_path: bool, edit_path: PathEditFn) -> Cm
     };
 
     Ok(NukeReport {
+        stopped,
         killed: killed.killed,
         failed: killed.failed,
         skipped,

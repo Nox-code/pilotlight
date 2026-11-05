@@ -407,11 +407,20 @@ fn health_loop(inner: Arc<Inner>, name: String, generation: u64, kind: HealthKin
             }
         }
 
-        let healthy = match (kind, port) {
+        let answered = match (kind, port) {
             (HealthKind::Tcp, Some(p)) => health::tcp(p),
             (HealthKind::Http, Some(p)) => health::http(p, &path),
             _ => true, // process: alive is enough
         };
+        // an answer only counts when the listener is ours (or its owner cannot be told)
+        let foreign = match (answered, kind, port) {
+            (true, HealthKind::Tcp | HealthKind::Http, Some(p)) => {
+                let ours = lock(&inner.entries).get(&name).map(Entry::job_pids).unwrap_or_default();
+                crate::ports::listeners().get(&p).copied().filter(|pid| !ours.contains(pid)).map(|pid| (p, pid))
+            }
+            _ => None,
+        };
+        let healthy = answered && foreign.is_none();
         let timed_out = !healthy && started.elapsed() >= Duration::from_millis(timeout_ms);
 
         if healthy || timed_out {
@@ -425,7 +434,11 @@ fn health_loop(inner: Arc<Inner>, name: String, generation: u64, kind: HealthKin
                     e.state = ServiceState::Running;
                     None
                 } else {
-                    Some(begin_crash(&name, e, format!("did not become healthy within {timeout_ms} ms")))
+                    let why = match foreign {
+                        Some((p, pid)) => format!("port {p} answered, but from PID {pid}, which Kiln did not start"),
+                        None => format!("did not become healthy within {timeout_ms} ms"),
+                    };
+                    Some(begin_crash(&name, e, why))
                 }
             };
             emit(&inner);

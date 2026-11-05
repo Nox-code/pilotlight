@@ -1,5 +1,6 @@
 //! Health probes. tcp: can we connect; http: does anything answer with an `HTTP/` status line;
-//! process: handled by the supervisor (the child is alive).
+//! process: handled by the supervisor (the child is alive). The supervisor also checks that the
+//! listener on the port belongs to the service's own job before it counts an answer.
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};

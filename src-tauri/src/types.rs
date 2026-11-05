@@ -230,6 +230,8 @@ pub struct NukeFailure {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NukeReport {
+    /// Services Kiln was running and stopped first.
+    pub stopped: Vec<String>,
     pub killed: Vec<ProcessRef>,
     pub failed: Vec<NukeFailure>,
     pub skipped: Vec<ProcessRef>,

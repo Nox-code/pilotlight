@@ -170,6 +170,8 @@ export interface NukeFailure {
   error: string;
 }
 export interface NukeReport {
+  /** Services Kiln was running and stopped first. */
+  stopped: string[];
   killed: ProcessRef[];
   failed: NukeFailure[];
   skipped: ProcessRef[];

@@ -37,6 +37,25 @@
     );
   });
 
+  function plural(n: number, one: string, many: string): string {
+    return `${n} ${n === 1 ? one : many}`;
+  }
+
+  /** "Stopped Apache and Mailpit, killed 1 leftover process." */
+  function nukeSummary(r: NukeReport): string {
+    const parts: string[] = [];
+    if (r.stopped.length) {
+      const names = r.stopped.map((n) => services.list.find((s) => s.name === n)?.label ?? n);
+      const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+      parts.push(`stopped ${list}`);
+    }
+    if (r.killed.length) parts.push(`killed ${plural(r.killed.length, 'leftover process', 'leftover processes')}`);
+    if (r.pathRemoved.length) parts.push(`removed ${plural(r.pathRemoved.length, 'PATH entry', 'PATH entries')}`);
+    if (!parts.length) return 'Nothing was running; the stack is clean.';
+    const text = parts.join(', ');
+    return text.charAt(0).toUpperCase() + text.slice(1) + '.';
+  }
+
   const pathCount = $derived(cleanPath && preview ? preview.pathEntries.length : 0);
   const nothing = $derived(preview !== null && preview.targets.length === 0 && pathCount === 0);
 
@@ -124,9 +143,7 @@
     {/if}
   {:else if phase === 'report' && report}
     <p class="mb-3 text-ok" role="status">
-      Killed {report.killed.length} process{report.killed.length === 1 ? '' : 'es'}{report.pathRemoved.length
-        ? `, removed ${report.pathRemoved.length} PATH entr${report.pathRemoved.length === 1 ? 'y' : 'ies'}`
-        : ''}.
+      {nukeSummary(report)}
     </p>
     {#if report.failed.length}
       <h3 class="mb-1 text-lg text-danger">Could not kill</h3>
