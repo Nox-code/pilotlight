@@ -7,6 +7,8 @@ when = ["running:mysql"]
 
 [[steps]]
 label = "Dump"
-run = "if not exist \"{home}\\backups\" mkdir \"{home}\\backups\" & \"{service.dir}\\mysqldump.exe\" -h 127.0.0.1 -P {service.port} -u root --all-databases --routines --events --result-file=\"{home}\\backups\\mysql-{date}-{time}.sql\""
+# The brackets matter: without them cmd makes "& mysqldump" part of the if, so the dump only
+# ran when the backups folder was missing.
+run = "(if not exist \"{home}\\backups\" mkdir \"{home}\\backups\") & \"{service.dir}\\mysqldump.exe\" -h 127.0.0.1 -P {service.port} -u %KILN_MYSQL_USER% --all-databases --routines --events --result-file=\"{home}\\backups\\mysql-{date}-{time}.sql\""
 timeout = 1800
 expect = { files = ["{home}\\backups\\mysql-{date}-{time}.sql"] }
