@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import ActionRunDialog from './lib/components/ActionRunDialog.svelte';
   import Button from './lib/components/Button.svelte';
   import Icon, { type IconName } from './lib/components/Icon.svelte';
   import NukeDialog from './lib/components/NukeDialog.svelte';
@@ -11,6 +12,7 @@
   import { monitor } from './lib/stores/monitor.svelte';
   import { nav, type View } from './lib/stores/nav.svelte';
   import { services } from './lib/stores/services.svelte';
+  import Actions from './views/Actions.svelte';
   import Dashboard from './views/Dashboard.svelte';
   import Logs from './views/Logs.svelte';
   import Monitor from './views/Monitor.svelte';
@@ -23,6 +25,7 @@
   const items: { view: View; label: string; icon: IconName }[] = [
     { view: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
     { view: 'sites', label: 'Sites', icon: 'globe' },
+    { view: 'actions', label: 'Actions', icon: 'bolt' },
     { view: 'monitor', label: 'Monitor', icon: 'monitor' },
     { view: 'logs', label: 'Logs', icon: 'logs' },
     { view: 'php', label: 'PHP', icon: 'php' },
@@ -113,6 +116,8 @@
         <Dashboard />
       {:else if nav.view === 'sites'}
         <Sites />
+      {:else if nav.view === 'actions'}
+        <Actions />
       {:else if nav.view === 'monitor'}
         <Monitor />
       {:else if nav.view === 'logs'}
@@ -127,6 +132,7 @@
 </div>
 
 <CommandPalette />
+<ActionRunDialog />
 <NukeDialog />
 <PhpSwitchDialog />
 <Toasts />

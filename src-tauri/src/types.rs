@@ -43,6 +43,7 @@ pub struct AppConfig {
     pub home_fallback: bool,
     pub services_dir: String,
     pub scripts_dir: String,
+    pub actions_dir: String,
     pub logs_dir: String,
     pub backups_dir: String,
     pub prefs: crate::config::Prefs,
@@ -477,5 +478,75 @@ pub struct NewSiteReport {
     pub domain: String,
     pub path: String,
     pub warnings: Vec<String>,
+    pub millis: u64,
+}
+// ---- actions ------------------------------------------------------------------------------
+
+/// One action for the Actions page. `def` keeps the TOML (snake_case) field names.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionInfo {
+    pub id: String,
+    /// `None` when the file does not parse (see `error`).
+    pub def: Option<crate::actions::ActionDef>,
+    /// "builtin", "user", or "override" (a user file replacing a built-in).
+    pub source: String,
+    pub path: Option<String>,
+    pub hidden: bool,
+    pub error: Option<String>,
+    /// Validation problems; an action with any is not offered.
+    pub problems: Vec<String>,
+}
+
+/// An action as offered for one site / service / globally.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionOffer {
+    pub id: String,
+    pub label: String,
+    pub description: String,
+    pub group: String,
+    pub pinned: bool,
+    /// The confirmation question, placeholders filled in.
+    pub confirm: Option<String>,
+    pub inputs: Vec<crate::actions::Input>,
+    /// Step titles, placeholders filled in.
+    pub steps: Vec<String>,
+    pub available: bool,
+    /// Why it cannot run here.
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionProgress {
+    pub run_id: String,
+    pub step: Option<usize>,
+    /// "running", "ok", "failed" or "skipped".
+    pub status: Option<String>,
+    pub line: Option<String>,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StepReport {
+    pub title: String,
+    /// "ok", "failed", "skipped" or "pending".
+    pub status: String,
+    pub reason: Option<String>,
+    pub millis: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionRunReport {
+    pub run_id: String,
+    pub action_id: String,
+    pub label: String,
+    pub ok: bool,
+    pub cancelled: bool,
+    pub steps: Vec<StepReport>,
+    pub log: String,
     pub millis: u64,
 }

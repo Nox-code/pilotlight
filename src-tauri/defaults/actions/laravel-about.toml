@@ -1,0 +1,8 @@
+label = "About this app"
+description = "Laravel, PHP and driver versions, and the cache/queue/session setup."
+group = "Laravel"
+scope = "site"
+when = ["laravel"]
+
+[[steps]]
+run = "php artisan about"

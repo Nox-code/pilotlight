@@ -1,0 +1,9 @@
+label = "Test the configuration"
+description = "httpd -t: checks every Apache config file without restarting."
+group = "Apache"
+scope = "service"
+service = "apache"
+
+[[steps]]
+run = "\"{service.bin}\" -t"
+expect = { output_has = ["Syntax OK"] }

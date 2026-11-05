@@ -1,0 +1,9 @@
+label = "Composer install"
+group = "Packages"
+scope = "site"
+when = ["file:composer.json", "tool:composer"]
+
+[[steps]]
+run = "composer install --no-interaction"
+timeout = 900
+expect = { files = ["vendor/autoload.php"] }

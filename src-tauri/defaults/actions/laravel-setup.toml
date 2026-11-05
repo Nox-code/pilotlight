@@ -1,0 +1,40 @@
+label = "Set up after cloning"
+description = "composer install, .env and an app key if missing, migrations, then npm install and build."
+group = "Laravel"
+scope = "site"
+when = ["laravel"]
+
+[[steps]]
+label = "Install Composer packages"
+run = "composer install --no-interaction"
+only_if = ["file:composer.json"]
+timeout = 900
+expect = { files = ["vendor/autoload.php"] }
+
+[[steps]]
+label = "Create .env and an app key"
+run = "copy .env.example .env && php artisan key:generate --no-interaction"
+only_if = ["!file:.env", "file:.env.example"]
+expect = { files = [".env"] }
+
+[[steps]]
+label = "Start MySQL"
+service = "start mysql"
+only_if = ["env:DB_CONNECTION=mysql", "service:mysql", "!running:mysql"]
+expect = { wait = 60 }
+
+[[steps]]
+label = "Migrate"
+run = "php artisan migrate --force --no-interaction"
+
+[[steps]]
+label = "Install npm packages"
+run = "npm install --no-audit --no-fund"
+only_if = ["file:package.json", "tool:npm"]
+timeout = 900
+expect = { files = ["node_modules"] }
+
+[[steps]]
+label = "Build the assets"
+run = "npm run build"
+only_if = ["file:package.json", "tool:npm"]

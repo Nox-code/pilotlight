@@ -1,0 +1,11 @@
+label = "npm install and build"
+group = "Packages"
+scope = "site"
+when = ["file:package.json", "tool:npm"]
+
+[[steps]]
+run = "npm install --no-audit --no-fund"
+timeout = 900
+
+[[steps]]
+run = "npm run build"

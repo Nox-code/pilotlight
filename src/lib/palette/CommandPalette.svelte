@@ -5,16 +5,18 @@
   import ScriptOutputDialog from '../components/ScriptOutputDialog.svelte';
   import { nav } from '../stores/nav.svelte';
   import { php } from '../stores/php.svelte';
-  import type { AppConfig, ScriptInfo } from '../types';
+  import type { ActionOffer, AppConfig, ScriptInfo } from '../types';
   import { buildActions, filterActions, type Action } from './actions';
 
   let query = $state('');
   let active = $state(0);
   let config = $state<AppConfig | null>(null);
   let scriptList = $state<ScriptInfo[]>([]);
+  let globalOffers = $state<ActionOffer[]>([]);
+  let siteOffers = $state<[string, ActionOffer[]][]>([]);
   let list = $state<HTMLUListElement>();
 
-  const actions = $derived(buildActions({ config, scripts: scriptList }));
+  const actions = $derived(buildActions({ config, scripts: scriptList, globalOffers, siteOffers }));
   const shown = $derived(filterActions(actions, query));
   const activeId = $derived.by(() => {
     const a = shown[active];
@@ -38,6 +40,14 @@
       api.listScripts().then(
         (s) => (scriptList = s),
         () => (scriptList = []),
+      );
+      api.actionOffers().then(
+        (o) => (globalOffers = o),
+        () => (globalOffers = []),
+      );
+      api.siteActionOffers().then(
+        (o) => (siteOffers = o),
+        () => (siteOffers = []),
       );
       if (php.state === null) void php.refresh();
     });

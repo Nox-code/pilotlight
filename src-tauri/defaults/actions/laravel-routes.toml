@@ -1,0 +1,7 @@
+label = "List routes"
+group = "Laravel"
+scope = "site"
+when = ["laravel"]
+
+[[steps]]
+run = "php artisan route:list"

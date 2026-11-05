@@ -1,5 +1,6 @@
 //! Kiln backend (see docs/plan.md).
 
+pub mod actions;
 pub mod commands;
 pub mod compat;
 pub mod config;
@@ -256,6 +257,17 @@ pub fn run() {
             commands::check_site_name,
             commands::create_site,
             commands::cancel_new_site,
+            commands::list_actions,
+            commands::action_offers,
+            commands::site_action_offers,
+            commands::save_action,
+            commands::delete_action,
+            commands::set_action_hidden,
+            commands::action_to_toml,
+            commands::action_from_toml,
+            commands::validate_action,
+            commands::run_action,
+            commands::cancel_action,
             commands::run_artisan,
             commands::fix_app_url,
             commands::add_site_proc,

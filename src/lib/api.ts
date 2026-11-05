@@ -1,7 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
+  ActionDef,
+  ActionInfo,
+  ActionOffer,
+  ActionProgress,
   ActionReport,
+  ActionRunReport,
+  ActionTarget,
   ApacheIncludeStatus,
   ArtisanResult,
   AppConfig,
@@ -86,6 +92,19 @@ export const api = {
   checkSiteName: (name: string) => invoke<NewSiteCheck>('check_site_name', { name }),
   createSite: (request: NewSiteRequest) => invoke<NewSiteReport>('create_site', { request }),
   cancelNewSite: () => invoke<null>('cancel_new_site'),
+  listActions: () => invoke<ActionInfo[]>('list_actions'),
+  actionOffers: (target: ActionTarget = {}) =>
+    invoke<ActionOffer[]>('action_offers', { site: target.site ?? null, service: target.service ?? null }),
+  siteActionOffers: () => invoke<[string, ActionOffer[]][]>('site_action_offers'),
+  saveAction: (id: string, def: ActionDef, previous: string | null) => invoke<ActionInfo[]>('save_action', { id, def, previous }),
+  deleteAction: (id: string) => invoke<ActionInfo[]>('delete_action', { id }),
+  setActionHidden: (id: string, hidden: boolean) => invoke<ActionInfo[]>('set_action_hidden', { id, hidden }),
+  actionToToml: (def: ActionDef) => invoke<string>('action_to_toml', { def }),
+  actionFromToml: (text: string) => invoke<[ActionDef, string[]]>('action_from_toml', { text }),
+  validateAction: (def: ActionDef) => invoke<string[]>('validate_action', { def }),
+  runAction: (id: string, target: ActionTarget, inputs: Record<string, string>, runId: string) =>
+    invoke<ActionRunReport>('run_action', { id, site: target.site ?? null, service: target.service ?? null, inputs, runId }),
+  cancelAction: (runId: string) => invoke<null>('cancel_action', { runId }),
   runArtisan: (site: string, line: string) => invoke<ArtisanResult>('run_artisan', { site, line }),
   fixAppUrl: (site: string) => invoke<SitesState>('fix_app_url', { site }),
   addSiteProc: (site: string, label: string, command: string, withStartAll: boolean) =>
@@ -119,6 +138,8 @@ export const on = {
     listen<CrashNotice[]>('services://crashed', (e) => cb(e.payload)),
   phpProgress: (cb: (p: PhpProgress) => void): Promise<UnlistenFn> =>
     listen<PhpProgress>('php://progress', (e) => cb(e.payload)),
+  actionProgress: (cb: (p: ActionProgress) => void): Promise<UnlistenFn> =>
+    listen<ActionProgress>('actions://progress', (e) => cb(e.payload)),
   newSiteProgress: (cb: (p: NewSiteProgress) => void): Promise<UnlistenFn> =>
     listen<NewSiteProgress>('sites://new-site', (e) => cb(e.payload)),
   phpDone: (cb: (p: PhpDone) => void): Promise<UnlistenFn> => listen<PhpDone>('php://done', (e) => cb(e.payload)),

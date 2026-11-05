@@ -32,6 +32,7 @@ export interface AppConfig {
   homeFallback: boolean;
   servicesDir: string;
   scriptsDir: string;
+  actionsDir: string;
   logsDir: string;
   backupsDir: string;
   prefs: Prefs;
@@ -346,4 +347,110 @@ export interface NewSiteReport {
   path: string;
   warnings: string[];
   millis: number;
+}
+
+// ---- actions (ActionDef keeps the TOML field names) ----
+
+export type ActionScope = 'global' | 'site' | 'service';
+
+export interface ActionInput {
+  id: string;
+  label: string;
+  default?: string;
+  placeholder?: string;
+  choices?: string[];
+  optional?: boolean;
+}
+
+export interface ActionExpect {
+  exit?: number[];
+  any_exit?: boolean;
+  output_has?: string[];
+  output_lacks?: string[];
+  files?: string[];
+  url?: string;
+  port?: number;
+  wait?: number;
+}
+
+export interface ActionStep {
+  label?: string;
+  run?: string;
+  script?: string;
+  service?: string;
+  open?: string;
+  cwd?: string;
+  only_if?: string[];
+  timeout?: number;
+  on_fail?: 'stop' | 'continue';
+  expect?: ActionExpect;
+}
+
+export interface ActionDef {
+  label: string;
+  description?: string;
+  group?: string;
+  scope: ActionScope;
+  service?: string;
+  when?: string[];
+  confirm?: string;
+  pinned?: boolean;
+  inputs?: ActionInput[];
+  steps: ActionStep[];
+}
+
+export interface ActionInfo {
+  id: string;
+  def: ActionDef | null;
+  source: 'builtin' | 'user' | 'override';
+  path: string | null;
+  hidden: boolean;
+  error: string | null;
+  problems: string[];
+}
+
+export interface ActionOffer {
+  id: string;
+  label: string;
+  description: string;
+  group: string;
+  pinned: boolean;
+  confirm: string | null;
+  inputs: ActionInput[];
+  steps: string[];
+  available: boolean;
+  reason: string | null;
+}
+
+export type StepStatus = 'pending' | 'running' | 'ok' | 'failed' | 'skipped';
+
+export interface ActionProgress {
+  runId: string;
+  step: number | null;
+  status: StepStatus | null;
+  line: string | null;
+  reason: string | null;
+}
+
+export interface StepReport {
+  title: string;
+  status: StepStatus;
+  reason: string | null;
+  millis: number;
+}
+
+export interface ActionRunReport {
+  runId: string;
+  actionId: string;
+  label: string;
+  ok: boolean;
+  cancelled: boolean;
+  steps: StepReport[];
+  log: string;
+  millis: number;
+}
+
+export interface ActionTarget {
+  site?: string | null;
+  service?: string | null;
 }

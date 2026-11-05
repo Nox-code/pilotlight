@@ -1,0 +1,15 @@
+label = "Migrate"
+description = "Runs the database migrations. Starts MySQL first when the site uses it."
+group = "Laravel"
+scope = "site"
+when = ["laravel"]
+pinned = true
+
+[[steps]]
+label = "Start MySQL"
+service = "start mysql"
+only_if = ["env:DB_CONNECTION=mysql", "service:mysql", "!running:mysql"]
+expect = { wait = 60 }
+
+[[steps]]
+run = "php artisan migrate --force --no-interaction"

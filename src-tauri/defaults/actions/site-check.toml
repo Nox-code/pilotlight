@@ -1,0 +1,13 @@
+label = "Check the site answers"
+description = "Starts Apache if needed, then waits for the site to answer with a 2xx or 3xx status."
+group = "Sites"
+scope = "site"
+
+[[steps]]
+label = "Start Apache"
+service = "start apache"
+only_if = ["service:apache", "!running:apache"]
+expect = { wait = 30 }
+
+[[steps]]
+expect = { url = "{site.url}", wait = 15 }

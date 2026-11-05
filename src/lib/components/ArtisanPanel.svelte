@@ -9,8 +9,6 @@
   }
   let { site }: Props = $props();
 
-  const QUICK = ['migrate', 'migrate:status', 'optimize:clear', 'storage:link', 'route:list', 'about'];
-
   let line = $state('');
   let running = $state<string | null>(null);
   let result = $state<ArtisanResult | null>(null);
@@ -31,14 +29,6 @@
 </script>
 
 <div class="flex flex-col gap-2">
-  <div class="flex flex-wrap items-center gap-2">
-    <span class="text-sm text-muted">Artisan</span>
-    {#each QUICK as q (q)}
-      <Button size="sm" variant="ghost" disabled={running !== null} onclick={() => run(q)}>
-        <span class="mono">{running === q ? `${q}...` : q}</span>
-      </Button>
-    {/each}
-  </div>
   <form
     class="flex items-center gap-2"
     onsubmit={(e) => {

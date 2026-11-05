@@ -1,0 +1,7 @@
+label = "Update Composer"
+description = "composer self-update: newer Composer releases are faster and quieter on new PHP versions."
+group = "Packages"
+when = ["tool:composer"]
+
+[[steps]]
+run = "composer self-update"

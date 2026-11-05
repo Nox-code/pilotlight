@@ -18,6 +18,7 @@ pub struct AppPaths {
     pub config_file: PathBuf,
     pub services: PathBuf,
     pub scripts: PathBuf,
+    pub actions: PathBuf,
     pub templates: PathBuf,
     pub backups: PathBuf,
     pub logs: PathBuf,
@@ -30,6 +31,7 @@ impl AppPaths {
             config_file: home.join("kiln.json"),
             services: home.join("services"),
             scripts: home.join("scripts"),
+            actions: home.join("actions"),
             templates: home.join("templates"),
             backups: home.join("backups"),
             logs: home.join("logs"),
@@ -84,6 +86,9 @@ pub struct KilnJson {
     /// Site name -> its long-running processes (Vite, queue worker...).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub site_procs: BTreeMap<String, Vec<SiteProcDef>>,
+    /// Built-in actions the user hid.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden_actions: Vec<String>,
 }
 
 /// One site process as saved in kiln.json.
@@ -188,7 +193,7 @@ pub fn load_from(config_file: &Path, first_run: &Path) -> Result<KilnJson, CmdEr
     match std::fs::read_to_string(config_file) {
         Ok(text) => parse(&text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            Ok(KilnJson { root: first_run_root(first_run).unwrap_or_default(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default() })
+            Ok(KilnJson { root: first_run_root(first_run).unwrap_or_default(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default() })
         }
         Err(e) => Err(e.into()),
     }
@@ -255,6 +260,7 @@ pub fn to_wire(paths: &AppPaths, cfg: &KilnJson) -> AppConfig {
         home_fallback: paths.home_fallback,
         services_dir: s(&paths.services),
         scripts_dir: s(&paths.scripts),
+        actions_dir: s(&paths.actions),
         logs_dir: s(&paths.logs),
         backups_dir: s(&paths.backups),
         prefs: cfg.prefs.clone(),
@@ -327,7 +333,7 @@ mod tests {
     fn save_then_load_round_trips_and_existing_file_wins() {
         let dir = tempfile::tempdir().unwrap();
         let cfg_file = dir.path().join("sub").join("kiln.json");
-        let mut c = KilnJson { root: "C:\\kiln".into(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default() };
+        let mut c = KilnJson { root: "C:\\kiln".into(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default() };
         c.versions.insert("php".into(), "php-8.4.8".into());
         save_to(&cfg_file, &c).unwrap();
         let again = load_from(&cfg_file, dir.path()).unwrap();

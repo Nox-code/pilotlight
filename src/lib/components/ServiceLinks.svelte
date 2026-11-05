@@ -3,6 +3,7 @@
   import { nav } from '../stores/nav.svelte';
   import { toasts } from '../stores/toasts.svelte';
   import type { ServiceInfo } from '../types';
+  import ActionButtons from './ActionButtons.svelte';
   import Icon from './Icon.svelte';
 
   interface Props {
@@ -21,7 +22,8 @@
   }
 </script>
 
-<div class="flex items-center gap-3 text-sm">
+<div class="flex flex-wrap items-center gap-3 text-sm">
+  <ActionButtons target={{ service: info.name }} where={info.label} inline />
   {#if info.logs.length > 0}
     <button type="button" class="inline-flex items-center gap-1 text-muted hover:text-fg" onclick={() => nav.showLogs(info.name)}>
       <Icon name="logs" size={14} /> Logs

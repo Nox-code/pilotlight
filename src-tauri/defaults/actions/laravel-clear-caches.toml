@@ -1,0 +1,9 @@
+label = "Clear caches"
+description = "php artisan optimize:clear (config, routes, views, events and the cache store)."
+group = "Laravel"
+scope = "site"
+when = ["laravel"]
+pinned = true
+
+[[steps]]
+run = "php artisan optimize:clear"

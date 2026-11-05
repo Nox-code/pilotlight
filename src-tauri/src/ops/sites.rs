@@ -31,7 +31,7 @@ pub fn tld(state: &AppState) -> String {
     }
 }
 
-fn apache_port(state: &AppState) -> u16 {
+pub fn apache_port(state: &AppState) -> u16 {
     state.resolved().into_iter().find(|s| s.name == "apache").and_then(|s| s.port).unwrap_or(80)
 }
 

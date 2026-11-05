@@ -1,0 +1,9 @@
+label = "Link storage"
+description = "Makes public/storage point at storage/app/public."
+group = "Laravel"
+scope = "site"
+when = ["laravel"]
+
+[[steps]]
+run = "php artisan storage:link"
+expect = { files = ["public/storage"] }

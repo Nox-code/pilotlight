@@ -7,7 +7,8 @@ import { services } from '../stores/services.svelte';
 import { sites } from '../stores/sites.svelte';
 import { stack } from '../stores/stack.svelte';
 import { toasts } from '../stores/toasts.svelte';
-import type { AppConfig, ScriptInfo } from '../types';
+import { actions as actionRunner } from '../stores/actions.svelte';
+import type { ActionOffer, AppConfig, ScriptInfo } from '../types';
 
 export interface Action {
   id: string;
@@ -22,11 +23,16 @@ export interface Action {
 export interface ActionContext {
   config: AppConfig | null;
   scripts: ScriptInfo[];
+  /** Global actions. */
+  globalOffers?: ActionOffer[];
+  /** [site name, its actions] for every site. */
+  siteOffers?: [string, ActionOffer[]][];
 }
 
 const VIEWS: { view: View; label: string }[] = [
   { view: 'dashboard', label: 'Dashboard' },
   { view: 'sites', label: 'Sites' },
+  { view: 'actions', label: 'Actions' },
   { view: 'monitor', label: 'Monitor' },
   { view: 'logs', label: 'Logs' },
   { view: 'php', label: 'PHP' },
@@ -132,6 +138,29 @@ export function buildActions(ctx: ActionContext = { config: null, scripts: [] })
   out.push({ id: 'reload', label: 'Reload service manifests', group: 'Kiln', run: async () => {
     await services.refresh();
   } });
+
+  for (const o of ctx.globalOffers ?? []) {
+    out.push({
+      id: `action:${o.id}`,
+      label: o.label,
+      group: o.group || 'Actions',
+      hint: o.available ? o.description || undefined : o.reason ?? undefined,
+      disabled: !o.available,
+      run: () => actionRunner.request(o),
+    });
+  }
+  const tld = ctx.config?.prefs.sitesTld ?? 'test';
+  for (const [site, offers] of ctx.siteOffers ?? []) {
+    for (const o of offers.filter((x) => x.available)) {
+      out.push({
+        id: `action:${o.id}:${site}`,
+        label: `${o.label}: ${site}.${tld}`,
+        group: o.group || 'Site actions',
+        hint: o.description || undefined,
+        run: () => actionRunner.request(o, { site }, `${site}.${tld}`),
+      });
+    }
+  }
 
   for (const s of ctx.scripts) {
     out.push({

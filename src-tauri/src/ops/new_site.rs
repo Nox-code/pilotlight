@@ -9,17 +9,16 @@
 //! The Laravel installer is not needed: the starter kits are Composer packages too, which is
 //! what `laravel new` uses under the hood.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::Write;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::error::{CmdError, CmdResult};
 use crate::ops::{sites as site_ops, win_path};
-use crate::services::job::Job;
+use crate::util::stream;
 use crate::state::AppState;
 use crate::types::{NewSiteCheck, NewSiteEnv, NewSiteFix, NewSiteProgress, NewSiteReport, NewSiteRequest};
 use crate::{php, sites};
@@ -46,7 +45,6 @@ const REQUIRED_EXT: &[&str] = &["openssl", "mbstring", "fileinfo", "curl", "toke
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static CANCEL: AtomicBool = AtomicBool::new(false);
-static CURRENT: Mutex<Option<Arc<Job>>> = Mutex::new(None);
 
 fn check(id: &str, label: &str, level: &str, detail: impl Into<String>, gates: &[&str]) -> NewSiteCheck {
     NewSiteCheck {
@@ -146,7 +144,7 @@ fn capture(cmd: &mut Command, timeout: Duration) -> Option<(bool, String)> {
 }
 
 /// Loaded PHP modules from `php -m`, lowercased.
-fn php_modules(php_exe: &Path) -> Option<Vec<String>> {
+pub fn php_modules(php_exe: &Path) -> Option<Vec<String>> {
     let (ok, text) = capture(Command::new(php_exe).arg("-m"), Duration::from_secs(10))?;
     ok.then(|| text.lines().map(|l| l.trim().to_ascii_lowercase()).filter(|l| !l.is_empty() && !l.starts_with('[')).collect())
 }
@@ -330,14 +328,6 @@ pub fn set_env_uncomment(text: &str, key: &str, value: &str) -> String {
     }
 }
 
-/// Last line of a chunk that may hold `\r` progress redraws (pure).
-fn clean_line(raw: &[u8]) -> Option<String> {
-    let s = String::from_utf8_lossy(raw);
-    let s = s.trim_end_matches(['\r', '\n']);
-    let last = s.rsplit('\r').find(|p| !p.trim().is_empty())?;
-    Some(last.trim_end().to_string())
-}
-
 struct Runner<'a> {
     emit: &'a dyn Fn(NewSiteProgress),
     log: Option<std::fs::File>,
@@ -367,71 +357,21 @@ impl Runner<'_> {
         if CANCEL.load(Ordering::SeqCst) {
             return Err(CmdError::Cancelled("the new site was cancelled".into()));
         }
-        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(CREATE_NO_WINDOW);
-        let (mut child, job) = crate::services::job::spawn_in_job(cmd).map_err(|e| CmdError::Io(format!("cannot start {:?}: {e}", cmd.get_program())))?;
-        let job = Arc::new(job);
-        *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = Some(job.clone());
-        let (tx, rx) = mpsc::channel::<String>();
-        let mut readers = Vec::new();
-        let pipes: Vec<Box<dyn std::io::Read + Send>> = [child.stdout.take().map(|p| Box::new(p) as Box<dyn std::io::Read + Send>), child.stderr.take().map(|p| Box::new(p) as _)]
-            .into_iter()
-            .flatten()
-            .collect();
-        for pipe in pipes {
-            let tx = tx.clone();
-            readers.push(std::thread::spawn(move || {
-                let mut r = BufReader::new(pipe);
-                let mut buf = Vec::new();
-                while r.read_until(b'\n', &mut buf).map(|n| n > 0).unwrap_or(false) {
-                    if let Some(l) = clean_line(&buf) {
-                        let _ = tx.send(l);
-                    }
-                    buf.clear();
-                }
-            }));
+        let program = format!("{:?}", cmd.get_program());
+        let outcome = stream::run(cmd, STEP_TIMEOUT, &CANCEL, &mut |l| self.line(&l)).map_err(|e| CmdError::Io(format!("cannot start {program}: {e}")))?;
+        if outcome.timed_out {
+            self.line(&format!("[Kiln stopped it after {} minutes]", STEP_TIMEOUT.as_secs() / 60));
         }
-        drop(tx);
-        let started = Instant::now();
-        let mut cancelled = false;
-        let status = loop {
-            while let Ok(l) = rx.try_recv() {
-                self.line(&l);
-            }
-            if CANCEL.load(Ordering::SeqCst) {
-                job.terminate();
-                cancelled = true;
-            }
-            if started.elapsed() > STEP_TIMEOUT {
-                job.terminate();
-                self.line(&format!("[Kiln stopped it after {} minutes]", STEP_TIMEOUT.as_secs() / 60));
-            }
-            match child.try_wait() {
-                Ok(Some(s)) => break Some(s),
-                Ok(None) => std::thread::sleep(Duration::from_millis(50)),
-                Err(_) => break None,
-            }
-        };
-        job.terminate(); // anything it left behind still holding the pipes
-        for r in readers {
-            let _ = r.join();
-        }
-        while let Ok(l) = rx.try_recv() {
-            self.line(&l);
-        }
-        *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        if cancelled {
+        if outcome.cancelled {
             return Err(CmdError::Cancelled("the new site was cancelled".into()));
         }
-        Ok(status.is_some_and(|s| s.success()))
+        Ok(outcome.success())
     }
 }
 
 /// Stops the running creation (its folder is removed when Composer had not finished).
 pub fn cancel() {
     CANCEL.store(true, Ordering::SeqCst);
-    if let Some(job) = CURRENT.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-        job.terminate();
-    }
 }
 
 struct RunningGuard;
@@ -641,12 +581,6 @@ mod tests {
         let out = set_env_uncomment(&out, "DB_DATABASE", "my_app");
         let out = set_env_uncomment(&out, "DB_PASSWORD", "");
         assert_eq!(out, "DB_CONNECTION=mysql\r\nDB_HOST=127.0.0.1\r\nDB_DATABASE=my_app\r\nDB_PASSWORD=\r\n");
-    }
-
-    #[test]
-    fn progress_redraws_keep_the_last_frame() {
-        assert_eq!(clean_line(b"  - Downloading 10%\r  - Downloading 100%\r\n").as_deref(), Some("  - Downloading 100%"));
-        assert_eq!(clean_line(b"\r\n"), None);
     }
 
     /// Live: real Laragon root, scratch home and sites folder. `cargo test live_new_site -- --ignored --nocapture`

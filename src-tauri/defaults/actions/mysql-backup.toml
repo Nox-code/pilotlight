@@ -1,0 +1,12 @@
+label = "Back up all databases"
+description = "mysqldump of every database into Kiln's backups folder."
+group = "MySQL"
+scope = "service"
+service = "mysql"
+when = ["running:mysql"]
+
+[[steps]]
+label = "Dump"
+run = "if not exist \"{home}\\backups\" mkdir \"{home}\\backups\" & \"{service.dir}\\mysqldump.exe\" -h 127.0.0.1 -P {service.port} -u root --all-databases --routines --events --result-file=\"{home}\\backups\\mysql-{date}-{time}.sql\""
+timeout = 1800
+expect = { files = ["{home}\\backups\\mysql-{date}-{time}.sql"] }

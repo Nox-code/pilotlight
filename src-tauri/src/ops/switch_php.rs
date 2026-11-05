@@ -316,7 +316,7 @@ mod tests {
         std::fs::create_dir_all(root.path().join("bin/php/php-bad")).unwrap(); // no exes
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let cfg = KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default() };
+        let cfg = KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default() };
         let state = AppState::new(paths, cfg);
         (root, home, state)
     }

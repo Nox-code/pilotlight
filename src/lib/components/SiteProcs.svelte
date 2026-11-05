@@ -6,6 +6,7 @@
   import { stack } from '../stores/stack.svelte';
   import { toasts } from '../stores/toasts.svelte';
   import type { Site } from '../types';
+  import ActionButtons from './ActionButtons.svelte';
   import ArtisanPanel from './ArtisanPanel.svelte';
   import Button from './Button.svelte';
   import StatusDot from './StatusDot.svelte';
@@ -51,6 +52,8 @@
 </script>
 
 <div class="flex flex-col gap-3 border-t border-line bg-surface/40 px-5 py-4">
+  <ActionButtons target={{ site: site.name }} where={site.domain} />
+  <div class="border-t border-line"></div>
   {#if site.laravel}
     <ArtisanPanel {site} />
     <div class="border-t border-line"></div>
