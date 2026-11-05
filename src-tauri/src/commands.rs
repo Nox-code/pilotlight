@@ -37,12 +37,13 @@ pub fn get_config(state: State<'_, AppState>) -> CmdResult<AppConfig> {
 
 /// Saves the Settings preferences and applies the theme to the window. Takes no op lock.
 #[tauri::command]
-pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, prefs: config::Prefs) -> CmdResult<AppConfig> {
+pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::Prefs) -> CmdResult<AppConfig> {
     if !config::THEMES.iter().any(|t| t.0 == prefs.theme) {
         return Err(CmdError::invalid(format!("unknown theme: {}", prefs.theme)));
     }
     {
         let mut cfg = state.cfg_mut();
+        prefs.tray_hint_shown |= cfg.prefs.tray_hint_shown;
         let previous = std::mem::replace(&mut cfg.prefs, prefs);
         if let Err(e) = config::save(&state.paths, &cfg) {
             cfg.prefs = previous;

@@ -102,11 +102,14 @@ pub struct Prefs {
     pub kill_stack_on_quit: bool,
     /// One of [`THEMES`]; unknown ids fall back to the default.
     pub theme: String,
+    /// The one-time "still running in the tray" notification has been shown. Set by the
+    /// backend only; `set_prefs` keeps the stored value.
+    pub tray_hint_shown: bool,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { close_to_tray: true, kill_stack_on_quit: false, theme: THEMES[0].0.to_string() }
+        Self { close_to_tray: true, kill_stack_on_quit: false, theme: THEMES[0].0.to_string(), tray_hint_shown: false }
     }
 }
 

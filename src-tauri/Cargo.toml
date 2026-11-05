@@ -19,6 +19,7 @@ thiserror = "2"
 toml = { version = "1.2.0", default-features = false, features = ["parse", "serde", "std"] }
 sysinfo = { version = "0.40.1", default-features = false, features = ["system"] }
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Services", "Win32_UI_Shell", "Win32_System_SystemInformation"] }
+tauri-plugin-notification = "2"
 
 [dev-dependencies]
 tempfile = "3"

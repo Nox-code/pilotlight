@@ -63,12 +63,38 @@ pub fn quit_app(app: &tauri::AppHandle) {
     });
 }
 
+/// The first time the window hides to the tray, says so in a Windows notification. Recorded in
+/// kiln.json only once the notification was handed to Windows, so a failure retries next time.
+fn tray_hint_once(app: &tauri::AppHandle) {
+    use tauri_plugin_notification::NotificationExt;
+    let state = app.state::<AppState>();
+    if state.cfg().prefs.tray_hint_shown {
+        return;
+    }
+    let shown = app
+        .notification()
+        .builder()
+        .title("Kiln is still running")
+        .body("Kiln is still running in the tray. Change this in Settings.")
+        .show();
+    if let Err(e) = shown {
+        eprintln!("kiln: cannot show tray hint: {e}");
+        return;
+    }
+    let mut cfg = state.cfg_mut();
+    cfg.prefs.tray_hint_shown = true;
+    if let Err(e) = config::save(&state.paths, &cfg) {
+        eprintln!("kiln: cannot save kiln.json: {e}");
+    }
+}
+
 pub fn run() {
     // a second instance would fight the first over ports, jobs and kiln.json: leave quietly
     let Ok(_single_instance) = util::win::SingleInstance::acquire("Local\\dev.kiln.manager") else {
         return;
     };
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let paths = AppPaths::resolve();
             let cfg = config::load_or_quarantine(&paths.config_file, Path::new(config::FIRST_RUN_ROOT));
@@ -101,6 +127,7 @@ pub fn run() {
                     api.prevent_close();
                     if handle.state::<AppState>().cfg().prefs.close_to_tray {
                         let _ = w.hide();
+                        tray_hint_once(&handle);
                     } else {
                         quit_app(&handle);
                     }

@@ -45,6 +45,8 @@ export interface Prefs {
   killStackOnQuit: boolean;
   /** A theme id from src/lib/themes.ts. */
   theme: string;
+  /** Backend-owned: the one-time tray notification was shown. Sent back unchanged. */
+  trayHintShown: boolean;
 }
 
 /** id = "<service>:<logId>"; "<service>:console" is always present. */
