@@ -63,6 +63,9 @@ export interface ServiceInfo {
   versions: string[];
   bin: string | null;
   mainConfig: string | null;
+  /** Link for the card (http://localhost...) and its text. */
+  openUrl: string | null;
+  openLabel: string | null;
   port: number | null;
   extraPorts: number[];
   health: HealthKind;

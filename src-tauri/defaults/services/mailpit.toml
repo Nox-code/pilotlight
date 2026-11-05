@@ -9,3 +9,5 @@ cwd = "{root}/bin/mailpit"
 port = 8025
 extra_ports = [1025]
 health = "http"
+open_url = "http://localhost:{port}"
+open_label = "Open inbox"

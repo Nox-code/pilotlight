@@ -63,6 +63,11 @@ pub struct Manifest {
     pub env: BTreeMap<String, String>,
     pub pid_file: Option<String>,
     pub main_config: Option<String>,
+    /// Link shown on the service card (http://localhost or 127.0.0.1 only). Defaults to
+    /// `http://localhost[:port]` for services with `health = "http"`.
+    pub open_url: Option<String>,
+    /// Text of that link; default "Open localhost".
+    pub open_label: Option<String>,
     pub stop: Option<StopSpec>,
     #[serde(default)]
     pub logs: Vec<LogSpec>,
@@ -394,6 +399,8 @@ fn error_entry(name: &str, label: Option<&str>, m: Option<&Manifest>, manifest_p
             versions,
             bin: None,
             main_config: None,
+            open_url: None,
+            open_label: None,
             port: m.and_then(|m| m.port),
             extra_ports: m.map(|m| m.extra_ports.clone()).unwrap_or_default(),
             health: m.map_or(HealthKind::Process, |m| m.health),
@@ -470,6 +477,13 @@ fn resolve_with_vars(
     let env = m.env.iter().map(|(k, v)| ex("env", v).map(|v| (k.clone(), v))).collect::<Result<BTreeMap<_, _>, _>>()?;
     let pid_file = ex_opt("pid_file", &m.pid_file)?.map(PathBuf::from);
     let main_config = ex_opt("main_config", &m.main_config)?.map(PathBuf::from);
+    let open_url = match ex_opt("open_url", &m.open_url)? {
+        Some(u) => Some(u),
+        None if m.health == HealthKind::Http => {
+            Some(m.port.filter(|&p| p != 80).map_or_else(|| "http://localhost".to_string(), |p| format!("http://localhost:{p}")))
+        }
+        None => None,
+    };
 
     let stop = m
         .stop
@@ -544,6 +558,8 @@ fn resolve_with_vars(
         versions: available.to_vec(),
         bin: Some(bin),
         main_config: resolved.main_config.as_ref().map(|p| p.to_string_lossy().into_owned()),
+        open_label: open_url.as_ref().map(|_| m.open_label.clone().unwrap_or_else(|| "Open localhost".into())),
+        open_url,
         port: resolved.port,
         extra_ports: resolved.extra_ports.clone(),
         health: resolved.health,
@@ -685,6 +701,12 @@ mod tests {
         assert_eq!(ap.main_config.as_ref().unwrap().to_string_lossy(), format!("{base}/conf/httpd.conf"));
         assert_eq!(entries.iter().find(|e| e.info.name == "apache").unwrap().info.main_config.as_deref(), Some(&*format!("{base}/conf/httpd.conf")));
         assert_eq!(ap.port, Some(80));
+        let ap_info = &entries.iter().find(|e| e.info.name == "apache").unwrap().info;
+        assert_eq!((ap_info.open_url.as_deref(), ap_info.open_label.as_deref()), (Some("http://localhost"), Some("Open localhost")));
+        let mp_info = &entries.iter().find(|e| e.info.name == "mailpit").unwrap().info;
+        assert_eq!((mp_info.open_url.as_deref(), mp_info.open_label.as_deref()), (Some("http://localhost:8025"), Some("Open inbox")));
+        let my_info = &entries.iter().find(|e| e.info.name == "mysql").unwrap().info;
+        assert_eq!(my_info.open_url, None);
         assert_eq!(ap.health, HealthKind::Http);
         assert_eq!(ap.logs.iter().map(|l| l.path.clone()).collect::<Vec<_>>()[..2], [format!("{base}/logs/error.log"), format!("{base}/logs/access.log")]);
         assert_eq!(ap.php_hooks.len(), 2);

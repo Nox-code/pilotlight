@@ -87,6 +87,8 @@ mod tests {
                 versions: vec![],
                 bin: Some(format!("C:/x/{name}.exe")),
                 main_config: None,
+                open_url: None,
+                open_label: None,
                 port,
                 extra_ports: extra.to_vec(),
                 health: HealthKind::Process,

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, errorMessage, isCmdError } from '../api';
+  import { api, errorMessage } from '../api';
   import { bytes, pct } from '../format';
   import { monitor } from '../stores/monitor.svelte';
   import { services } from '../stores/services.svelte';
@@ -10,8 +10,10 @@
   import Button from './Button.svelte';
   import Dialog from './Dialog.svelte';
   import PortBadge from './PortBadge.svelte';
+  import ServiceLinks from './ServiceLinks.svelte';
   import Sparkline from './Sparkline.svelte';
   import StatusDot from './StatusDot.svelte';
+  import StopOsServiceDialog from './StopOsServiceDialog.svelte';
 
   interface Props {
     info: ServiceInfo;
@@ -62,22 +64,6 @@
       toasts.push('error', errorMessage(err));
     }
     await services.refresh();
-  }
-
-  async function confirmStopService() {
-    const name = stopTarget;
-    if (!name) return;
-    stopping = true;
-    try {
-      await api.stopOsService(name);
-      toasts.push('success', `Stopped Windows service ${name}`);
-    } catch (e) {
-      if (isCmdError(e) && e.kind === 'cancelled') toasts.push('info', 'Elevation was cancelled, nothing changed');
-      else toasts.push('error', errorMessage(e));
-    } finally {
-      stopping = false;
-      stopTarget = null;
-    }
   }
 
   async function addInclude() {
@@ -163,7 +149,7 @@
     </div>
   </div>
 
-  <div class="mt-auto flex gap-2 pt-1">
+  <div class="mt-auto flex items-center gap-2 pt-1">
     {#if running}
       <Button size="sm" icon="stop" disabled={svcState === 'stopping' || stack.busy} onclick={() => services.stop(info.name)}>
         Stop
@@ -181,21 +167,12 @@
       >
         Start
       </Button>
-      <Button size="sm" icon="restart" disabled>Restart</Button>
     {/if}
+    <div class="ml-auto"><ServiceLinks {info} showOpen={svcState === 'running' || svcState === 'external'} /></div>
   </div>
 </article>
 
-<Dialog open={stopTarget !== null} title="Stop Windows service" onclose={() => (stopTarget = null)}>
-  <p>
-    This stops the Windows service <span class="mono">{stopTarget}</span> so {info.label} can use its port. A Windows
-    permission (UAC) prompt will follow; Kiln only continues if you approve it.
-  </p>
-  {#snippet footer()}
-    <Button variant="ghost" onclick={() => (stopTarget = null)}>Cancel</Button>
-    <Button variant="danger" disabled={stopping} onclick={confirmStopService}>Stop service {stopTarget}</Button>
-  {/snippet}
-</Dialog>
+<StopOsServiceDialog target={stopTarget} label={info.label} bind:stopping onclose={() => (stopTarget = null)} />
 
 <Dialog open={includeAsk} title="Add Include line" onclose={() => (includeAsk = false)}>
   <p>

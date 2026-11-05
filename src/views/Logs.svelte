@@ -3,6 +3,7 @@
   import { api, errorMessage } from '../lib/api';
   import Button from '../lib/components/Button.svelte';
   import EmptyState from '../lib/components/EmptyState.svelte';
+  import { nav } from '../lib/stores/nav.svelte';
   import { services } from '../lib/stores/services.svelte';
   import { toasts } from '../lib/stores/toasts.svelte';
   import type { LogSource } from '../lib/types';
@@ -25,6 +26,17 @@
   const selected = $derived(all.find((s) => s.id === chosen) ?? all[0] ?? null);
 
   const selectedId = $derived(selected?.id ?? null);
+
+  // "Logs" on a dashboard card: open that service's first source, once the list has it.
+  $effect(() => {
+    const want = nav.logService;
+    if (!want) return;
+    const g = groups.find((x) => x.name === want);
+    if (g) {
+      chosen = g.sources[0]?.id ?? null;
+      nav.logService = null;
+    }
+  });
 
   let lines = $state.raw<string[]>([]);
   let tail = $state('');

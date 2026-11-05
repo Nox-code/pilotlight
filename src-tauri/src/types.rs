@@ -67,6 +67,9 @@ pub struct ServiceInfo {
     pub versions: Vec<String>,
     pub bin: Option<String>,
     pub main_config: Option<String>,
+    /// Link for the card (localhost URL) and its text.
+    pub open_url: Option<String>,
+    pub open_label: Option<String>,
     pub port: Option<u16>,
     pub extra_ports: Vec<u16>,
     pub health: HealthKind,
