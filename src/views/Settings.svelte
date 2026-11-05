@@ -223,7 +223,7 @@
 
     <section aria-labelledby="theme-h">
       <h2 id="theme-h" class="mb-2 text-lg">Theme</h2>
-      <div class="grid grid-cols-2 gap-3" role="radiogroup" aria-labelledby="theme-h">
+      <div class="grid grid-cols-3 gap-3" role="radiogroup" aria-labelledby="theme-h">
         {#each themes as t (t.id)}
           {@const active = config.prefs.theme === t.id}
           <button

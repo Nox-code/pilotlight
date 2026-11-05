@@ -14,8 +14,8 @@
  * Colour tokens are named by ROLE so themes can swap them (see @theme for the default,
  * "soot and glaze"): surface #131110 base (soot), sidebar #1a1715 (kiln), card #221e1b (clay),
  * card-hi #2b2622 hover, line #342d28 borders (seam); fg #ece5dc text (bisque), muted #a29789
- * (ash), faint #6f665e (dust); accent #f2a14b (amber, heat), ok #86cfae running (celadon),
- * danger #e5604a (ember), info #7fb0d6 (slip). Each of accent/ok/danger has a -dim tint.
+ * (ash), faint #7d736a (dust); accent #f2a14b (amber, heat), ok #86cfae running (celadon),
+ * danger #ec6b55 (ember), info #7fb0d6 (slip). Each of accent/ok/danger has a -dim tint.
  *
  * Theming: a theme is one [data-theme='id'] block (below) overriding those --color-* variables;
  * it also works on any element, which is how the Settings theme cards preview themselves.
@@ -44,12 +44,12 @@
   --color-line: #342d28;
   --color-fg: #ece5dc;
   --color-muted: #a29789;
-  --color-faint: #6f665e;
+  --color-faint: #7d736a;
   --color-accent: #f2a14b;
   --color-accent-dim: #3a2a18;
   --color-ok: #86cfae;
   --color-ok-dim: #1c2d26;
-  --color-danger: #e5604a;
+  --color-danger: #ec6b55;
   --color-danger-dim: #38201b;
   --color-info: #7fb0d6;
 
@@ -109,12 +109,12 @@
   --color-line: #342d28;
   --color-fg: #ece5dc;
   --color-muted: #a29789;
-  --color-faint: #6f665e;
+  --color-faint: #7d736a;
   --color-accent: #f2a14b;
   --color-accent-dim: #3a2a18;
   --color-ok: #86cfae;
   --color-ok-dim: #1c2d26;
-  --color-danger: #e5604a;
+  --color-danger: #ec6b55;
   --color-danger-dim: #38201b;
   --color-info: #7fb0d6;
 }
@@ -133,11 +133,91 @@
   --color-faint: #857a70;
   --color-accent: #9a510c;
   --color-accent-dim: #f5e2cb;
-  --color-ok: #2d7656;
+  --color-ok: #286b4e;
   --color-ok-dim: #dbede3;
-  --color-danger: #b83b27;
+  --color-danger: #ad3523;
   --color-danger-dim: #f6dcd4;
   --color-info: #2f6b96;
+}
+
+/* Raku: smoky charcoal, copper glaze, turquoise crackle. */
+[data-theme='raku'] {
+  color-scheme: dark;
+  --color-surface: #111213;
+  --color-sidebar: #17191a;
+  --color-card: #1e2022;
+  --color-card-hi: #272a2c;
+  --color-line: #33373a;
+  --color-fg: #e6e8e6;
+  --color-muted: #9ba19f;
+  --color-faint: #757c79;
+  --color-accent: #e2925f;
+  --color-accent-dim: #3a261b;
+  --color-ok: #5fd0c2;
+  --color-ok-dim: #15302d;
+  --color-danger: #f06c5c;
+  --color-danger-dim: #3b1d1a;
+  --color-info: #9db3e8;
+}
+
+/* Cobalt night: deep ink blue, cobalt accent, mint for running. */
+[data-theme='cobalt-night'] {
+  color-scheme: dark;
+  --color-surface: #0e1220;
+  --color-sidebar: #131829;
+  --color-card: #191f33;
+  --color-card-hi: #21283f;
+  --color-line: #2c344d;
+  --color-fg: #e3e8f5;
+  --color-muted: #9aa4bf;
+  --color-faint: #69728c;
+  --color-accent: #86a8ff;
+  --color-accent-dim: #1d2850;
+  --color-ok: #72d6a4;
+  --color-ok-dim: #14302a;
+  --color-danger: #ff7d70;
+  --color-danger-dim: #3d1e24;
+  --color-info: #c4a7ff;
+}
+
+/* Blue and white: light. Cobalt underglaze on white porcelain. */
+[data-theme='blue-and-white'] {
+  color-scheme: light;
+  --color-surface: #f3f6fb;
+  --color-sidebar: #e8edf6;
+  --color-card: #fbfcfe;
+  --color-card-hi: #e9eef7;
+  --color-line: #d3dbe9;
+  --color-fg: #18213a;
+  --color-muted: #4f5a75;
+  --color-faint: #7c869d;
+  --color-accent: #1f45a8;
+  --color-accent-dim: #dde6fb;
+  --color-ok: #1f7146;
+  --color-ok-dim: #dbefe3;
+  --color-danger: #b3261e;
+  --color-danger-dim: #f8dedb;
+  --color-info: #7a3fa8;
+}
+
+/* High contrast: black and white with yellow. Lines are mid-grey on purpose so borders stay visible. */
+[data-theme='contrast'] {
+  color-scheme: dark;
+  --color-surface: #000000;
+  --color-sidebar: #0a0a0a;
+  --color-card: #111111;
+  --color-card-hi: #1f1f1f;
+  --color-line: #8a8a8a;
+  --color-fg: #ffffff;
+  --color-muted: #d6d6d6;
+  --color-faint: #a8a8a8;
+  --color-accent: #ffd23f;
+  --color-accent-dim: #3a3000;
+  --color-ok: #5cf2a0;
+  --color-ok-dim: #00331a;
+  --color-danger: #ff7b7b;
+  --color-danger-dim: #3d0000;
+  --color-info: #7cc4ff;
 }
 
 @layer base {

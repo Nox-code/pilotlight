@@ -5,6 +5,10 @@
 export const themes = [
   { id: 'soot', label: 'Soot and glaze', description: 'Warm soot-black, amber heat, celadon glaze' },
   { id: 'porcelain', label: 'Porcelain', description: 'Light: unglazed bisque with iron-oxide accents' },
+  { id: 'raku', label: 'Raku', description: 'Smoky charcoal, copper and turquoise crackle' },
+  { id: 'cobalt-night', label: 'Cobalt night', description: 'Deep ink blue with cobalt and mint' },
+  { id: 'blue-and-white', label: 'Blue and white', description: 'Light: cobalt on white porcelain' },
+  { id: 'contrast', label: 'High contrast', description: 'Black and white with yellow, for maximum legibility' },
 ] as const;
 
 export type ThemeId = (typeof themes)[number]['id'];

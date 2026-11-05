@@ -82,7 +82,14 @@ pub struct KilnJson {
 
 /// Themes Kiln ships: `(id, is_light, window background)`. Mirrors src/lib/themes.ts and the
 /// `[data-theme]` blocks in src/app.css. The first one is the default.
-pub const THEMES: &[(&str, bool, (u8, u8, u8))] = &[("soot", false, (0x13, 0x11, 0x10)), ("porcelain", true, (0xf4, 0xef, 0xe8))];
+pub const THEMES: &[(&str, bool, (u8, u8, u8))] = &[
+    ("soot", false, (0x13, 0x11, 0x10)),
+    ("porcelain", true, (0xf4, 0xef, 0xe8)),
+    ("raku", false, (0x11, 0x12, 0x13)),
+    ("cobalt-night", false, (0x0e, 0x12, 0x20)),
+    ("blue-and-white", true, (0xf3, 0xf6, 0xfb)),
+    ("contrast", false, (0x00, 0x00, 0x00)),
+];
 
 /// User preferences persisted under `prefs` in kiln.json. Missing fields take the defaults.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
