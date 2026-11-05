@@ -81,6 +81,22 @@ pub struct KilnJson {
     /// Site name -> PHP folder for sites pinned to a PHP version other than the stack's.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub sites_php: BTreeMap<String, String>,
+    /// Site name -> its long-running processes (Vite, queue worker...).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub site_procs: BTreeMap<String, Vec<SiteProcDef>>,
+}
+
+/// One site process as saved in kiln.json.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteProcDef {
+    pub id: String,
+    pub label: String,
+    /// One command line, run with `cmd /d /s /c` in the site folder.
+    pub command: String,
+    /// Started by "Start all" too.
+    #[serde(default)]
+    pub with_start_all: bool,
 }
 
 /// Themes Kiln ships: `(id, is_light, window background)`. Mirrors src/lib/themes.ts and the
@@ -169,7 +185,7 @@ pub fn load_from(config_file: &Path, first_run: &Path) -> Result<KilnJson, CmdEr
     match std::fs::read_to_string(config_file) {
         Ok(text) => parse(&text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            Ok(KilnJson { root: first_run_root(first_run).unwrap_or_default(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default() })
+            Ok(KilnJson { root: first_run_root(first_run).unwrap_or_default(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default() })
         }
         Err(e) => Err(e.into()),
     }
@@ -308,7 +324,7 @@ mod tests {
     fn save_then_load_round_trips_and_existing_file_wins() {
         let dir = tempfile::tempdir().unwrap();
         let cfg_file = dir.path().join("sub").join("kiln.json");
-        let mut c = KilnJson { root: "C:\\kiln".into(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default() };
+        let mut c = KilnJson { root: "C:\\kiln".into(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default() };
         c.versions.insert("php".into(), "php-8.4.8".into());
         save_to(&cfg_file, &c).unwrap();
         let again = load_from(&cfg_file, dir.path()).unwrap();

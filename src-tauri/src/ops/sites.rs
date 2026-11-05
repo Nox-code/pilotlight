@@ -93,7 +93,12 @@ pub fn status(state: &AppState) -> SitesState {
                 path: win_path(&f.path),
                 doc_root: win_path(&f.doc_root),
                 laravel: f.laravel,
-                logs: if f.laravel { sites::laravel_logs(f) } else { Vec::new() },
+                logs: {
+                    let mut l = if f.laravel { sites::laravel_logs(f) } else { Vec::new() };
+                    l.extend(crate::ops::site_procs::list(state, &f.name).into_iter().map(|p| p.log));
+                    l
+                },
+                procs: crate::ops::site_procs::list(state, &f.name),
                 vhost: ours_current || laragons,
                 hosts: mapped.contains(&f.domain),
                 php: pinned,
@@ -235,6 +240,32 @@ fn node_dir(root: &Path) -> Option<PathBuf> {
     v.pop()
 }
 
+/// PATH for a terminal or site process working in `cwd`: the PHP to use (the site's pinned one
+/// when `cwd` is inside a site, else the stack's) and the stack tools first, other PHP folders
+/// removed, then Kiln's own PATH. Also returns that PHP's version for titles.
+pub fn stack_path(state: &AppState, cwd: &Path) -> (String, String) {
+    let root = state.root();
+    let mut versions = state.cfg().versions;
+    if let Some(site) = found(state).into_iter().find(|s| crate::util::paths::is_under_or_same(&cwd.to_string_lossy(), &s.path.to_string_lossy())) {
+        if let Some(f) = state.cfg().sites_php.get(&site.name).cloned() {
+            versions.insert("php".into(), f);
+        }
+    }
+    let mut first = stack_path_dirs(&root, &versions, &|p| p.is_dir());
+    if let Some(n) = node_dir(&root) {
+        first.push(n);
+    }
+    let base = std::env::var("PATH").unwrap_or_default();
+    let php_root = win_path(&php::discover::php_root(&root));
+    let base = match first.first().filter(|d| d.starts_with(php::discover::php_root(&root))) {
+        Some(php_dir) => crate::env::path_edit::set_php_entry(&base, &php_root, &win_path(php_dir)).value,
+        None => base,
+    };
+    let path = first.iter().map(|d| win_path(d)).chain(std::iter::once(base)).collect::<Vec<_>>().join(";");
+    let label = versions.get("php").map(|v| php::discover::parse_version(v)).unwrap_or_else(|| "none".into());
+    (path, label)
+}
+
 /// The terminal programs Kiln can open.
 pub const TERMINALS: &[&str] = &["powershell", "pwsh", "cmd"];
 
@@ -256,27 +287,8 @@ pub fn open_terminal(state: &AppState, cwd: Option<&str>) -> CmdResult<()> {
         }
         None => Some(sites_dir(state)).filter(|d| d.is_dir()).unwrap_or_else(|| root.clone()),
     };
-    let mut cfg = state.cfg();
-    // a terminal in a site pinned to another PHP gets that PHP
-    if let Some(site) = found(state).into_iter().find(|s| crate::util::paths::is_under_or_same(&cwd.to_string_lossy(), &s.path.to_string_lossy())) {
-        if let Some(f) = cfg.sites_php.get(&site.name).cloned() {
-            cfg.versions.insert("php".into(), f);
-        }
-    }
-    let mut first = stack_path_dirs(&root, &cfg.versions, &|p| p.is_dir());
-    if let Some(n) = node_dir(&root) {
-        first.push(n);
-    }
-    let base = std::env::var("PATH").unwrap_or_default();
-    // drop other PHP folders, then put ours (and the tools) in front
-    let php_root = win_path(&php::discover::php_root(&root));
-    let base = match first.first().filter(|d| d.starts_with(php::discover::php_root(&root))) {
-        Some(php_dir) => crate::env::path_edit::set_php_entry(&base, &php_root, &win_path(php_dir)).value,
-        None => base,
-    };
-    let path = first.iter().map(|d| win_path(d)).chain(std::iter::once(base)).collect::<Vec<_>>().join(";");
-
-    let php_label = cfg.versions.get("php").map(|v| php::discover::parse_version(v)).unwrap_or_else(|| "none".into());
+    let cfg = state.cfg();
+    let (path, php_label) = stack_path(state, &cwd);
     let title = format!("Kiln: PHP {php_label}");
     let sys = crate::util::win::system_dir();
     let mut cmd = match cfg.prefs.terminal.as_str() {

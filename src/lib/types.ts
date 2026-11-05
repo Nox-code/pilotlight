@@ -161,6 +161,16 @@ export interface Site {
   hosts: boolean;
   /** PHP folder this site is pinned to (null: the stack's PHP). */
   php: string | null;
+  procs: SiteProc[];
+}
+export interface SiteProc {
+  id: string;
+  label: string;
+  command: string;
+  withStartAll: boolean;
+  /** Supervisor key (site:<site>:<id>): its status is in the services' statuses. */
+  key: string;
+  log: LogSource;
 }
 export interface SitesState {
   tld: string;

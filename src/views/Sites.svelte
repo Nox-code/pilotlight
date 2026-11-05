@@ -4,6 +4,7 @@
   import Button from '../lib/components/Button.svelte';
   import EmptyState from '../lib/components/EmptyState.svelte';
   import Icon from '../lib/components/Icon.svelte';
+  import SiteProcs from '../lib/components/SiteProcs.svelte';
   import { nav } from '../lib/stores/nav.svelte';
   import { php } from '../lib/stores/php.svelte';
   import { services } from '../lib/stores/services.svelte';
@@ -13,6 +14,9 @@
   import type { Site } from '../lib/types';
 
   let filter = $state('');
+  let openProcs = $state<string | null>(null);
+  const runningProcs = (s: Site) =>
+    s.procs.filter((p) => ['running', 'starting'].includes(services.statusOf(p.key)?.state ?? 'stopped')).length;
 
   onMount(() => {
     void sites.refresh();
@@ -118,61 +122,75 @@
 
       <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card">
         {#each shown as s (s.name)}
-          <li class="flex items-center gap-4 px-4 py-3">
-            <span
-              class="size-2.5 shrink-0 rounded-full {ready(s) ? 'bg-ok' : 'bg-accent'}"
-              title={ready(s) ? 'Ready' : 'Waiting for Apply'}
-            ></span>
-            <div class="min-w-0 flex-1">
-              <p class="flex items-center gap-2">
-                <button
-                  type="button"
-                  class="text-lg font-semibold hover:text-accent hover:underline"
-                  title="Open http://{s.domain}"
-                  onclick={() => attempt('Open site', () => api.openSite(s.name))}
+          <li>
+            <div class="flex items-center gap-4 px-4 py-3">
+              <span
+                class="size-2.5 shrink-0 rounded-full {ready(s) ? 'bg-ok' : 'bg-accent'}"
+                title={ready(s) ? 'Ready' : 'Waiting for Apply'}
+              ></span>
+              <div class="min-w-0 flex-1">
+                <p class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    class="text-lg font-semibold hover:text-accent hover:underline"
+                    title="Open http://{s.domain}"
+                    onclick={() => attempt('Open site', () => api.openSite(s.name))}
+                  >
+                    {s.domain}
+                  </button>
+                  {#if s.laravel}
+                    <span class="rounded-full bg-danger-dim px-2 py-0.5 text-xs text-danger">Laravel</span>
+                  {/if}
+                  {#if !s.vhost}
+                    <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">no vhost</span>
+                  {/if}
+                  {#if !s.hosts}
+                    <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">not in hosts</span>
+                  {/if}
+                </p>
+                <p class="mono truncate text-xs text-faint" title={s.docRoot}>{s.docRoot}</p>
+              </div>
+              <div class="flex shrink-0 items-center gap-1">
+                {#if phpVersions.length > 1}
+                  <label class="sr-only" for="php-{s.name}">PHP for {s.domain}</label>
+                  <select
+                    id="php-{s.name}"
+                    class="mono h-7 rounded-ctl border bg-card-hi px-1.5 text-xs {s.php ? 'border-accent/60 text-accent' : 'border-line text-muted'}"
+                    title="PHP version for this site only"
+                    disabled={stack.busy || sites.applying}
+                    value={s.php ?? ''}
+                    onchange={(e) => sites.setPhp(s.name, e.currentTarget.value || null)}
+                  >
+                    <option value="">PHP {stackPhp ?? '(stack)'} (stack)</option>
+                    {#each phpVersions as v (v.folder)}
+                      <option value={v.folder}>PHP {v.version}</option>
+                    {/each}
+                  </select>
+                {/if}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-expanded={openProcs === s.name}
+                  class={runningProcs(s) ? 'text-ok' : ''}
+                  onclick={() => (openProcs = openProcs === s.name ? null : s.name)}
                 >
-                  {s.domain}
-                </button>
-                {#if s.laravel}
-                  <span class="rounded-full bg-danger-dim px-2 py-0.5 text-xs text-danger">Laravel</span>
+                  {s.procs.length ? `Processes ${runningProcs(s)}/${s.procs.length}` : 'Processes'}
+                </Button>
+                {#if s.logs.length}
+                  <Button size="sm" variant="ghost" icon="logs" onclick={() => nav.showLogs(`site:${s.name}`)}>Logs</Button>
                 {/if}
-                {#if !s.vhost}
-                  <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">no vhost</span>
-                {/if}
-                {#if !s.hosts}
-                  <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">not in hosts</span>
-                {/if}
-              </p>
-              <p class="mono truncate text-xs text-faint" title={s.docRoot}>{s.docRoot}</p>
+                <Button size="sm" variant="ghost" icon="terminal" onclick={() => attempt('Terminal', () => api.openTerminal(s.path))}>
+                  Terminal
+                </Button>
+                <Button size="sm" variant="ghost" icon="folder" onclick={() => attempt('Open folder', () => api.openPath(s.path))}>
+                  Folder
+                </Button>
+                <Button size="sm" icon="external" onclick={() => attempt('Open site', () => api.openSite(s.name))}>Open</Button>
+              </div>
             </div>
-            <div class="flex shrink-0 items-center gap-1">
-              {#if phpVersions.length > 1}
-                <label class="sr-only" for="php-{s.name}">PHP for {s.domain}</label>
-                <select
-                  id="php-{s.name}"
-                  class="mono h-7 rounded-ctl border bg-card-hi px-1.5 text-xs {s.php ? 'border-accent/60 text-accent' : 'border-line text-muted'}"
-                  title="PHP version for this site only"
-                  disabled={stack.busy || sites.applying}
-                  value={s.php ?? ''}
-                  onchange={(e) => sites.setPhp(s.name, e.currentTarget.value || null)}
-                >
-                  <option value="">PHP {stackPhp ?? '(stack)'} (stack)</option>
-                  {#each phpVersions as v (v.folder)}
-                    <option value={v.folder}>PHP {v.version}</option>
-                  {/each}
-                </select>
-              {/if}
-              {#if s.logs.length}
-                <Button size="sm" variant="ghost" icon="logs" onclick={() => nav.showLogs(`site:${s.name}`)}>Logs</Button>
-              {/if}
-              <Button size="sm" variant="ghost" icon="terminal" onclick={() => attempt('Terminal', () => api.openTerminal(s.path))}>
-                Terminal
-              </Button>
-              <Button size="sm" variant="ghost" icon="folder" onclick={() => attempt('Open folder', () => api.openPath(s.path))}>
-                Folder
-              </Button>
-              <Button size="sm" icon="external" onclick={() => attempt('Open site', () => api.openSite(s.name))}>Open</Button>
-            </div>
+            {#if openProcs === s.name}
+              <SiteProcs site={s} />
+            {/if}
           </li>
         {/each}
       </ul>

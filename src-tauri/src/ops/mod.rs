@@ -2,6 +2,7 @@
 pub mod lifecycle;
 pub mod monitor_loop;
 pub mod nuke;
+pub mod site_procs;
 pub mod sites;
 pub mod switch_php;
 

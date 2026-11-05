@@ -183,6 +183,19 @@ pub struct Site {
     pub hosts: bool,
     /// PHP folder this site is pinned to (`None`: the stack's PHP).
     pub php: Option<String>,
+    pub procs: Vec<SiteProc>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteProc {
+    pub id: String,
+    pub label: String,
+    pub command: String,
+    pub with_start_all: bool,
+    /// Supervisor key (`site:<site>:<id>`): its status arrives with the services' statuses.
+    pub key: String,
+    pub log: LogSource,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -7,12 +7,15 @@ class NavStore {
   nukeRunning = $state(false);
   /** Log group the Logs view should open next (a service name or `site:<name>`); consumed by the view. */
   logService = $state<string | null>(null);
+  /** A specific source within that group (else its first). */
+  logSourceId = $state<string | null>(null);
 
   go(view: View): void {
     this.view = view;
   }
-  showLogs(service: string): void {
+  showLogs(service: string, sourceId: string | null = null): void {
     this.logService = service;
+    this.logSourceId = sourceId;
     this.view = 'logs';
   }
   togglePalette(): void {

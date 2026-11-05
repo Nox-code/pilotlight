@@ -176,6 +176,8 @@ pub struct ResolvedService {
     pub laragon_section: String,
     pub bin: PathBuf,
     pub args: Vec<String>,
+    /// Passed verbatim instead of `args` (site processes: `/d /s /c "<command>"`).
+    pub raw_args: Option<String>,
     pub cwd: PathBuf,
     pub port: Option<u16>,
     pub extra_ports: Vec<u16>,
@@ -562,6 +564,7 @@ fn resolve_with_vars(
         laragon_section: m.laragon_section.clone().unwrap_or_else(|| m.name.clone()),
         bin: PathBuf::from(&bin),
         args,
+        raw_args: None,
         cwd,
         port: m.port,
         extra_ports: m.extra_ports.clone(),
@@ -945,7 +948,7 @@ timeout_ms = 5").unwrap_err().contains("exactly one"));
         let home = tempfile::tempdir().unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         seed::seed_defaults(&paths).unwrap();
-        let mut cfg = KilnJson { root: root.path().to_string_lossy().into_owned(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default() };
+        let mut cfg = KilnJson { root: root.path().to_string_lossy().into_owned(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default() };
 
         let out = load_all(&paths, &mut cfg);
         assert_eq!(out.mode, Mode::Standalone);
@@ -975,7 +978,7 @@ timeout_ms = 5").unwrap_err().contains("exactly one"));
         let home = tempfile::tempdir().unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         seed::seed_defaults(&paths).unwrap();
-        let mut cfg = KilnJson { root: root.path().to_string_lossy().into_owned(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default() };
+        let mut cfg = KilnJson { root: root.path().to_string_lossy().into_owned(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default() };
 
         let out = load_all(&paths, &mut cfg);
         assert_eq!(out.mode, Mode::Laragon);

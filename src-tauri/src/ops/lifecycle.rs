@@ -112,6 +112,9 @@ fn check_root(state: &AppState) -> CmdResult<()> {
 // command handlers take it, and switch_php / `*_all` already hold it. None of them locks.
 
 pub fn start(state: &AppState, name: &str) -> CmdResult<ServiceStatus> {
+    if name.starts_with(crate::ops::site_procs::PREFIX) {
+        return crate::ops::site_procs::start(state, name);
+    }
     let svc = state.service(name)?;
     check_root(state)?;
     guard::check(state.mode())?;
@@ -126,6 +129,9 @@ pub fn start(state: &AppState, name: &str) -> CmdResult<ServiceStatus> {
 }
 
 pub fn stop(state: &AppState, name: &str) -> CmdResult<ServiceStatus> {
+    if name.starts_with(crate::ops::site_procs::PREFIX) {
+        return crate::ops::site_procs::stop(state, name);
+    }
     let svc = match state.service(name) {
         Ok(svc) => svc,
         Err(e) => {
@@ -160,6 +166,13 @@ pub fn start_all(state: &AppState) -> ActionReport {
         let name = &e.info.name;
         let running = matches!(state.supervisor.status(name).state, ServiceState::Starting | ServiceState::Running);
         results.push(if running { ActionResult { name: name.clone(), ok: true, error: None } } else { result_of(name, start(state, name)) });
+    }
+    // site processes flagged "with Start all" (Vite, queue workers...) after the services
+    for k in crate::ops::site_procs::with_start_all(state) {
+        let running = matches!(state.supervisor.status(&k).state, ServiceState::Starting | ServiceState::Running);
+        if !running {
+            results.push(result_of(&k, start(state, &k)));
+        }
     }
     ActionReport { results }
 }
@@ -225,7 +238,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default() });
+        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default() });
 
         // not managed and unknown: still an error
         assert!(stop(&state, "ghost").is_err());

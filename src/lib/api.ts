@@ -74,6 +74,11 @@ export const api = {
   applySites: () => invoke<SitesApplyReport>('apply_sites'),
   openSite: (name: string) => invoke<null>('open_site', { name }),
   setSitePhp: (name: string, folder: string | null) => invoke<SitesState>('set_site_php', { name, folder }),
+  addSiteProc: (site: string, label: string, command: string, withStartAll: boolean) =>
+    invoke<SitesState>('add_site_proc', { site, label, command, withStartAll }),
+  removeSiteProc: (site: string, id: string) => invoke<SitesState>('remove_site_proc', { site, id }),
+  setSiteProcStartAll: (site: string, id: string, on: boolean) =>
+    invoke<SitesState>('set_site_proc_start_all', { site, id, on }),
   openTerminal: (cwd: string | null = null) => invoke<null>('open_terminal', { cwd }),
   phpIniInfo: (folder: string) => invoke<PhpIniInfo>('php_ini_info', { folder }),
   createPhpIni: (folder: string, template: string) => invoke<PhpIniInfo>('create_php_ini', { folder, template }),

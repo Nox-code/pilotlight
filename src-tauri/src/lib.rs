@@ -250,6 +250,9 @@ pub fn run() {
             commands::apply_sites,
             commands::open_site,
             commands::set_site_php,
+            commands::add_site_proc,
+            commands::remove_site_proc,
+            commands::set_site_proc_start_all,
             commands::open_terminal,
         ])
         .run(tauri::generate_context!())

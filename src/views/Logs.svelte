@@ -23,7 +23,7 @@
     ...services.list.filter((s) => s.logs.length > 0).map((s) => ({ name: s.name, label: s.label, sources: s.logs })),
     ...(sites.state?.sites ?? [])
       .filter((s) => s.logs.length > 0)
-      .map((s) => ({ name: `site:${s.name}`, label: `${s.domain} (Laravel)`, sources: s.logs })),
+      .map((s) => ({ name: `site:${s.name}`, label: s.laravel ? `${s.domain} (Laravel)` : s.domain, sources: s.logs })),
   ]);
 
   onMount(() => {
@@ -42,8 +42,10 @@
     if (!want) return;
     const g = groups.find((x) => x.name === want);
     if (g) {
-      chosen = g.sources[0]?.id ?? null;
+      const wanted = nav.logSourceId;
+      chosen = (wanted && g.sources.find((s) => s.id === wanted)?.id) || (g.sources[0]?.id ?? null);
       nav.logService = null;
+      nav.logSourceId = null;
     }
   });
 

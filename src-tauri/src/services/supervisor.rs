@@ -209,7 +209,11 @@ impl Supervisor {
         }
 
         let mut cmd = Command::new(&svc.bin);
-        cmd.args(&svc.args).envs(&svc.env).stdin(Stdio::null()).stdout(Stdio::from(log)).stderr(Stdio::from(log_err));
+        match &svc.raw_args {
+            Some(raw) => cmd.raw_arg(raw),
+            None => cmd.args(&svc.args),
+        };
+        cmd.envs(&svc.env).stdin(Stdio::null()).stdout(Stdio::from(log)).stderr(Stdio::from(log_err));
         if svc.cwd.is_dir() {
             cmd.current_dir(&svc.cwd);
         }
@@ -587,6 +591,7 @@ pub(crate) fn test_service(dir: &Path, name: &str, bin: &str, args: &[&str]) -> 
         laragon_section: name.into(),
         bin: bin.into(),
         args: args.iter().map(|s| s.to_string()).collect(),
+        raw_args: None,
         cwd: dir.to_path_buf(),
         port: None,
         extra_ports: vec![],

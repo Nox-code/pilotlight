@@ -42,7 +42,12 @@ fn report_crashes(app: &AppHandle, state: &AppState, names: &[String]) {
         .iter()
         .map(|n| crate::types::CrashNotice {
             name: n.clone(),
-            label: entries.iter().find(|e| &e.info.name == n).map_or_else(|| n.clone(), |e| e.info.label.clone()),
+            label: entries
+                .iter()
+                .find(|e| &e.info.name == n)
+                .map(|e| e.info.label.clone())
+                .or_else(|| crate::ops::site_procs::label_of(state, n))
+                .unwrap_or_else(|| n.clone()),
             error: state.supervisor.status(n).last_error,
         })
         .collect();

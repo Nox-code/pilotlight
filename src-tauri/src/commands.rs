@@ -399,6 +399,9 @@ pub async fn read_log(app: AppHandle, source_id: String, offset: Option<u64>, ma
         if source_id.starts_with("site:") {
             sources.extend(crate::ops::sites::log_sources(state));
         }
+        if source_id.starts_with("proc:") {
+            sources.extend(crate::ops::site_procs::log_sources(state));
+        }
         let src = logs::resolve_source(&sources, &source_id)?;
         logs::read_chunk(Path::new(&src.path), offset, max_bytes.map(|m| m.min(logs::MAX_CHUNK_BYTES)))
     })
@@ -441,6 +444,34 @@ pub async fn set_site_php(app: AppHandle, name: String, folder: Option<String>) 
     blocking(app, move |s| {
         let _op = s.try_op()?;
         crate::ops::sites::set_php(s, &name, folder.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn add_site_proc(app: AppHandle, site: String, label: String, command: String, with_start_all: bool) -> CmdResult<SitesState> {
+    blocking(app, move |s| {
+        crate::ops::site_procs::add(s, &site, &label, &command, with_start_all)?;
+        Ok(crate::ops::sites::status(s))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn remove_site_proc(app: AppHandle, site: String, id: String) -> CmdResult<SitesState> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        crate::ops::site_procs::remove(s, &site, &id)?;
+        Ok(crate::ops::sites::status(s))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_site_proc_start_all(app: AppHandle, site: String, id: String, on: bool) -> CmdResult<SitesState> {
+    blocking(app, move |s| {
+        crate::ops::site_procs::set_with_start_all(s, &site, &id, on)?;
+        Ok(crate::ops::sites::status(s))
     })
     .await
 }
@@ -540,7 +571,7 @@ Version=php-8.4.0-nts
         }
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default() });
+        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default() });
         (root, home, state)
     }
 
