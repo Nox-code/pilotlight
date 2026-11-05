@@ -19,7 +19,7 @@ use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 use crate::error::{CmdError, CmdResult};
 use crate::services::health;
 use crate::services::job::{spawn_in_job, Job};
-use crate::services::manifest::{ResolvedService, ResolvedStop};
+use crate::services::manifest::{ResolvedService, ResolvedStop, StopAction};
 use crate::types::{HealthKind, ServiceState, ServiceStatus};
 use crate::util::fs::now_ms;
 
@@ -244,7 +244,7 @@ impl Supervisor {
         if let (Some(job), Some(stop)) = (&job, &svc.stop) {
             let owner_ok = !stop.require_port_owner || svc.port.and_then(port_owner).is_some_and(|pid| job.pids().contains(&pid));
             if owner_ok {
-                run_stop_command(stop, job);
+                graceful_stop(stop, job, child.as_ref().map(Child::id));
             }
         }
         if let Some(job) = &job {
@@ -438,12 +438,27 @@ fn health_loop(inner: Arc<Inner>, name: String, generation: u64, kind: HealthKin
     }
 }
 
+/// Asks the service to exit (stop command or named event) and waits for the job to empty
+/// (or the timeout). The caller terminates whatever is left.
+fn graceful_stop(stop: &ResolvedStop, job: &Job, root_pid: Option<u32>) {
+    match &stop.action {
+        StopAction::Command { bin, args } => run_stop_command(bin, args, stop.timeout_ms, job),
+        StopAction::Event(template) => {
+            let Some(pid) = root_pid else { return };
+            // a missing event means the service never created it: terminate straight away
+            if crate::util::win::signal_event(&template.replace("{pid}", &pid.to_string())).is_ok() {
+                wait_job_empty(job, Duration::from_millis(stop.timeout_ms));
+            }
+        }
+    }
+}
+
 /// Runs the graceful stop command and waits for the job to empty (or the timeout).
-fn run_stop_command(stop: &ResolvedStop, job: &Job) {
-    let mut cmd = Command::new(&stop.bin);
-    cmd.args(&stop.args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW);
+fn run_stop_command(bin: &Path, args: &[String], timeout_ms: u64, job: &Job) {
+    let mut cmd = Command::new(bin);
+    cmd.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW);
     let Ok(mut child) = cmd.spawn() else { return };
-    let deadline = Instant::now() + Duration::from_millis(stop.timeout_ms);
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
     while Instant::now() < deadline && !job.pids().is_empty() {
         // a stop command that failed will not make the service exit: fall through to terminate
         if matches!(child.try_wait(), Ok(Some(status)) if !status.success()) {
@@ -661,7 +676,11 @@ mod tests {
     fn failing_stop_command_falls_through_to_terminate_quickly() {
         let dir = tempfile::tempdir().unwrap();
         let mut s = ping(dir.path(), "failstop");
-        s.stop = Some(ResolvedStop { bin: CMD.into(), args: vec!["/c".into(), "exit".into(), "1".into()], timeout_ms: 20_000, require_port_owner: false });
+        s.stop = Some(ResolvedStop {
+            action: StopAction::Command { bin: CMD.into(), args: vec!["/c".into(), "exit".into(), "1".into()] },
+            timeout_ms: 20_000,
+            require_port_owner: false,
+        });
         let sup = Supervisor::new();
         sup.start(&s).unwrap();
         wait_for("running", || sup.status("failstop").state == ServiceState::Running);
@@ -690,8 +709,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let marker = dir.path().join("stop-ran.txt");
         let stop = ResolvedStop {
-            bin: CMD.into(),
-            args: vec!["/c".into(), "type".into(), "nul".into(), ">".into(), marker.to_string_lossy().into_owned()],
+            action: StopAction::Command {
+                bin: CMD.into(),
+                args: vec!["/c".into(), "type".into(), "nul".into(), ">".into(), marker.to_string_lossy().into_owned()],
+            },
             timeout_ms: 300,
             require_port_owner: true,
         };
@@ -714,5 +735,33 @@ mod tests {
         sup.stop(&s, &move |_| Some(ours)).unwrap();
         assert!(marker.exists(), "graceful stop did not run for our own port owner");
         assert!(sup.job_pids("guarded").is_empty());
+    }
+
+    #[test]
+    fn event_stop_signals_the_pid_named_event_and_skips_missing_ones() {
+        use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+        let dir = tempfile::tempdir().unwrap();
+        let tag = format!("dev.kiln.test.stop.{}", std::process::id());
+        let mut s = ping(dir.path(), "evstop");
+        s.stop = Some(ResolvedStop { action: StopAction::Event(format!("{tag}.{{pid}}")), timeout_ms: 300, require_port_owner: false });
+        let sup = Supervisor::new();
+
+        // no such event: terminate without waiting out the timeout's worth of polling for an exit
+        sup.start(&s).unwrap();
+        wait_for("running", || sup.status("evstop").state == ServiceState::Running);
+        sup.stop(&s, &no_owner).unwrap();
+        assert!(sup.job_pids("evstop").is_empty());
+
+        // the event exists (as mysqld would create it): it gets set
+        sup.start(&s).unwrap();
+        wait_for("running", || sup.status("evstop").state == ServiceState::Running);
+        let pid = sup.status("evstop").pid.unwrap();
+        let w = crate::util::win::wide(&format!("{tag}.{pid}"));
+        // SAFETY: manual-reset, initially unset, named event; `w` outlives the call.
+        let h = crate::util::win::OwnedHandle::new(unsafe { CreateEventW(std::ptr::null(), 1, 0, w.as_ptr()) }).unwrap();
+        sup.stop(&s, &no_owner).unwrap();
+        // SAFETY: `h` is a live event handle.
+        assert_eq!(unsafe { WaitForSingleObject(h.as_raw(), 0) }, windows_sys::Win32::Foundation::WAIT_OBJECT_0, "event was not set");
+        assert!(sup.job_pids("evstop").is_empty(), "terminate fallback did not run");
     }
 }

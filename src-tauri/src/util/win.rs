@@ -19,6 +19,19 @@ pub fn system_dir() -> std::path::PathBuf {
     std::env::var_os("SystemRoot").map_or_else(|| std::path::PathBuf::from("C:\\Windows"), std::path::PathBuf::from).join("System32")
 }
 
+/// Sets the existing named event `name` (it must already exist; nothing is created).
+pub fn signal_event(name: &str) -> std::io::Result<()> {
+    use windows_sys::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};
+    let w = wide(name);
+    // SAFETY: `w` is a NUL-terminated UTF-16 string that outlives the call.
+    let h = OwnedHandle::new(unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, w.as_ptr()) }).ok_or_else(std::io::Error::last_os_error)?;
+    // SAFETY: `h` is a live event handle opened with EVENT_MODIFY_STATE.
+    if unsafe { SetEvent(h.as_raw()) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 /// A named mutex held for the life of the process.
 pub struct SingleInstance(#[allow(dead_code)] Option<OwnedHandle>);
 
@@ -86,6 +99,20 @@ mod tests {
         assert!(d.is_absolute());
         assert!(d.join("sc.exe").is_file());
         assert!(d.join("WindowsPowerShell").join("v1.0").join("powershell.exe").is_file());
+    }
+
+    #[test]
+    fn signal_event_sets_an_existing_event_and_never_creates_one() {
+        use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+        use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+        let name = format!("dev.kiln.test.event.{}", std::process::id());
+        assert!(signal_event(&name).is_err(), "missing event must be an error");
+        let w = wide(&name);
+        // SAFETY: manual-reset, initially unset, named event; `w` outlives the call.
+        let h = OwnedHandle::new(unsafe { CreateEventW(std::ptr::null(), 1, 0, w.as_ptr()) }).unwrap();
+        signal_event(&name).unwrap();
+        // SAFETY: `h` is a live event handle.
+        assert_eq!(unsafe { WaitForSingleObject(h.as_raw(), 0) }, WAIT_OBJECT_0);
     }
 
     #[test]

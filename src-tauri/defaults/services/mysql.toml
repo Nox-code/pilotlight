@@ -9,8 +9,11 @@ port = 3306
 health = "tcp"
 start_timeout_ms = 30000
 
-# No [stop]: Kiln terminates the job (mysqld and its monitor process). A graceful
-# mysqladmin shutdown would need root's password.
+# Graceful stop without a password: mysqld's monitor process waits on this named event
+# (`{pid}` is the mysqld Kiln launched). If it does not exit in time Kiln terminates the job.
+[stop]
+event = "mysqld{pid}_shutdown"
+timeout_ms = 30000
 
 [[logs]]
 id = "error"
