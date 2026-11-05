@@ -6,6 +6,7 @@
   import { stack } from '../stores/stack.svelte';
   import { toasts } from '../stores/toasts.svelte';
   import type { Site } from '../types';
+  import ArtisanPanel from './ArtisanPanel.svelte';
   import Button from './Button.svelte';
   import StatusDot from './StatusDot.svelte';
 
@@ -50,6 +51,11 @@
 </script>
 
 <div class="flex flex-col gap-3 border-t border-line bg-surface/40 px-5 py-4">
+  {#if site.laravel}
+    <ArtisanPanel {site} />
+    <div class="border-t border-line"></div>
+  {/if}
+  <span class="text-sm text-muted">Processes</span>
   {#if site.procs.length}
     <ul class="flex flex-col gap-1.5" aria-label="Processes for {site.domain}">
       {#each site.procs as p (p.id)}

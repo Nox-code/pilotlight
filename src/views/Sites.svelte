@@ -147,6 +147,22 @@
                   {#if !s.hosts}
                     <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">not in hosts</span>
                   {/if}
+                  {#if s.laravel && s.appUrl !== null && !s.appUrlOk}
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent" title="Laravel builds links, redirects and asset URLs from APP_URL">
+                      APP_URL is <span class="mono">{s.appUrl || '(empty)'}</span>
+                      <button
+                        type="button"
+                        class="font-semibold underline-offset-2 hover:underline"
+                        onclick={() =>
+                          attempt('Fix APP_URL', async () => {
+                            sites.state = await api.fixAppUrl(s.name);
+                            toasts.push('success', `APP_URL set to http://${s.domain} (.env backed up)`);
+                          })}
+                      >
+                        Fix
+                      </button>
+                    </span>
+                  {/if}
                 </p>
                 <p class="mono truncate text-xs text-faint" title={s.docRoot}>{s.docRoot}</p>
               </div>
@@ -174,7 +190,7 @@
                   class={runningProcs(s) ? 'text-ok' : ''}
                   onclick={() => (openProcs = openProcs === s.name ? null : s.name)}
                 >
-                  {s.procs.length ? `Processes ${runningProcs(s)}/${s.procs.length}` : 'Processes'}
+                  {s.procs.length ? `Tools · ${runningProcs(s)}/${s.procs.length} running` : 'Tools'}
                 </Button>
                 {#if s.logs.length}
                   <Button size="sm" variant="ghost" icon="logs" onclick={() => nav.showLogs(`site:${s.name}`)}>Logs</Button>

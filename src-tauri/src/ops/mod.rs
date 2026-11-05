@@ -1,4 +1,5 @@
 //! Orchestration of the pure/IO layers.
+pub mod artisan;
 pub mod lifecycle;
 pub mod monitor_loop;
 pub mod nuke;

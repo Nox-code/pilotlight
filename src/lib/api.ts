@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
   ActionReport,
   ApacheIncludeStatus,
+  ArtisanResult,
   AppConfig,
   CmdError,
   CmdErrorKind,
@@ -74,6 +75,8 @@ export const api = {
   applySites: () => invoke<SitesApplyReport>('apply_sites'),
   openSite: (name: string) => invoke<null>('open_site', { name }),
   setSitePhp: (name: string, folder: string | null) => invoke<SitesState>('set_site_php', { name, folder }),
+  runArtisan: (site: string, line: string) => invoke<ArtisanResult>('run_artisan', { site, line }),
+  fixAppUrl: (site: string) => invoke<SitesState>('fix_app_url', { site }),
   addSiteProc: (site: string, label: string, command: string, withStartAll: boolean) =>
     invoke<SitesState>('add_site_proc', { site, label, command, withStartAll }),
   removeSiteProc: (site: string, id: string) => invoke<SitesState>('remove_site_proc', { site, id }),

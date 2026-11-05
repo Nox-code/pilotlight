@@ -86,6 +86,11 @@ pub fn status(state: &AppState) -> SitesState {
             let file = vdir.join(sites::vhost_file_name(&f.domain));
             let ours_current = !plan.write.iter().any(|(p, _)| *p == file) && file.is_file();
             let pinned = state.cfg().sites_php.get(&f.name).cloned();
+            let app_url = if f.laravel {
+                crate::ops::artisan::read_env(&f.path).and_then(|t| crate::ops::artisan::env_value(&t, "APP_URL"))
+            } else {
+                None
+            };
             let laragons = pinned.is_none() && mode == Mode::Laragon && vdir.join(format!("auto.{}.conf", f.domain)).is_file();
             Site {
                 name: f.name.clone(),
@@ -99,6 +104,8 @@ pub fn status(state: &AppState) -> SitesState {
                     l
                 },
                 procs: crate::ops::site_procs::list(state, &f.name),
+                app_url: app_url.clone(),
+                app_url_ok: app_url.as_deref().is_some_and(|u| crate::ops::artisan::app_url_matches(u, &f.domain)),
                 vhost: ours_current || laragons,
                 hosts: mapped.contains(&f.domain),
                 php: pinned,

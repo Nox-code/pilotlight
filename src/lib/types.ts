@@ -162,6 +162,17 @@ export interface Site {
   /** PHP folder this site is pinned to (null: the stack's PHP). */
   php: string | null;
   procs: SiteProc[];
+  /** APP_URL from the site's .env (Laravel). */
+  appUrl: string | null;
+  /** APP_URL points at this site's domain. */
+  appUrlOk: boolean;
+}
+export interface ArtisanResult {
+  command: string;
+  ok: boolean;
+  code: number | null;
+  output: string;
+  millis: number;
 }
 export interface SiteProc {
   id: string;

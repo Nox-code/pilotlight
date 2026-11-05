@@ -476,6 +476,24 @@ pub async fn set_site_proc_start_all(app: AppHandle, site: String, id: String, o
     .await
 }
 
+/// Runs `php artisan <line>` in a Laravel site (captured output). Takes no op lock: artisan
+/// does not touch the stack, and migrations can take a while.
+#[tauri::command]
+pub async fn run_artisan(app: AppHandle, site: String, line: String) -> CmdResult<ArtisanResult> {
+    blocking(app, move |s| crate::ops::artisan::run(s, &site, &crate::ops::artisan::split_args(&line))).await
+}
+
+/// Points the site's APP_URL at its Kiln domain (.env backed up first).
+#[tauri::command]
+pub async fn fix_app_url(app: AppHandle, site: String) -> CmdResult<SitesState> {
+    blocking(app, move |s| {
+        let domain = crate::ops::sites::found(s).into_iter().find(|f| f.name == site).map(|f| f.domain).ok_or_else(|| CmdError::not_found(format!("no site named {site}")))?;
+        crate::ops::artisan::fix_app_url(s, &site, &format!("http://{domain}"))?;
+        Ok(crate::ops::sites::status(s))
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn open_site(app: AppHandle, name: String) -> CmdResult<()> {
     blocking(app, move |s| crate::ops::sites::open(s, &name)).await

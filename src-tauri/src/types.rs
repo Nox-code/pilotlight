@@ -184,6 +184,20 @@ pub struct Site {
     /// PHP folder this site is pinned to (`None`: the stack's PHP).
     pub php: Option<String>,
     pub procs: Vec<SiteProc>,
+    /// APP_URL from the site's .env (Laravel sites with a .env).
+    pub app_url: Option<String>,
+    /// APP_URL points at this site's domain.
+    pub app_url_ok: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtisanResult {
+    pub command: String,
+    pub ok: bool,
+    pub code: Option<i32>,
+    pub output: String,
+    pub millis: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
