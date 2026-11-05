@@ -128,6 +128,23 @@ pub fn start(state: &AppState, name: &str) -> CmdResult<ServiceStatus> {
     state.supervisor.start(&svc)
 }
 
+/// Starts a stopped service once with `extra` appended to its manifest args (MySQL's
+/// `--init-file` for a password reset). Never adopts: stop any running copy first.
+pub fn start_with_args(state: &AppState, name: &str, extra: &[String]) -> CmdResult<ServiceStatus> {
+    let mut svc = state.service(name)?;
+    check_root(state)?;
+    guard::check(state.mode())?;
+    if !matches!(state.supervisor.status(name).state, ServiceState::Stopped | ServiceState::Crashed) {
+        return Err(CmdError::Busy(format!("{} is still running", svc.label)));
+    }
+    port_precheck(&svc)?;
+    if svc.raw_args.is_some() {
+        return Err(CmdError::invalid(format!("{} does not take extra arguments", svc.label)));
+    }
+    svc.args.extend(extra.iter().cloned());
+    state.supervisor.start(&svc)
+}
+
 pub fn stop(state: &AppState, name: &str) -> CmdResult<ServiceStatus> {
     if name.starts_with(crate::ops::site_procs::PREFIX) {
         return crate::ops::site_procs::stop(state, name);

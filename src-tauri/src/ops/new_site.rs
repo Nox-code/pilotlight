@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::error::{CmdError, CmdResult};
-use crate::ops::{sites as site_ops, win_path};
+use crate::ops::{mysql, sites as site_ops, win_path};
 use crate::util::stream;
 use crate::state::AppState;
 use crate::types::{NewSiteCheck, NewSiteEnv, NewSiteFix, NewSiteProgress, NewSiteReport, NewSiteRequest};
@@ -114,7 +114,7 @@ pub fn check_name(state: &AppState, name: &str) -> NewSiteCheck {
 
 /// Runs a short command and returns (success, stdout + stderr), or `None` if it did not start
 /// or ran past `timeout` (it is killed).
-fn capture(cmd: &mut Command, timeout: Duration) -> Option<(bool, String)> {
+pub(crate) fn capture(cmd: &mut Command, timeout: Duration) -> Option<(bool, String)> {
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(CREATE_NO_WINDOW);
     let (mut child, job) = crate::services::job::spawn_in_job(cmd).ok()?;
     let (mut out, mut err) = (child.stdout.take()?, child.stderr.take()?);
@@ -176,19 +176,6 @@ fn packagist_reachable() -> bool {
         .ok()
         .and_then(|mut a| a.next())
         .is_some_and(|addr| TcpStream::connect_timeout(&addr, Duration::from_secs(3)).is_ok())
-}
-
-/// The MySQL client and port of the configured MySQL service.
-fn mysql_client(state: &AppState) -> Option<(PathBuf, u16)> {
-    let svc = state.resolved().into_iter().find(|s| s.name == "mysql")?;
-    let client = svc.bin.parent()?.join("mysql.exe");
-    client.is_file().then(|| (client, svc.port.unwrap_or(3306)))
-}
-
-fn mysql_cmd(client: &Path, port: u16, sql: &str) -> Command {
-    let mut c = Command::new(client);
-    c.args(["-h", "127.0.0.1", "-P", &port.to_string(), "-u", "root", "--connect-timeout=3", "-e", sql]);
-    c
 }
 
 /// Everything the wizard needs to know before offering its options.
@@ -279,13 +266,25 @@ pub fn preflight(state: &AppState) -> NewSiteEnv {
     }
 
     // MySQL
-    match mysql_client(state) {
+    match mysql::client(state) {
         None => checks.push(check("mysql", "MySQL", "fail", "no MySQL service with a mysql.exe client is configured", &["mysql"])),
-        Some((client, port)) => match capture(&mut mysql_cmd(&client, port, "SELECT 1"), Duration::from_secs(8)) {
-            Some((true, _)) => checks.push(check("mysql", "MySQL", "ok", format!("root on port {port}"), &["mysql"])),
-            Some((false, out)) if out.contains("Access denied") => checks.push(check("mysql", "MySQL", "fail", "the root user has a password; pick SQLite and set DB_PASSWORD in .env yourself", &["mysql"])),
+        Some((client, port)) => {
+            let login = mysql::login(state);
+            match capture(&mut mysql::cmd(&client, port, &login, "SELECT 1"), Duration::from_secs(8)) {
+            Some((true, _)) => checks.push(check("mysql", "MySQL", "ok", format!("{} on port {port}", login.0), &["mysql"])),
+            Some((false, out)) if out.contains("Access denied") => {
+                let why = if login.1.is_empty() {
+                    format!("{} needs a password; enter the MySQL login", login.0)
+                } else {
+                    format!("the password for {} was refused; check the MySQL login", login.0)
+                };
+                let mut c = check("mysql", "MySQL", "fail", why, &["mysql"]);
+                c.fix = Some(NewSiteFix::MysqlLogin { user: login.0.clone() });
+                checks.push(c);
+            }
             _ => checks.push(check("mysql", "MySQL", "fail", format!("MySQL is not answering on port {port}; start it first"), &["mysql"])),
-        },
+            }
+        }
     }
 
     NewSiteEnv {
@@ -295,6 +294,18 @@ pub fn preflight(state: &AppState) -> NewSiteEnv {
         dir: win_path(&dir),
         scheme: site_ops::scheme(state).to_string(),
     }
+}
+
+/// A value for a .env line: bare when that is safe, else single-quoted (literal in phpdotenv),
+/// else double-quoted with `\` and `"` escaped. Pure.
+pub fn env_quote(v: &str) -> String {
+    if v.chars().all(|c| c.is_ascii_alphanumeric() || "_-.@+:/,".contains(c)) {
+        return v.to_string();
+    }
+    if !v.contains('\'') {
+        return format!("'{v}'");
+    }
+    format!("\"{}\"", v.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
 /// Sets `key=value` in .env text, replacing a commented-out `# key=...` line when there is no
@@ -476,19 +487,20 @@ pub fn create(state: &AppState, req: &NewSiteRequest, emit: &dyn Fn(NewSiteProgr
             run.step("Setting APP_URL");
             text = crate::ops::artisan::set_env_value(&text, "APP_URL", &url);
             if req.database == "mysql" {
-                if let Some((client, port)) = mysql_client(state) {
+                if let Some((client, port)) = mysql::client(state) {
+                    let login = mysql::login(state);
                     let db = name.replace('-', "_");
                     run.step(&format!("Creating the MySQL database {db}"));
                     let sql = format!("CREATE DATABASE IF NOT EXISTS `{db}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-                    match run.run(&mut mysql_cmd(&client, port, &sql)) {
+                    match run.run(&mut mysql::cmd(&client, port, &login, &sql)) {
                         Ok(true) => {
                             for (k, v) in [
                                 ("DB_CONNECTION", "mysql".to_string()),
                                 ("DB_HOST", "127.0.0.1".into()),
                                 ("DB_PORT", port.to_string()),
                                 ("DB_DATABASE", db.clone()),
-                                ("DB_USERNAME", "root".into()),
-                                ("DB_PASSWORD", String::new()),
+                                ("DB_USERNAME", env_quote(&login.0)),
+                                ("DB_PASSWORD", env_quote(&login.1)),
                             ] {
                                 text = set_env_uncomment(&text, k, &v);
                             }
@@ -571,6 +583,15 @@ mod tests {
         assert!(node_version("v20.18.3").unwrap().as_slice() < MIN_NODE.as_slice());
         assert!(node_version("v20.19.0").unwrap().as_slice() >= MIN_NODE.as_slice());
         assert_eq!(node_version("nope"), None);
+    }
+
+    #[test]
+    fn env_values_are_quoted_when_needed() {
+        assert_eq!(env_quote(""), "");
+        assert_eq!(env_quote("s3cret.Pw-1"), "s3cret.Pw-1");
+        assert_eq!(env_quote("has space#"), "'has space#'");
+        assert_eq!(env_quote("it's $x"), "\"it's $x\"");
+        assert_eq!(env_quote(r#"a'b"c\d"#), r#""a'b\"c\\d""#);
     }
 
     #[test]

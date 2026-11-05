@@ -439,6 +439,8 @@ pub struct NewSiteCheck {
 pub enum NewSiteFix {
     EnableExtension { folder: String, name: String },
     CreatePhpIni { folder: String },
+    /// Ask for the MySQL login (saved in Settings) and check again.
+    MysqlLogin { user: String },
 }
 
 #[derive(Debug, Clone, Serialize)]

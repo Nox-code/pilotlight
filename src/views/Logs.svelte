@@ -63,6 +63,28 @@
   let follow = $state(true);
   let viewport = $state<HTMLDivElement>();
 
+  const COPY_KEY = 'kiln.logs.copyOnSelect';
+  let copyOnSelect = $state(localStorage.getItem(COPY_KEY) === '1');
+  $effect(() => localStorage.setItem(COPY_KEY, copyOnSelect ? '1' : '0'));
+  let lastCopied = '';
+
+  /** "Copy on select": when a mouse or Shift+arrow selection inside the log ends, copy it. */
+  function copySelection() {
+    if (!copyOnSelect || !viewport) return;
+    const sel = window.getSelection();
+    const text = sel?.toString() ?? '';
+    if (!sel || !text.trim() || !viewport.contains(sel.anchorNode) || !viewport.contains(sel.focusNode)) {
+      lastCopied = '';
+      return;
+    }
+    if (text === lastCopied) return;
+    lastCopied = text;
+    navigator.clipboard.writeText(text).then(
+      () => toasts.push('success', `Copied ${text.length.toLocaleString()} character${text.length === 1 ? '' : 's'}`),
+      (e) => toasts.push('error', `Copy: ${errorMessage(e)}`),
+    );
+  }
+
   // One polling loop per selected source; the effect cleanup stops it on switch or unmount.
   $effect(() => {
     const id = selectedId;
@@ -202,6 +224,10 @@
         <input type="checkbox" class="size-4 accent-accent" bind:checked={follow} />
         Follow
       </label>
+      <label class="flex items-center gap-2 text-muted" title="Copy selected log text to the clipboard as soon as you finish selecting">
+        <input type="checkbox" class="size-4 accent-accent" bind:checked={copyOnSelect} />
+        Copy on select
+      </label>
       <span class="mono min-w-0 flex-1 truncate text-xs text-faint" title={selected?.path}>{selected?.path}</span>
       <Button icon="folder" onclick={openFolder}>Open folder</Button>
     </div>
@@ -233,11 +259,13 @@
     </div>
 
     <!-- Scrollable region must be keyboard focusable. -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       bind:this={viewport}
       onscroll={onScroll}
-      class="min-h-80 flex-1 overflow-auto rounded-panel border border-line bg-sidebar p-3"
+      onmouseup={() => setTimeout(copySelection)}
+      onkeyup={(e) => e.shiftKey && copySelection()}
+      class="min-h-80 flex-1 cursor-text overflow-auto rounded-panel border border-line bg-sidebar p-3 select-text"
       role="log"
       aria-label="Log output"
       tabindex="0"

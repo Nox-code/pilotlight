@@ -224,6 +224,7 @@ pub fn run() {
             commands::frontend_ready,
             commands::set_root,
             commands::set_prefs,
+            commands::reset_mysql_root_password,
             commands::list_services,
             commands::get_statuses,
             commands::start_service,

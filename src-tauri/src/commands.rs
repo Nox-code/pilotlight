@@ -41,6 +41,17 @@ pub fn get_config(state: State<'_, AppState>) -> CmdResult<AppConfig> {
     Ok(config::to_wire(&state.paths, &state.cfg()))
 }
 
+/// Resets the MySQL root password (empty = none) and saves it as the MySQL login. Restarts MySQL.
+#[tauri::command]
+pub async fn reset_mysql_root_password(app: AppHandle, password: String) -> CmdResult<AppConfig> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        crate::ops::mysql::reset_root_password(s, &password)?;
+        Ok(config::to_wire(&s.paths, &s.cfg()))
+    })
+    .await
+}
+
 /// Saves the Settings preferences and applies the theme to the window. Takes no op lock.
 #[tauri::command]
 pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::Prefs) -> CmdResult<AppConfig> {
@@ -55,6 +66,10 @@ pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::
     }
     if !crate::ops::sites::TERMINALS.contains(&prefs.terminal.as_str()) {
         return Err(CmdError::invalid(format!("unknown terminal: {}", prefs.terminal)));
+    }
+    prefs.mysql_user = prefs.mysql_user.trim().to_string();
+    if prefs.mysql_user.is_empty() {
+        prefs.mysql_user = "root".to_string();
     }
     state.supervisor.set_kill_on_close(!prefs.keep_services_on_exit);
     if prefs.launch_at_login != state.cfg().prefs.launch_at_login {

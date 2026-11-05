@@ -145,6 +145,10 @@ pub struct Prefs {
     pub keep_services_on_exit: bool,
     /// Sites also answer on https:// with certificates from Kiln's local CA.
     pub sites_https: bool,
+    /// MySQL login the new site wizard uses to create databases and writes to `.env`.
+    pub mysql_user: String,
+    /// Password for `mysql_user`; empty = none. Stored in kiln.json as plain text.
+    pub mysql_password: String,
 }
 
 impl Default for Prefs {
@@ -159,6 +163,8 @@ impl Default for Prefs {
             launch_at_login: false,
             keep_services_on_exit: false,
             sites_https: false,
+            mysql_user: "root".to_string(),
+            mysql_password: String::new(),
         }
     }
 }

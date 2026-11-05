@@ -7,6 +7,7 @@
   import Button from './Button.svelte';
   import Dialog from './Dialog.svelte';
   import Icon from './Icon.svelte';
+  import MysqlResetDialog from './MysqlResetDialog.svelte';
 
   interface Props {
     open: boolean;
@@ -32,6 +33,10 @@
   let template = $state<NewSiteTemplate>('laravel');
   let database = $state<NewSiteDatabase>('sqlite');
   let buildAssets = $state(false);
+  // the MySQL login fix
+  let loginUser = $state('root');
+  let loginPassword = $state('');
+  let resetOpen = $state(false);
 
   let phase = $state<'form' | 'running' | 'done'>('form');
   let step = $state('');
@@ -55,6 +60,11 @@
   // fresh checks each time the dialog opens
   $effect(() => {
     if (open && phase === 'form') void loadEnv();
+  });
+
+  $effect(() => {
+    const fix = env?.checks.find((c) => c.fix?.kind === 'mysqlLogin')?.fix;
+    if (fix?.kind === 'mysqlLogin') loginUser = fix.user;
   });
 
   // name check, debounced
@@ -115,7 +125,11 @@
   async function applyFix(c: NewSiteCheck, fix: NewSiteFix) {
     fixing = c.id;
     try {
-      if (fix.kind === 'enableExtension') {
+      if (fix.kind === 'mysqlLogin') {
+        const cfg = await api.getConfig();
+        await api.setPrefs({ ...cfg.prefs, mysqlUser: loginUser.trim() || 'root', mysqlPassword: loginPassword });
+        loginPassword = '';
+      } else if (fix.kind === 'enableExtension') {
         await api.setPhpExtension(fix.folder, fix.name, true);
         toasts.push('success', `Enabled ${fix.name} in php.ini`);
       } else {
@@ -264,13 +278,42 @@
           <div class="flex items-start gap-2 text-sm">
             <span class="mt-0.5 {levelClass[c.level]}"><Icon name={c.level === 'fail' ? 'x' : 'alert'} size={14} /></span>
             <span class="min-w-0 flex-1"><span class="font-medium">{c.label}</span> <span class="text-muted">{c.detail}</span></span>
-            {#if c.fix}
+            {#if c.fix && c.fix.kind !== 'mysqlLogin'}
               {@const fix = c.fix}
               <Button size="sm" disabled={fixing !== null} onclick={() => applyFix(c, fix)}>
                 {fixing === c.id ? 'Fixing...' : fix.kind === 'enableExtension' ? `Enable ${fix.name}` : 'Create php.ini'}
               </Button>
             {/if}
           </div>
+          {#if c.fix?.kind === 'mysqlLogin'}
+            {@const fix = c.fix}
+            <form
+              class="flex flex-wrap items-center gap-2 pl-6 text-sm"
+              onsubmit={(e) => {
+                e.preventDefault();
+                void applyFix(c, fix);
+              }}
+            >
+              <input
+                class="mono h-8 w-28 rounded-ctl border border-line bg-surface px-2 text-fg"
+                bind:value={loginUser}
+                aria-label="MySQL user"
+                spellcheck="false"
+                autocomplete="off"
+              />
+              <input
+                type="password"
+                class="mono h-8 w-44 rounded-ctl border border-line bg-surface px-2 text-fg placeholder:text-faint"
+                bind:value={loginPassword}
+                aria-label="MySQL password"
+                placeholder="password"
+                autocomplete="off"
+              />
+              <Button size="sm" type="submit" disabled={fixing !== null}>{fixing === c.id ? 'Checking...' : 'Save and check'}</Button>
+              <Button size="sm" variant="ghost" disabled={fixing !== null} onclick={() => (resetOpen = true)}>Forgot it? Reset</Button>
+              <span class="w-full text-xs text-faint">Saved in Settings and written to the new site's .env.</span>
+            </form>
+          {/if}
         {/each}
         {#if okChecks.length}
           <p class="text-xs text-faint">
@@ -318,3 +361,5 @@
     {/if}
   {/snippet}
 </Dialog>
+
+<MysqlResetDialog open={resetOpen} onclose={() => (resetOpen = false)} ondone={() => void loadEnv()} />

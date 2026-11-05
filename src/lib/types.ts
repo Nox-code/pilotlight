@@ -64,6 +64,10 @@ export interface Prefs {
   launchAtLogin: boolean;
   /** Quitting leaves services running; the next Kiln takes them over. */
   keepServicesOnExit: boolean;
+  /** MySQL login the new site wizard uses and writes to .env. */
+  mysqlUser: string;
+  /** Password for mysqlUser; empty = none. */
+  mysqlPassword: string;
 }
 export interface CrashNotice {
   name: string;
@@ -309,7 +313,10 @@ export interface ApacheIncludeStatus {
 export type NewSiteTemplate = 'blank' | 'laravel' | 'react' | 'vue' | 'livewire';
 export type NewSiteDatabase = 'sqlite' | 'mysql';
 
-export type NewSiteFix = { kind: 'enableExtension'; folder: string; name: string } | { kind: 'createPhpIni'; folder: string };
+export type NewSiteFix =
+  | { kind: 'enableExtension'; folder: string; name: string }
+  | { kind: 'createPhpIni'; folder: string }
+  | { kind: 'mysqlLogin'; user: string };
 
 export interface NewSiteCheck {
   id: string;

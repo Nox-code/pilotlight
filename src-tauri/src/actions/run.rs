@@ -373,6 +373,15 @@ impl Runner<'_> {
             for (k, v) in &ctx.inputs {
                 c.env(format!("KILN_INPUT_{}", k.to_ascii_uppercase()), v);
             }
+            // the MySQL login from Settings, so mysql.exe and mysqldump.exe need no -p
+            let (user, password) = {
+                let p = &state.cfg().prefs;
+                (p.mysql_user.clone(), p.mysql_password.clone())
+            };
+            c.env("KILN_MYSQL_USER", user);
+            if !password.is_empty() {
+                c.env("MYSQL_PWD", password);
+            }
         };
         let mut output = String::new();
         match step.kind() {

@@ -62,11 +62,19 @@
 
 <div class="grid h-screen grid-cols-[13rem_1fr] bg-surface">
   <aside class="flex flex-col border-r border-line bg-sidebar">
-    <div class="flex items-center gap-2.5 px-5 pt-5 pb-6">
-      <span class="flex size-8 items-center justify-center rounded-ctl bg-accent-dim text-accent">
-        <Icon name="flame" size={18} />
-      </span>
-      <span class="text-xl font-semibold tracking-tight">Kiln</span>
+    <div class="px-3 pt-3 pb-4">
+      <button
+        type="button"
+        class="flex w-full items-center gap-2.5 rounded-ctl px-2 py-2 text-left transition-colors duration-150 hover:bg-card-hi"
+        title="Dashboard"
+        aria-label="Kiln, go to the Dashboard"
+        onclick={() => nav.go('dashboard')}
+      >
+        <span class="flex size-8 items-center justify-center rounded-ctl bg-accent-dim text-accent">
+          <Icon name="flame" size={18} />
+        </span>
+        <span class="text-xl font-semibold tracking-tight">Kiln</span>
+      </button>
     </div>
 
     <nav class="relative flex flex-col gap-0.5 px-3" aria-label="Main">

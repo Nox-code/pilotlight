@@ -3,6 +3,7 @@
   import { api, errorMessage } from '../lib/api';
   import Button from '../lib/components/Button.svelte';
   import Icon from '../lib/components/Icon.svelte';
+  import MysqlResetDialog from '../lib/components/MysqlResetDialog.svelte';
   import { php } from '../lib/stores/php.svelte';
   import { services } from '../lib/stores/services.svelte';
   import { sites } from '../lib/stores/sites.svelte';
@@ -11,6 +12,7 @@
   import type { AppConfig, Prefs } from '../lib/types';
 
   let config = $state<AppConfig | null>(null);
+  let resetOpen = $state(false);
   let loadError = $state<string | null>(null);
   let rootInput = $state('');
   let saving = $state(false);
@@ -209,6 +211,30 @@
           <option value="pwsh">PowerShell 7 (pwsh)</option>
           <option value="cmd">Command Prompt</option>
         </select>
+        <label for="mysql-user" class="text-muted">MySQL login</label>
+        <div class="flex flex-wrap items-center gap-2">
+          <input
+            id="mysql-user"
+            class="mono h-9 w-40 rounded-ctl border border-line bg-surface px-3 text-fg"
+            value={config.prefs.mysqlUser}
+            spellcheck="false"
+            autocomplete="off"
+            aria-label="MySQL user"
+            onchange={(e) => savePrefs({ mysqlUser: e.currentTarget.value })}
+          />
+          <input
+            type="password"
+            class="mono h-9 w-48 rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
+            value={config.prefs.mysqlPassword}
+            placeholder="no password"
+            autocomplete="off"
+            aria-label="MySQL password"
+            aria-describedby="mysql-hint"
+            onchange={(e) => savePrefs({ mysqlPassword: e.currentTarget.value })}
+          />
+          <Button size="sm" variant="ghost" icon="restart" onclick={() => (resetOpen = true)}>Reset root password...</Button>
+          <span id="mysql-hint" class="w-full text-xs text-faint">Used by New site and actions; kept in kiln.json as plain text.</span>
+        </div>
       </fieldset>
       <p class="mt-2 text-xs text-faint">
         Changing the domain ending takes effect on the Sites page after Apply (Apache vhosts and the hosts file).
@@ -389,3 +415,5 @@
     </section>
   </div>
 {/if}
+
+<MysqlResetDialog open={resetOpen} onclose={() => (resetOpen = false)} ondone={(c) => (config = c)} />
