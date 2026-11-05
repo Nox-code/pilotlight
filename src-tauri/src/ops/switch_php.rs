@@ -1,6 +1,7 @@
 //! PHP switch (plan section 0): guard -> stopping -> killing -> path -> hooks -> config ->
-//! laragon.ini mirror -> restarting -> done. No automatic rollback: a failure reports the steps
-//! already completed and the backups made.
+//! laragon.ini mirror -> restarting -> done. A failure after stopping puts back every change
+//! already made (PATH, hook files, kiln.json, laragon.ini, from the backups taken on the way)
+//! and restarts what was running.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -58,10 +59,22 @@ fn preflight_hooks(state: &AppState, mode: Mode, root: &Path, folder: &str, php_
     Ok(())
 }
 
+/// One change the switch made, recorded so a later failure can put it back.
+#[derive(Debug)]
+enum Undo {
+    /// The user PATH value before the switch.
+    Path(String),
+    /// A file Kiln wrote: restore `backup`, or delete `target` when it did not exist before.
+    File { target: PathBuf, backup: Option<PathBuf> },
+    /// `versions.php` before the switch.
+    Config(Option<String>),
+}
+
 struct Progress<'a> {
     emit: &'a dyn Fn(PhpProgress),
     done: Vec<&'static str>,
     backups: Vec<String>,
+    undo: Vec<Undo>,
 }
 
 impl Progress<'_> {
@@ -73,11 +86,40 @@ impl Progress<'_> {
         self.done.push(step);
     }
 
-    fn fail(&self, e: CmdError) -> CmdError {
-        let done = if self.done.is_empty() { "none".to_string() } else { self.done.join(", ") };
-        let backups = if self.backups.is_empty() { "none".to_string() } else { self.backups.join("; ") };
-        e.with_suffix(&format!(" (steps completed: {done}; backups: {backups}; no automatic rollback)"))
+    fn file(&mut self, target: &Path, backup: Option<PathBuf>) {
+        self.backups.extend(backup.as_ref().map(|b| b.to_string_lossy().into_owned()));
+        self.undo.push(Undo::File { target: target.to_path_buf(), backup });
     }
+}
+
+/// Puts back every recorded change, newest first. Returns what could not be restored.
+fn roll_back(state: &AppState, undo: Vec<Undo>, edit_path: PathEditFn) -> Vec<String> {
+    let mut problems = Vec::new();
+    for u in undo.into_iter().rev() {
+        let r: Result<(), String> = match &u {
+            Undo::Path(before) => edit_path(&state.paths.backups, &|_| before.clone()).map(|_| ()).map_err(|e| format!("PATH: {e}")),
+            Undo::File { target, backup: Some(b) } => {
+                std::fs::read(b).and_then(|bytes| crate::util::fs::write_atomic(target, &bytes)).map_err(|e| format!("{}: {e}", target.display()))
+            }
+            Undo::File { target, backup: None } => match std::fs::remove_file(target) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {e}", target.display())),
+                _ => Ok(()),
+            },
+            Undo::Config(prev) => {
+                let mut cfg = state.cfg_mut();
+                match prev {
+                    Some(v) => cfg.versions.insert("php".into(), v.clone()),
+                    None => cfg.versions.remove("php"),
+                };
+                config::save(&state.paths, &cfg).map_err(|e| format!("kiln.json: {e}"))
+            }
+        };
+        if let Err(e) = r {
+            problems.push(e);
+        }
+    }
+    state.reload();
+    problems
 }
 
 /// Production entry point: the real PATH editor.
@@ -94,10 +136,8 @@ pub fn run_with(state: &AppState, folder: &str, emit: &dyn Fn(PhpProgress), edit
     }
     let php_dir = validate_folder(&root, folder)?;
     preflight_hooks(state, mode, &root, folder, &php_dir)?;
-    let php_root = php::discover::php_root(&root);
-    let backups = &state.paths.backups;
 
-    let mut p = Progress { emit, done: Vec::new(), backups: Vec::new() };
+    let mut p = Progress { emit, done: Vec::new(), backups: Vec::new(), undo: Vec::new() };
     let mut report = PhpSwitchReport {
         from: state.cfg().versions.get("php").cloned(),
         to: folder.to_string(),
@@ -109,88 +149,27 @@ pub fn run_with(state: &AppState, folder: &str, emit: &dyn Fn(PhpProgress), edit
         restarted: Vec::new(),
         warnings: Vec::new(),
     };
-
-    // 2-3. remember and stop running services (reverse start order)
     let running = state.supervisor.running_names();
     let running_detail = (!running.is_empty()).then(|| running.join(", "));
-    p.begin(PhpStep::Stopping, running_detail.clone());
-    let order: Vec<String> = state.resolved().into_iter().map(|s| s.name).collect();
-    let mut to_stop = running.clone();
-    to_stop.sort_by_key(|n| std::cmp::Reverse(order.iter().position(|o| o == n)));
-    for (name, r) in lifecycle::stop_names(state, &to_stop) {
-        match r {
-            Ok(_) => report.stopped.push(name),
-            Err(e) => return Err(p.fail(e.with_suffix(&format!(" while stopping {name}")))),
+
+    if let Err(e) = steps(state, folder, mode, &root, edit_path, &mut p, &mut report, &running) {
+        // put everything back, then bring the old stack up again
+        let done = if p.done.is_empty() { "none".to_string() } else { p.done.join(", ") };
+        let changed = !p.undo.is_empty();
+        let problems = roll_back(state, std::mem::take(&mut p.undo), edit_path);
+        let restart_failed: Vec<String> = running.iter().filter(|n| lifecycle::start(state, n).is_err()).cloned().collect();
+        let mut tail = format!(" (steps completed: {done}; ");
+        tail += &match (changed, problems.is_empty()) {
+            (false, _) => "nothing had been changed".to_string(),
+            (true, true) => "every change was rolled back".to_string(),
+            (true, false) => format!("rollback incomplete, check: {}; backups: {}", problems.join("; "), p.backups.join("; ")),
+        };
+        if !restart_failed.is_empty() {
+            tail += &format!("; did not restart: {}", restart_failed.join(", "));
         }
+        tail.push(')');
+        return Err(e.with_suffix(&tail));
     }
-    p.finish("stopping");
-
-    // 4. kill leftovers under bin\php and the service dirs
-    p.begin(PhpStep::Killing, None);
-    let service_dirs: Vec<PathBuf> = state.resolved().into_iter().filter_map(|s| s.service_dir).collect();
-    let dirs = nuke::stack_dirs(&root, &service_dirs);
-    let (targets, _skipped) = nuke::scan(&dirs, &winsvc::service_pids()).map_err(|e| p.fail(e))?;
-    let killed = nuke::kill(&targets).map_err(|e| p.fail(e))?;
-    for f in &killed.failed {
-        report.warnings.push(format!("could not kill {} (PID {}): {}", f.process.name, f.process.pid, f.error));
-    }
-    report.killed = killed.killed;
-    p.finish("killing");
-
-    // 5. PATH (HKCU only)
-    p.begin(PhpStep::Path, Some(report.path_added.clone()));
-    let removed = RefCell::new(Vec::new());
-    let (php_root_s, new_dir) = (win_path(&php_root), report.path_added.clone());
-    let outcome = edit_path(backups, &|path| {
-        let edit = set_php_entry(path, &php_root_s, &new_dir);
-        *removed.borrow_mut() = edit.removed;
-        edit.value
-    })
-    .map_err(|e| p.fail(e))?;
-    if let Some(b) = outcome.backup {
-        p.backups.push(b.to_string_lossy().into_owned());
-    }
-    report.path_removed = removed.into_inner();
-    p.finish("path");
-
-    // 6. php_hooks of every service that applies to this mode
-    p.begin(PhpStep::Hooks, None);
-    let root_s = win_path(&root);
-    for svc in state.resolved() {
-        for hook in svc.php_hooks.iter().filter(|h| h.only.applies(mode)) {
-            let result = match hook.kind {
-                HookKind::Rewrite => match &hook.file {
-                    Some(file) => php::hooks::apply_rewrite(file, &php_root_s, folder, backups).map(|o| o.backup),
-                    None => Err(CmdError::Manifest(format!("{}: rewrite hook has no file", svc.name))),
-                },
-                HookKind::Template => match (&hook.template, &hook.output) {
-                    (Some(t), Some(o)) => php::hooks::apply_template(t, o, &root_s, &win_path(&php_dir), backups).map(|o| o.backup),
-                    _ => Err(CmdError::Manifest(format!("{}: template hook needs template and output", svc.name))),
-                },
-            };
-            match result {
-                Ok(b) => p.backups.extend(b.map(|b| b.to_string_lossy().into_owned())),
-                Err(e) => return Err(p.fail(e.with_suffix(&format!(" in the {} php hook", svc.name)))),
-            }
-        }
-    }
-    p.finish("hooks");
-
-    // 7. config, 8. laragon.ini mirror
-    p.begin(PhpStep::Config, None);
-    {
-        let mut cfg = state.cfg_mut();
-        cfg.versions.insert("php".into(), folder.to_string());
-        config::save(&state.paths, &cfg).map_err(|e| p.fail(CmdError::Io(format!("cannot save kiln.json: {e}"))))?;
-    }
-    if mode == Mode::Laragon {
-        match compat::laragon::mirror_version(&root, "php", folder, backups) {
-            Ok(b) => p.backups.extend(b.map(|b| b.to_string_lossy().into_owned())),
-            Err(e) => return Err(p.fail(CmdError::Io(format!("cannot update laragon.ini: {e}")))),
-        }
-    }
-    state.reload();
-    p.finish("config");
 
     // 9. restart what was running
     p.begin(PhpStep::Restarting, running_detail);
@@ -205,6 +184,117 @@ pub fn run_with(state: &AppState, folder: &str, emit: &dyn Fn(PhpProgress), edit
     p.begin(PhpStep::Done, None);
     report.backups = p.backups;
     Ok(report)
+}
+
+/// Steps 2-8. Every change is recorded in `p.undo` before the next step can fail.
+#[allow(clippy::too_many_arguments)]
+fn steps(
+    state: &AppState,
+    folder: &str,
+    mode: Mode,
+    root: &Path,
+    edit_path: PathEditFn,
+    p: &mut Progress,
+    report: &mut PhpSwitchReport,
+    running: &[String],
+) -> CmdResult<()> {
+    let php_root = php::discover::php_root(root);
+    let php_dir = php_root.join(folder);
+    let backups = &state.paths.backups;
+
+    // 2-3. stop running services (reverse start order)
+    p.begin(PhpStep::Stopping, (!running.is_empty()).then(|| running.join(", ")));
+    let order: Vec<String> = state.resolved().into_iter().map(|s| s.name).collect();
+    let mut to_stop = running.to_vec();
+    to_stop.sort_by_key(|n| std::cmp::Reverse(order.iter().position(|o| o == n)));
+    for (name, r) in lifecycle::stop_names(state, &to_stop) {
+        match r {
+            Ok(_) => report.stopped.push(name),
+            Err(e) => return Err(e.with_suffix(&format!(" while stopping {name}"))),
+        }
+    }
+    p.finish("stopping");
+
+    // 4. kill leftovers under bin\php and the service dirs
+    p.begin(PhpStep::Killing, None);
+    let service_dirs: Vec<PathBuf> = state.resolved().into_iter().filter_map(|s| s.service_dir).collect();
+    let dirs = nuke::stack_dirs(root, &service_dirs);
+    let (targets, _skipped) = nuke::scan(&dirs, &winsvc::service_pids())?;
+    let killed = nuke::kill(&targets)?;
+    for f in &killed.failed {
+        report.warnings.push(format!("could not kill {} (PID {}): {}", f.process.name, f.process.pid, f.error));
+    }
+    report.killed = killed.killed;
+    p.finish("killing");
+
+    // 5. PATH (HKCU only)
+    p.begin(PhpStep::Path, Some(report.path_added.clone()));
+    let removed = RefCell::new(Vec::new());
+    let (php_root_s, new_dir) = (win_path(&php_root), report.path_added.clone());
+    let outcome = edit_path(backups, &|path| {
+        let edit = set_php_entry(path, &php_root_s, &new_dir);
+        *removed.borrow_mut() = edit.removed;
+        edit.value
+    })?;
+    if outcome.changed {
+        p.undo.push(Undo::Path(outcome.before.clone()));
+    }
+    if let Some(b) = outcome.backup {
+        p.backups.push(b.to_string_lossy().into_owned());
+    }
+    report.path_removed = removed.into_inner();
+    p.finish("path");
+
+    // 6. php_hooks of every service that applies to this mode
+    p.begin(PhpStep::Hooks, None);
+    let root_s = win_path(root);
+    for svc in state.resolved() {
+        for hook in svc.php_hooks.iter().filter(|h| h.only.applies(mode)) {
+            let in_hook = |e: CmdError| e.with_suffix(&format!(" in the {} php hook", svc.name));
+            match hook.kind {
+                HookKind::Rewrite => {
+                    let Some(file) = &hook.file else {
+                        return Err(CmdError::Manifest(format!("{}: rewrite hook has no file", svc.name)));
+                    };
+                    let o = php::hooks::apply_rewrite(file, &php_root_s, folder, backups).map_err(in_hook)?;
+                    p.file(file, o.backup);
+                }
+                HookKind::Template => {
+                    let (Some(t), Some(out)) = (&hook.template, &hook.output) else {
+                        return Err(CmdError::Manifest(format!("{}: template hook needs template and output", svc.name)));
+                    };
+                    let o = php::hooks::apply_template(t, out, &root_s, &win_path(&php_dir), backups).map_err(in_hook)?;
+                    p.file(out, o.backup);
+                }
+            }
+        }
+    }
+    p.finish("hooks");
+
+    // 7. config, 8. laragon.ini mirror
+    p.begin(PhpStep::Config, None);
+    {
+        let mut cfg = state.cfg_mut();
+        let previous = cfg.versions.insert("php".into(), folder.to_string());
+        if let Err(e) = config::save(&state.paths, &cfg) {
+            match &previous {
+                Some(v) => cfg.versions.insert("php".into(), v.clone()),
+                None => cfg.versions.remove("php"),
+            };
+            return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+        }
+        p.undo.push(Undo::Config(previous));
+    }
+    if mode == Mode::Laragon {
+        match compat::laragon::mirror_version(root, "php", folder, backups) {
+            Ok(Some(b)) => p.file(&compat::laragon::ini_path(root), Some(b)),
+            Ok(None) => {}
+            Err(e) => return Err(CmdError::Io(format!("cannot update laragon.ini: {e}"))),
+        }
+    }
+    state.reload();
+    p.finish("config");
+    Ok(())
 }
 
 #[cfg(test)]
@@ -296,7 +386,44 @@ mod tests {
         let edit = |_: &Path, _: &dyn Fn(&str) -> String| Err(CmdError::win32("registry exploded"));
         let e = run_with(&state, "php-8.4.0-nts", &|_| {}, &edit).unwrap_err();
         let msg = e.to_string();
-        assert!(msg.contains("registry exploded") && msg.contains("stopping, killing") && msg.contains("no automatic rollback"), "{msg}");
+        assert!(msg.contains("registry exploded") && msg.contains("stopping, killing") && msg.contains("nothing had been changed"), "{msg}");
         assert!(!state.cfg().versions.contains_key("php"), "config untouched after a failed path step");
+    }
+
+    #[test]
+    fn a_late_failure_rolls_back_path_and_hook_files() {
+        let (root, home, state) = fixture();
+        let out = root.path().join("etc/kiln/apache-php.conf");
+        std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+        std::fs::write(&out, "OLD").unwrap();
+        // kiln.json cannot be written (a folder is in the way): the config step fails after PATH and hooks
+        std::fs::create_dir_all(home.path().join("kiln.json")).unwrap();
+        const ORIGINAL: &str = r"C:\git\cmd;C:\x\bin\php\old";
+        let path = RefCell::new(ORIGINAL.to_string());
+        let edit = |_: &Path, f: &dyn Fn(&str) -> String| {
+            let before = path.borrow().clone();
+            let after = f(&before);
+            *path.borrow_mut() = after.clone();
+            Ok(PathEditOutcome { changed: before != after, before, after, backup: None })
+        };
+        let e = run_with(&state, "php-8.4.0-nts", &|_| {}, &edit).unwrap_err();
+        let msg = e.to_string();
+        assert!(msg.contains("kiln.json") && msg.contains("every change was rolled back"), "{msg}");
+        assert_eq!(*path.borrow(), ORIGINAL, "PATH not restored");
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "OLD", "hook output not restored");
+        assert!(!state.cfg().versions.contains_key("php"));
+    }
+
+    #[test]
+    fn rollback_deletes_hook_output_that_did_not_exist_before() {
+        let (root, home, state) = fixture();
+        std::fs::create_dir_all(home.path().join("kiln.json")).unwrap();
+        let edit = |_: &Path, f: &dyn Fn(&str) -> String| {
+            let before = String::new();
+            let after = f(&before);
+            Ok(PathEditOutcome { changed: true, before, after, backup: None })
+        };
+        assert!(run_with(&state, "php-8.4.0-nts", &|_| {}, &edit).is_err());
+        assert!(!root.path().join("etc/kiln/apache-php.conf").exists(), "rendered output left behind");
     }
 }
