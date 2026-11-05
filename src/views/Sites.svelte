@@ -5,6 +5,7 @@
   import EmptyState from '../lib/components/EmptyState.svelte';
   import Icon from '../lib/components/Icon.svelte';
   import { nav } from '../lib/stores/nav.svelte';
+  import { php } from '../lib/stores/php.svelte';
   import { services } from '../lib/stores/services.svelte';
   import { sites } from '../lib/stores/sites.svelte';
   import { stack } from '../lib/stores/stack.svelte';
@@ -15,7 +16,11 @@
 
   onMount(() => {
     void sites.refresh();
+    if (php.state === null) void php.refresh();
   });
+
+  const phpVersions = $derived((php.state?.versions ?? []).filter((v) => v.hasCgi));
+  const stackPhp = $derived(php.state?.versions.find((v) => v.folder === php.state?.selected)?.version ?? null);
 
   const st = $derived(sites.state);
   const shown = $derived((st?.sites ?? []).filter((s) => s.name.includes(filter.trim().toLowerCase())));
@@ -141,6 +146,22 @@
               <p class="mono truncate text-xs text-faint" title={s.docRoot}>{s.docRoot}</p>
             </div>
             <div class="flex shrink-0 items-center gap-1">
+              {#if phpVersions.length > 1}
+                <label class="sr-only" for="php-{s.name}">PHP for {s.domain}</label>
+                <select
+                  id="php-{s.name}"
+                  class="mono h-7 rounded-ctl border bg-card-hi px-1.5 text-xs {s.php ? 'border-accent/60 text-accent' : 'border-line text-muted'}"
+                  title="PHP version for this site only"
+                  disabled={stack.busy || sites.applying}
+                  value={s.php ?? ''}
+                  onchange={(e) => sites.setPhp(s.name, e.currentTarget.value || null)}
+                >
+                  <option value="">PHP {stackPhp ?? '(stack)'} (stack)</option>
+                  {#each phpVersions as v (v.folder)}
+                    <option value={v.folder}>PHP {v.version}</option>
+                  {/each}
+                </select>
+              {/if}
               {#if s.logs.length}
                 <Button size="sm" variant="ghost" icon="logs" onclick={() => nav.showLogs(`site:${s.name}`)}>Logs</Button>
               {/if}

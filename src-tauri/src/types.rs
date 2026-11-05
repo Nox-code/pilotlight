@@ -181,6 +181,8 @@ pub struct Site {
     pub vhost: bool,
     /// The hosts file maps the domain.
     pub hosts: bool,
+    /// PHP folder this site is pinned to (`None`: the stack's PHP).
+    pub php: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -23,6 +23,20 @@ class SitesStore {
     }
   }
 
+  /** Pins a site to a PHP folder (null = the stack's PHP). */
+  async setPhp(name: string, folder: string | null): Promise<void> {
+    try {
+      this.state = await api.setSitePhp(name, folder);
+      const site = this.state.sites.find((s) => s.name === name);
+      toasts.push('success', `${site?.domain ?? name} now uses ${folder ? folder.replace(/^php-([\d.]+).*$/, 'PHP $1') : "the stack's PHP"}`);
+      void services.refresh();
+    } catch (e) {
+      if (isBusyError(e)) toasts.push('info', 'Site PHP: another operation is running, try again in a moment');
+      else toasts.push('error', `Site PHP: ${errorMessage(e)}`);
+      await this.refresh(); // put the picker back
+    }
+  }
+
   async apply(): Promise<void> {
     if (this.applying) return;
     this.applying = true;

@@ -159,6 +159,8 @@ export interface Site {
   vhost: boolean;
   /** The hosts file maps the domain. */
   hosts: boolean;
+  /** PHP folder this site is pinned to (null: the stack's PHP). */
+  php: string | null;
 }
 export interface SitesState {
   tld: string;

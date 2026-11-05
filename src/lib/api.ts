@@ -73,6 +73,7 @@ export const api = {
   listSites: () => invoke<SitesState>('list_sites'),
   applySites: () => invoke<SitesApplyReport>('apply_sites'),
   openSite: (name: string) => invoke<null>('open_site', { name }),
+  setSitePhp: (name: string, folder: string | null) => invoke<SitesState>('set_site_php', { name, folder }),
   openTerminal: (cwd: string | null = null) => invoke<null>('open_terminal', { cwd }),
   phpIniInfo: (folder: string) => invoke<PhpIniInfo>('php_ini_info', { folder }),
   createPhpIni: (folder: string, template: string) => invoke<PhpIniInfo>('create_php_ini', { folder, template }),

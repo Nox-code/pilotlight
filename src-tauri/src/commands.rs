@@ -437,6 +437,15 @@ pub async fn apply_sites(app: AppHandle) -> CmdResult<SitesApplyReport> {
 }
 
 #[tauri::command]
+pub async fn set_site_php(app: AppHandle, name: String, folder: Option<String>) -> CmdResult<SitesState> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        crate::ops::sites::set_php(s, &name, folder.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn open_site(app: AppHandle, name: String) -> CmdResult<()> {
     blocking(app, move |s| crate::ops::sites::open(s, &name)).await
 }
@@ -531,7 +540,7 @@ Version=php-8.4.0-nts
         }
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default() });
+        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default() });
         (root, home, state)
     }
 

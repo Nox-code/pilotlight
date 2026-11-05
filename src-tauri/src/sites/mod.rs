@@ -1,8 +1,9 @@
 //! Sites: every folder in the sites directory (default `{root}\www`) is served at
 //! `http://<folder>.<tld>` (tld configurable, `test` by default).
 //!
-//! Kiln writes one Apache vhost per site (`kiln.<domain>.conf`, each starting with [`MARKER`] so
-//! Kiln only ever removes its own files) and keeps one marked block in the Windows hosts file.
+//! Kiln writes one Apache vhost per site (`00-kiln.<domain>.conf`, each starting with [`MARKER`]
+//! so Kiln only ever removes its own files; the name sorts before Laragon's `auto.*.conf`, so a
+//! site with its own PHP version wins over Laragon's vhost for the same name) and keeps one marked block in the Windows hosts file.
 //! Laragon mode writes into `{root}\etc\apache2\sites-enabled` (already included by Laragon's
 //! httpd.conf); standalone mode writes into `{root}\etc\kiln\sites` and needs one Include line.
 
@@ -140,10 +141,11 @@ pub fn standalone_include(root: &Path) -> PathBuf {
 }
 
 pub fn vhost_file_name(domain: &str) -> String {
-    format!("kiln.{domain}.conf")
+    format!("00-kiln.{domain}.conf")
 }
 
-/// Standalone only: sorts first so unknown names (and http://localhost) keep the main DocumentRoot.
+/// Standalone only: sorts first ('-' < '.') so unknown names (and http://localhost) keep the
+/// main DocumentRoot. Laragon ships its own `00-default.conf`, which sorts before both.
 pub const DEFAULT_VHOST_FILE: &str = "00-kiln-default.conf";
 
 fn fwd(p: &Path) -> String {
@@ -156,15 +158,30 @@ fn block(port: u16, server: &str, doc_root: &str, extra: &str) -> String {
     )
 }
 
-/// One site's vhost (pure). `ssl` = Laragon's certificate pair, when present, adds a :443 block
-/// the way Laragon's own `auto.*.conf` files do.
-pub fn render_vhost(domain: &str, doc_root: &Path, port: u16, ssl: Option<(&Path, &Path)>) -> String {
+/// mod_fcgid lines that run this vhost on its own PHP build (pure). FcgidInitialEnv is allowed
+/// per virtual host and vhost `<Files>` sections apply after the global one in fcgid.conf /
+/// apache-php.conf, so this overrides the stack-wide PHP for this site only.
+pub fn php_override(php_dir: &Path) -> String {
+    let d = fwd(php_dir);
+    format!(
+        "    <IfModule fcgid_module>\r\n        FcgidInitialEnv PHPRC \"{d}\"\r\n        FcgidInitialEnv PATH \"{d};C:/Windows/system32;C:/Windows;C:/Windows/System32/Wbem;\"\r\n        <Files ~ \"\\.php$\">\r\n            FcgidWrapper \"{d}/php-cgi.exe\" .php\r\n        </Files>\r\n    </IfModule>\r\n"
+    )
+}
+
+/// One site's vhost (pure). `php` pins the site to one PHP folder; `ssl` (certificate, key)
+/// adds a :443 block.
+pub fn render_vhost(domain: &str, doc_root: &Path, port: u16, php: Option<&Path>, ssl: Option<(&Path, &Path)>) -> String {
     let root = fwd(doc_root);
     let server = format!("ServerName {domain}\r\n    ServerAlias *.{domain}");
+    let php_lines = php.map(php_override).unwrap_or_default();
     let mut out = format!("{MARKER}\r\n\r\n");
-    out += &block(port, &server, &root, "");
+    out += &block(port, &server, &root, &php_lines);
     if let Some((crt, key)) = ssl {
-        let extra = format!("\r\n    SSLEngine on\r\n    SSLCertificateFile      \"{}\"\r\n    SSLCertificateKeyFile   \"{}\"\r\n", fwd(crt), fwd(key));
+        let extra = format!(
+            "{php_lines}\r\n    SSLEngine on\r\n    SSLCertificateFile      \"{}\"\r\n    SSLCertificateKeyFile   \"{}\"\r\n",
+            fwd(crt),
+            fwd(key)
+        );
         out += "\r\n";
         out += &block(443, &server, &root, &extra);
     }
@@ -227,13 +244,23 @@ pub fn apply_plan(dir: &Path, plan: &VhostPlan) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Everything the vhost directory should hold for `sites` (file name -> content).
-pub fn desired_vhosts(sites: &[Found], mode: Mode, root: &Path, www: &Path, port: u16) -> Vec<(String, String)> {
+/// Everything the vhost directory should hold for `sites` (file name -> content). `php_of`
+/// gives a site's pinned PHP folder, if any.
+pub fn desired_vhosts(
+    sites: &[Found],
+    mode: Mode,
+    root: &Path,
+    www: &Path,
+    port: u16,
+    php_of: &dyn Fn(&str) -> Option<PathBuf>,
+) -> Vec<(String, String)> {
     let crt = root.join("etc").join("ssl").join("laragon.crt");
     let key = root.join("etc").join("ssl").join("laragon.key");
     let ssl = (mode == Mode::Laragon && crt.is_file() && key.is_file()).then_some((crt.as_path(), key.as_path()));
-    let mut out: Vec<(String, String)> =
-        sites.iter().map(|s| (vhost_file_name(&s.domain), render_vhost(&s.domain, &s.doc_root, port, ssl))).collect();
+    let mut out: Vec<(String, String)> = sites
+        .iter()
+        .map(|s| (vhost_file_name(&s.domain), render_vhost(&s.domain, &s.doc_root, port, php_of(&s.name).as_deref(), ssl)))
+        .collect();
     if mode == Mode::Standalone && !sites.is_empty() {
         out.insert(0, (DEFAULT_VHOST_FILE.to_string(), render_default(www, port)));
     }
@@ -293,13 +320,23 @@ mod tests {
 
     #[test]
     fn renders_vhosts_with_optional_ssl() {
-        let v = render_vhost("ally.test", Path::new("C:\\laragon\\www\\ally\\public"), 80, None);
+        let v = render_vhost("ally.test", Path::new("C:\\laragon\\www\\ally\\public"), 80, None, None);
         assert!(v.starts_with(MARKER));
         assert!(v.contains("<VirtualHost *:80>") && v.contains("DocumentRoot \"C:/laragon/www/ally/public\""));
         assert!(v.contains("ServerName ally.test\r\n    ServerAlias *.ally.test"));
-        assert!(!v.contains("443"));
-        let s = render_vhost("a.test", Path::new("C:/w/a"), 8080, Some((Path::new("C:/s/l.crt"), Path::new("C:/s/l.key"))));
+        assert!(!v.contains("443") && !v.contains("Fcgid"));
+        let s = render_vhost("a.test", Path::new("C:/w/a"), 8080, None, Some((Path::new("C:/s/l.crt"), Path::new("C:/s/l.key"))));
         assert!(s.contains("<VirtualHost *:8080>") && s.contains("<VirtualHost *:443>") && s.contains("SSLCertificateFile      \"C:/s/l.crt\""));
+        let p = render_vhost("a.test", Path::new("C:/w/a"), 80, Some(Path::new("C:\\l\\bin\\php\\php-8.3.6")), Some((Path::new("C:/c"), Path::new("C:/k"))));
+        assert_eq!(p.matches("FcgidWrapper \"C:/l/bin/php/php-8.3.6/php-cgi.exe\" .php").count(), 2, "both :80 and :443");
+        assert!(p.contains("FcgidInitialEnv PHPRC \"C:/l/bin/php/php-8.3.6\""));
+    }
+
+    #[test]
+    fn kiln_files_sort_between_laragons_default_and_its_auto_files() {
+        let mut names = vec!["auto.ally.test.conf".to_string(), vhost_file_name("ally.test"), DEFAULT_VHOST_FILE.to_string(), "00-default.conf".to_string()];
+        names.sort();
+        assert_eq!(names, ["00-default.conf", "00-kiln-default.conf", "00-kiln.ally.test.conf", "auto.ally.test.conf"]);
     }
 
     #[test]
@@ -328,11 +365,12 @@ mod tests {
             doc_root: "C:/w/a".into(),
             laravel: false,
         }];
-        let s = desired_vhosts(&sites, Mode::Standalone, Path::new("C:/nowhere"), Path::new("C:/w"), 80);
+        let none = |_: &str| None;
+        let s = desired_vhosts(&sites, Mode::Standalone, Path::new("C:/nowhere"), Path::new("C:/w"), 80, &none);
         assert_eq!(s[0].0, DEFAULT_VHOST_FILE);
         assert!(s[0].1.contains("ServerName localhost") && s[0].1.contains("DocumentRoot \"C:/w\""));
-        let l = desired_vhosts(&sites, Mode::Laragon, Path::new("C:/nowhere"), Path::new("C:/w"), 80);
+        let l = desired_vhosts(&sites, Mode::Laragon, Path::new("C:/nowhere"), Path::new("C:/w"), 80, &none);
         assert_eq!(l.len(), 1, "Laragon ships its own 00-default.conf");
-        assert!(desired_vhosts(&[], Mode::Standalone, Path::new("C:/n"), Path::new("C:/w"), 80).is_empty());
+        assert!(desired_vhosts(&[], Mode::Standalone, Path::new("C:/n"), Path::new("C:/w"), 80, &none).is_empty());
     }
 }

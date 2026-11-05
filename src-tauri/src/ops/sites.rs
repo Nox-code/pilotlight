@@ -44,13 +44,25 @@ pub fn log_sources(state: &AppState) -> Vec<crate::types::LogSource> {
     found(state).iter().filter(|s| s.laravel).flat_map(sites::laravel_logs).collect()
 }
 
+/// The PHP folder a site is pinned to, when that folder still has php-cgi.exe.
+pub fn site_php_dir(state: &AppState, name: &str) -> Option<PathBuf> {
+    let folder = state.cfg().sites_php.get(name).cloned()?;
+    let dir = php::discover::php_root(&state.root()).join(folder);
+    dir.join("php-cgi.exe").is_file().then_some(dir)
+}
+
 fn desired(state: &AppState, list: &[Found]) -> (PathBuf, Vec<(String, String)>) {
     let (root, mode) = (state.root(), state.mode());
     let dir = sites::vhost_dir(&root, mode);
-    // Laragon already serves the sites it made vhosts for: don't add a second one
-    let todo: Vec<Found> =
-        list.iter().filter(|f| !(mode == Mode::Laragon && dir.join(format!("auto.{}.conf", f.domain)).is_file())).cloned().collect();
-    (dir, sites::desired_vhosts(&todo, mode, &root, &sites_dir(state), apache_port(state)))
+    let php_of = |name: &str| site_php_dir(state, name);
+    // Laragon already serves the sites it made vhosts for: only add ours when the site needs its
+    // own PHP (ours sorts first, so it wins)
+    let todo: Vec<Found> = list
+        .iter()
+        .filter(|f| !(mode == Mode::Laragon && dir.join(format!("auto.{}.conf", f.domain)).is_file()) || php_of(&f.name).is_some())
+        .cloned()
+        .collect();
+    (dir, sites::desired_vhosts(&todo, mode, &root, &sites_dir(state), apache_port(state), &php_of))
 }
 
 fn apache_main_config(state: &AppState) -> Option<PathBuf> {
@@ -73,7 +85,8 @@ pub fn status(state: &AppState) -> SitesState {
         .map(|f| {
             let file = vdir.join(sites::vhost_file_name(&f.domain));
             let ours_current = !plan.write.iter().any(|(p, _)| *p == file) && file.is_file();
-            let laragons = mode == Mode::Laragon && vdir.join(format!("auto.{}.conf", f.domain)).is_file();
+            let pinned = state.cfg().sites_php.get(&f.name).cloned();
+            let laragons = pinned.is_none() && mode == Mode::Laragon && vdir.join(format!("auto.{}.conf", f.domain)).is_file();
             Site {
                 name: f.name.clone(),
                 domain: f.domain.clone(),
@@ -83,6 +96,7 @@ pub fn status(state: &AppState) -> SitesState {
                 logs: if f.laravel { sites::laravel_logs(f) } else { Vec::new() },
                 vhost: ours_current || laragons,
                 hosts: mapped.contains(&f.domain),
+                php: pinned,
             }
         })
         .collect::<Vec<_>>();
@@ -159,6 +173,35 @@ pub fn apply(state: &AppState) -> CmdResult<SitesApplyReport> {
     })
 }
 
+/// Pins a site to a PHP folder (`None` = follow the stack's PHP), rewrites its vhost and
+/// restarts Apache when it is running. The hosts file is not touched.
+pub fn set_php(state: &AppState, name: &str, folder: Option<&str>) -> CmdResult<SitesState> {
+    let site = found(state).into_iter().find(|s| s.name == name).ok_or_else(|| CmdError::not_found(format!("no site named {name}")))?;
+    if let Some(f) = folder {
+        crate::ops::switch_php::validate_folder(&state.root(), f)?;
+    }
+    {
+        let mut cfg = state.cfg_mut();
+        let before = cfg.sites_php.clone();
+        match folder {
+            Some(f) => cfg.sites_php.insert(site.name.clone(), f.to_string()),
+            None => cfg.sites_php.remove(&site.name),
+        };
+        if let Err(e) = config::save(&state.paths, &cfg) {
+            cfg.sites_php = before;
+            return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+        }
+    }
+    let list = found(state);
+    let (vdir, want) = desired(state, &list);
+    let plan = sites::plan_vhosts(&vdir, &want);
+    sites::apply_plan(&vdir, &plan).map_err(|e| CmdError::Io(format!("cannot write vhosts in {}: {e}", vdir.display())))?;
+    if !plan.is_empty() && state.supervisor.status("apache").state == crate::types::ServiceState::Running {
+        lifecycle::restart(state, "apache")?;
+    }
+    Ok(status(state))
+}
+
 /// Opens `http://<domain>` of a site Kiln found (no free-form URLs).
 pub fn open(state: &AppState, name: &str) -> CmdResult<()> {
     let site = found(state).into_iter().find(|s| s.name == name).ok_or_else(|| CmdError::not_found(format!("no site named {name}")))?;
@@ -213,7 +256,13 @@ pub fn open_terminal(state: &AppState, cwd: Option<&str>) -> CmdResult<()> {
         }
         None => Some(sites_dir(state)).filter(|d| d.is_dir()).unwrap_or_else(|| root.clone()),
     };
-    let cfg = state.cfg();
+    let mut cfg = state.cfg();
+    // a terminal in a site pinned to another PHP gets that PHP
+    if let Some(site) = found(state).into_iter().find(|s| crate::util::paths::is_under_or_same(&cwd.to_string_lossy(), &s.path.to_string_lossy())) {
+        if let Some(f) = cfg.sites_php.get(&site.name).cloned() {
+            cfg.versions.insert("php".into(), f);
+        }
+    }
     let mut first = stack_path_dirs(&root, &cfg.versions, &|p| p.is_dir());
     if let Some(n) = node_dir(&root) {
         first.push(n);
