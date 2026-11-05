@@ -37,6 +37,31 @@ class SitesStore {
     }
   }
 
+  /** HTTPS on/off. On: Windows may ask to install Kiln's certificate. */
+  async setHttps(on: boolean): Promise<void> {
+    if (this.applying) return;
+    this.applying = true;
+    try {
+      this.state = await api.setSitesHttps(on);
+      toasts.push('success', on ? 'HTTPS is on: sites answer on https://' : 'HTTPS is off');
+      void services.refresh();
+    } catch (e) {
+      if (isBusyError(e)) toasts.push('info', 'HTTPS: another operation is running, try again in a moment');
+      else toasts.push(isCmdError(e) && e.kind === 'cancelled' ? 'info' : 'error', `HTTPS: ${errorMessage(e)}`);
+    } finally {
+      this.applying = false;
+    }
+  }
+
+  async untrust(): Promise<void> {
+    try {
+      this.state = await api.untrustKilnCa();
+      toasts.push('success', "Kiln's certificate was removed from Windows and HTTPS is off");
+    } catch (e) {
+      toasts.push('error', `HTTPS: ${errorMessage(e)}`);
+    }
+  }
+
   async apply(): Promise<void> {
     if (this.applying) return;
     this.applying = true;

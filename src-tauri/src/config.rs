@@ -138,6 +138,8 @@ pub struct Prefs {
     pub launch_at_login: bool,
     /// Quitting (or a crash) leaves services running; the next Kiln adopts them.
     pub keep_services_on_exit: bool,
+    /// Sites also answer on https:// with certificates from Kiln's local CA.
+    pub sites_https: bool,
 }
 
 impl Default for Prefs {
@@ -151,6 +153,7 @@ impl Default for Prefs {
             start_on_launch: false,
             launch_at_login: false,
             keep_services_on_exit: false,
+            sites_https: false,
         }
     }
 }

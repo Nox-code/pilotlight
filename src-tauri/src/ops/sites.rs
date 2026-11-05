@@ -51,18 +51,87 @@ pub fn site_php_dir(state: &AppState, name: &str) -> Option<PathBuf> {
     dir.join("php-cgi.exe").is_file().then_some(dir)
 }
 
+/// Kiln's CA when HTTPS is on (created on first use).
+pub fn https_ca(state: &AppState) -> Option<sites::certs::Ca> {
+    if !state.cfg().prefs.sites_https {
+        return None;
+    }
+    sites::certs::ensure_ca(&state.paths.home, &tld(state)).map_err(|e| eprintln!("kiln: {e}")).ok()
+}
+
 fn desired(state: &AppState, list: &[Found]) -> (PathBuf, Vec<(String, String)>) {
     let (root, mode) = (state.root(), state.mode());
     let dir = sites::vhost_dir(&root, mode);
     let php_of = |name: &str| site_php_dir(state, name);
+    let ca = https_ca(state);
+    let laragon_ssl = (root.join("etc/ssl/laragon.crt"), root.join("etc/ssl/laragon.key"));
+    let ssl_of = |f: &Found| match &ca {
+        Some(ca) => sites::certs::site_cert(ca, &f.domain).map_err(|e| eprintln!("kiln: {e}")).ok(),
+        None => (mode == Mode::Laragon && laragon_ssl.0.is_file() && laragon_ssl.1.is_file()).then(|| laragon_ssl.clone()),
+    };
     // Laragon already serves the sites it made vhosts for: only add ours when the site needs its
-    // own PHP (ours sorts first, so it wins)
+    // own PHP or Kiln's certificates (ours sorts first, so it wins)
     let todo: Vec<Found> = list
         .iter()
-        .filter(|f| !(mode == Mode::Laragon && dir.join(format!("auto.{}.conf", f.domain)).is_file()) || php_of(&f.name).is_some())
+        .filter(|f| !(mode == Mode::Laragon && dir.join(format!("auto.{}.conf", f.domain)).is_file()) || php_of(&f.name).is_some() || ca.is_some())
         .cloned()
         .collect();
-    (dir, sites::desired_vhosts(&todo, mode, &root, &sites_dir(state), apache_port(state), &php_of))
+    let mut want = sites::desired_vhosts(&todo, mode, &sites_dir(state), apache_port(state), &php_of, &ssl_of);
+    if mode == Mode::Standalone && ca.is_some() && !todo.is_empty() {
+        let listen = !apache_main_config(state).and_then(|m| std::fs::read_to_string(m).ok()).is_some_and(|c| sites::listens_443(&c));
+        want.insert(0, (sites::SSL_BASE_FILE.to_string(), sites::render_ssl_base(listen)));
+    }
+    (dir, want)
+}
+
+/// Writes the vhost files the current settings call for and restarts Apache if it is running
+/// and something changed.
+fn sync_vhosts(state: &AppState) -> CmdResult<()> {
+    let list = found(state);
+    let (vdir, want) = desired(state, &list);
+    let plan = sites::plan_vhosts(&vdir, &want);
+    sites::apply_plan(&vdir, &plan).map_err(|e| CmdError::Io(format!("cannot write vhosts in {}: {e}", vdir.display())))?;
+    if !plan.is_empty() && state.supervisor.status("apache").state == crate::types::ServiceState::Running {
+        lifecycle::restart(state, "apache")?;
+    }
+    Ok(())
+}
+
+/// Turns HTTPS for sites on (creates the CA, asks Windows to trust it, writes :443 vhosts) or off.
+pub fn set_https(state: &AppState, on: bool) -> CmdResult<SitesState> {
+    if on {
+        let ca = sites::certs::ensure_ca(&state.paths.home, &tld(state))?;
+        if !sites::certs::is_trusted(&ca) {
+            sites::certs::trust(&ca)?;
+        }
+    }
+    {
+        let mut cfg = state.cfg_mut();
+        cfg.prefs.sites_https = on;
+        if let Err(e) = config::save(&state.paths, &cfg) {
+            cfg.prefs.sites_https = !on;
+            return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+        }
+    }
+    sync_vhosts(state)?;
+    Ok(status(state))
+}
+
+/// Removes Kiln's CA from the Windows store (HTTPS is switched off first).
+pub fn untrust_ca(state: &AppState) -> CmdResult<SitesState> {
+    if let Ok(ca) = sites::certs::ensure_ca(&state.paths.home, &tld(state)) {
+        sites::certs::untrust(&ca)?;
+    }
+    set_https(state, false)
+}
+
+/// `https://` when HTTPS is on, else `http://`.
+pub fn scheme(state: &AppState) -> &'static str {
+    if state.cfg().prefs.sites_https {
+        "https"
+    } else {
+        "http"
+    }
 }
 
 fn apache_main_config(state: &AppState) -> Option<PathBuf> {
@@ -113,7 +182,11 @@ pub fn status(state: &AppState) -> SitesState {
         })
         .collect::<Vec<_>>();
     let hosts_missing = sites.iter().filter(|s| !s.hosts).map(|s| s.domain.clone()).collect();
+    let https = state.cfg().prefs.sites_https;
+    let ca_trusted = if https { https_ca(state).map(|ca| sites::certs::is_trusted(&ca)) } else { None };
     SitesState {
+        https,
+        ca_trusted,
         tld: tld(state),
         dir: win_path(&dir),
         dir_exists: dir.is_dir(),
@@ -204,13 +277,7 @@ pub fn set_php(state: &AppState, name: &str, folder: Option<&str>) -> CmdResult<
             return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
         }
     }
-    let list = found(state);
-    let (vdir, want) = desired(state, &list);
-    let plan = sites::plan_vhosts(&vdir, &want);
-    sites::apply_plan(&vdir, &plan).map_err(|e| CmdError::Io(format!("cannot write vhosts in {}: {e}", vdir.display())))?;
-    if !plan.is_empty() && state.supervisor.status("apache").state == crate::types::ServiceState::Running {
-        lifecycle::restart(state, "apache")?;
-    }
+    sync_vhosts(state)?;
     Ok(status(state))
 }
 
@@ -218,7 +285,13 @@ pub fn set_php(state: &AppState, name: &str, folder: Option<&str>) -> CmdResult<
 pub fn open(state: &AppState, name: &str) -> CmdResult<()> {
     let site = found(state).into_iter().find(|s| s.name == name).ok_or_else(|| CmdError::not_found(format!("no site named {name}")))?;
     let port = apache_port(state);
-    let url = if port == 80 { format!("http://{}/", site.domain) } else { format!("http://{}:{port}/", site.domain) };
+    let url = if scheme(state) == "https" {
+        format!("https://{}/", site.domain)
+    } else if port == 80 {
+        format!("http://{}/", site.domain)
+    } else {
+        format!("http://{}:{port}/", site.domain)
+    };
     let explorer = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from).join("explorer.exe");
     std::process::Command::new(explorer).arg(&url).spawn().map_err(|e| CmdError::win32(format!("cannot open {url}: {e}")))?;
     Ok(())

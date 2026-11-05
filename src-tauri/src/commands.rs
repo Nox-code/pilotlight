@@ -488,8 +488,27 @@ pub async fn run_artisan(app: AppHandle, site: String, line: String) -> CmdResul
 pub async fn fix_app_url(app: AppHandle, site: String) -> CmdResult<SitesState> {
     blocking(app, move |s| {
         let domain = crate::ops::sites::found(s).into_iter().find(|f| f.name == site).map(|f| f.domain).ok_or_else(|| CmdError::not_found(format!("no site named {site}")))?;
-        crate::ops::artisan::fix_app_url(s, &site, &format!("http://{domain}"))?;
+        crate::ops::artisan::fix_app_url(s, &site, &format!("{}://{domain}", crate::ops::sites::scheme(s)))?;
         Ok(crate::ops::sites::status(s))
+    })
+    .await
+}
+
+/// HTTPS for sites on/off. Turning it on may show Windows' "install this certificate?" prompt.
+#[tauri::command]
+pub async fn set_sites_https(app: AppHandle, on: bool) -> CmdResult<SitesState> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        crate::ops::sites::set_https(s, on)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn untrust_kiln_ca(app: AppHandle) -> CmdResult<SitesState> {
+    blocking(app, |s| {
+        let _op = s.try_op()?;
+        crate::ops::sites::untrust_ca(s)
     })
     .await
 }

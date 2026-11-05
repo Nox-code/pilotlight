@@ -250,6 +250,8 @@ pub fn run() {
             commands::apply_sites,
             commands::open_site,
             commands::set_site_php,
+            commands::set_sites_https,
+            commands::untrust_kiln_ca,
             commands::run_artisan,
             commands::fix_app_url,
             commands::add_site_proc,

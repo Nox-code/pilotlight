@@ -76,6 +76,27 @@
       <Button variant="ghost" icon="restart" onclick={() => sites.refresh()}>Rescan</Button>
     </section>
 
+    <section class="flex flex-wrap items-center gap-3 rounded-panel border border-line bg-card px-4 py-3" aria-label="HTTPS">
+      <span class="font-medium">HTTPS</span>
+      {#if !st.https}
+        <span class="min-w-0 flex-1 text-sm text-muted">
+          Off. Turning it on creates a certificate authority that only covers <span class="mono">.{st.tld}</span> and
+          localhost, and asks Windows to trust it for your user (Windows shows a confirmation).
+        </span>
+        <Button disabled={sites.applying || stack.busy || !st.hasApache} onclick={() => sites.setHttps(true)}>Turn on</Button>
+      {:else}
+        {#if st.caTrusted}
+          <span class="inline-flex items-center gap-1.5 text-sm text-ok"><Icon name="check" size={14} /> On, certificate trusted</span>
+        {:else}
+          <span class="text-sm text-accent">On, but Windows does not trust Kiln's certificate yet</span>
+          <Button size="sm" variant="primary" disabled={sites.applying} onclick={() => sites.setHttps(true)}>Trust it</Button>
+        {/if}
+        <span class="min-w-0 flex-1 text-xs text-faint">Chrome and Edge use the Windows store. Firefox may need a restart.</span>
+        <Button size="sm" variant="ghost" disabled={sites.applying || stack.busy} onclick={() => sites.setHttps(false)}>Turn off</Button>
+        <Button size="sm" variant="ghost" disabled={sites.applying || stack.busy} onclick={() => sites.untrust()}>Remove certificate</Button>
+      {/if}
+    </section>
+
     {#if !st.hasApache}
       <p class="rounded-panel border border-danger/40 bg-danger-dim px-4 py-3 text-danger">
         Sites are served by Apache, and no Apache service is configured.

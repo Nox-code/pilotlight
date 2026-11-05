@@ -7,6 +7,7 @@
 //! Laragon mode writes into `{root}\etc\apache2\sites-enabled` (already included by Laragon's
 //! httpd.conf); standalone mode writes into `{root}\etc\kiln\sites` and needs one Include line.
 
+pub mod certs;
 pub mod hosts;
 
 use std::path::{Path, PathBuf};
@@ -244,22 +245,48 @@ pub fn apply_plan(dir: &Path, plan: &VhostPlan) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Standalone + HTTPS: loads mod_ssl and listens on 443 (sorts before the site vhosts).
+pub const SSL_BASE_FILE: &str = "00-kiln-ssl.conf";
+
+/// What standalone Apache needs before any `SSLEngine on` (pure). `listen` is false when
+/// httpd.conf already has `Listen 443` (a second one is a startup error).
+pub fn render_ssl_base(listen: bool) -> String {
+    let mut s = format!(
+        "{MARKER}\r\n\r\n<IfModule !ssl_module>\r\n    LoadModule ssl_module modules/mod_ssl.so\r\n</IfModule>\r\n<IfModule !socache_shmcb_module>\r\n    LoadModule socache_shmcb_module modules/mod_socache_shmcb.so\r\n</IfModule>\r\n"
+    );
+    if listen {
+        s += "Listen 443\r\n";
+    }
+    s += "SSLSessionCache \"shmcb:logs/ssl_scache(512000)\"\r\n";
+    s
+}
+
+/// True when an Apache config already listens on 443 (pure).
+pub fn listens_443(conf: &str) -> bool {
+    conf.lines().any(|l| {
+        let t = l.trim();
+        let mut parts = t.split_whitespace();
+        parts.next().is_some_and(|w| w.eq_ignore_ascii_case("listen")) && parts.next().is_some_and(|a| a == "443" || a.ends_with(":443"))
+    })
+}
+
 /// Everything the vhost directory should hold for `sites` (file name -> content). `php_of`
-/// gives a site's pinned PHP folder, if any.
+/// gives a site's pinned PHP folder; `ssl_of` its (certificate, key) for a :443 block.
 pub fn desired_vhosts(
     sites: &[Found],
     mode: Mode,
-    root: &Path,
     www: &Path,
     port: u16,
     php_of: &dyn Fn(&str) -> Option<PathBuf>,
+    ssl_of: &dyn Fn(&Found) -> Option<(PathBuf, PathBuf)>,
 ) -> Vec<(String, String)> {
-    let crt = root.join("etc").join("ssl").join("laragon.crt");
-    let key = root.join("etc").join("ssl").join("laragon.key");
-    let ssl = (mode == Mode::Laragon && crt.is_file() && key.is_file()).then_some((crt.as_path(), key.as_path()));
     let mut out: Vec<(String, String)> = sites
         .iter()
-        .map(|s| (vhost_file_name(&s.domain), render_vhost(&s.domain, &s.doc_root, port, php_of(&s.name).as_deref(), ssl)))
+        .map(|s| {
+            let ssl = ssl_of(s);
+            let ssl_ref = ssl.as_ref().map(|(c, k)| (c.as_path(), k.as_path()));
+            (vhost_file_name(&s.domain), render_vhost(&s.domain, &s.doc_root, port, php_of(&s.name).as_deref(), ssl_ref))
+        })
         .collect();
     if mode == Mode::Standalone && !sites.is_empty() {
         out.insert(0, (DEFAULT_VHOST_FILE.to_string(), render_default(www, port)));
@@ -366,11 +393,27 @@ mod tests {
             laravel: false,
         }];
         let none = |_: &str| None;
-        let s = desired_vhosts(&sites, Mode::Standalone, Path::new("C:/nowhere"), Path::new("C:/w"), 80, &none);
+        let no_ssl = |_: &Found| None;
+        let s = desired_vhosts(&sites, Mode::Standalone, Path::new("C:/w"), 80, &none, &no_ssl);
         assert_eq!(s[0].0, DEFAULT_VHOST_FILE);
         assert!(s[0].1.contains("ServerName localhost") && s[0].1.contains("DocumentRoot \"C:/w\""));
-        let l = desired_vhosts(&sites, Mode::Laragon, Path::new("C:/nowhere"), Path::new("C:/w"), 80, &none);
+        let l = desired_vhosts(&sites, Mode::Laragon, Path::new("C:/w"), 80, &none, &no_ssl);
         assert_eq!(l.len(), 1, "Laragon ships its own 00-default.conf");
-        assert!(desired_vhosts(&[], Mode::Standalone, Path::new("C:/n"), Path::new("C:/w"), 80, &none).is_empty());
+        assert!(desired_vhosts(&[], Mode::Standalone, Path::new("C:/w"), 80, &none, &no_ssl).is_empty());
+        let ssl = |f: &Found| Some((PathBuf::from(format!("C:/c/{}.crt", f.domain)), PathBuf::from("C:/c/k")));
+        let h = desired_vhosts(&sites, Mode::Standalone, Path::new("C:/w"), 80, &none, &ssl);
+        assert!(h[1].1.contains("SSLCertificateFile      \"C:/c/a.test.crt\""));
+    }
+
+    #[test]
+    fn ssl_base_and_listen_detection() {
+        assert!(listens_443("Listen 80\r\nListen 443\r\n"));
+        assert!(listens_443("  listen 0.0.0.0:443"));
+        assert!(!listens_443("Listen 80\n# Listen 443\nListen 4433"));
+        assert!(render_ssl_base(true).contains("\r\nListen 443\r\n"));
+        assert!(!render_ssl_base(false).contains("Listen"));
+        let mut names = vec![vhost_file_name("a.test"), SSL_BASE_FILE.to_string(), DEFAULT_VHOST_FILE.to_string()];
+        names.sort();
+        assert_eq!(names, [DEFAULT_VHOST_FILE, SSL_BASE_FILE, "00-kiln.a.test.conf"], "mod_ssl loads before any vhost uses it");
     }
 }

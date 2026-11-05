@@ -215,6 +215,10 @@ pub struct SiteProc {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SitesState {
+    /// Sites also answer on https:// (Kiln's local CA).
+    pub https: bool,
+    /// With HTTPS on: whether Windows trusts Kiln's CA for this user.
+    pub ca_trusted: Option<bool>,
     pub tld: String,
     pub dir: String,
     pub dir_exists: bool,

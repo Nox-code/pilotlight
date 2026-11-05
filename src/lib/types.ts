@@ -51,6 +51,8 @@ export interface Prefs {
   sitesTld: string;
   /** Folder whose subfolders are sites; empty = {root}\www. */
   sitesDir: string;
+  /** Sites also answer on https:// (managed from the Sites page). */
+  sitesHttps: boolean;
   /** "Open terminal" program. */
   terminal: 'powershell' | 'pwsh' | 'cmd';
   /** Windows notification when a running service crashes while Kiln is hidden. */
@@ -184,6 +186,10 @@ export interface SiteProc {
   log: LogSource;
 }
 export interface SitesState {
+  /** Sites also answer on https:// (Kiln's local CA). */
+  https: boolean;
+  /** With HTTPS on: whether Windows trusts Kiln's CA for this user. */
+  caTrusted: boolean | null;
   tld: string;
   dir: string;
   dirExists: boolean;
