@@ -34,6 +34,17 @@ export interface AppConfig {
   scriptsDir: string;
   logsDir: string;
   backupsDir: string;
+  prefs: Prefs;
+}
+
+/** `prefs` in kiln.json (Settings). */
+export interface Prefs {
+  /** The window close button hides Kiln to the tray (true) or quits it (false). */
+  closeToTray: boolean;
+  /** On quit, also kill orphan stack processes under the root (PATH untouched). */
+  killStackOnQuit: boolean;
+  /** A theme id from src/lib/themes.ts. */
+  theme: string;
 }
 
 /** id = "<service>:<logId>"; "<service>:console" is always present. */

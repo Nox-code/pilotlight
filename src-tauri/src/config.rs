@@ -75,6 +75,40 @@ pub struct KilnJson {
     /// Service/php name -> chosen version folder.
     #[serde(default)]
     pub versions: BTreeMap<String, String>,
+    /// App behaviour and look (Settings page).
+    #[serde(default)]
+    pub prefs: Prefs,
+}
+
+/// Themes Kiln ships: `(id, is_light, window background)`. Mirrors src/lib/themes.ts and the
+/// `[data-theme]` blocks in src/app.css. The first one is the default.
+pub const THEMES: &[(&str, bool, (u8, u8, u8))] = &[("soot", false, (0x13, 0x11, 0x10)), ("porcelain", true, (0xf4, 0xef, 0xe8))];
+
+/// User preferences persisted under `prefs` in kiln.json. Missing fields take the defaults.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Prefs {
+    /// The window close button hides Kiln to the tray (true) or quits it (false).
+    pub close_to_tray: bool,
+    /// On quit, also kill orphan stack processes under the root (like Nuke, PATH untouched).
+    /// Services Kiln started always stop with it.
+    pub kill_stack_on_quit: bool,
+    /// One of [`THEMES`]; unknown ids fall back to the default.
+    pub theme: String,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self { close_to_tray: true, kill_stack_on_quit: false, theme: THEMES[0].0.to_string() }
+    }
+}
+
+impl Prefs {
+    /// `(is_light, background)` of the chosen theme, falling back to the default theme.
+    pub fn theme_look(&self) -> (bool, (u8, u8, u8)) {
+        let t = THEMES.iter().find(|t| t.0 == self.theme).unwrap_or(&THEMES[0]);
+        (t.1, t.2)
+    }
 }
 
 impl KilnJson {
@@ -99,7 +133,7 @@ pub fn load_from(config_file: &Path, first_run: &Path) -> Result<KilnJson, CmdEr
     match std::fs::read_to_string(config_file) {
         Ok(text) => parse(&text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            Ok(KilnJson { root: first_run_root(first_run).unwrap_or_default(), versions: BTreeMap::new() })
+            Ok(KilnJson { root: first_run_root(first_run).unwrap_or_default(), versions: BTreeMap::new(), prefs: Default::default() })
         }
         Err(e) => Err(e.into()),
     }
@@ -168,6 +202,7 @@ pub fn to_wire(paths: &AppPaths, cfg: &KilnJson) -> AppConfig {
         scripts_dir: s(&paths.scripts),
         logs_dir: s(&paths.logs),
         backups_dir: s(&paths.backups),
+        prefs: cfg.prefs.clone(),
     }
 }
 
@@ -237,13 +272,26 @@ mod tests {
     fn save_then_load_round_trips_and_existing_file_wins() {
         let dir = tempfile::tempdir().unwrap();
         let cfg_file = dir.path().join("sub").join("kiln.json");
-        let mut c = KilnJson { root: "C:\\kiln".into(), versions: BTreeMap::new() };
+        let mut c = KilnJson { root: "C:\\kiln".into(), versions: BTreeMap::new(), prefs: Default::default() };
         c.versions.insert("php".into(), "php-8.4.8".into());
         save_to(&cfg_file, &c).unwrap();
         let again = load_from(&cfg_file, dir.path()).unwrap();
         assert_eq!(again, c);
         let text = std::fs::read_to_string(&cfg_file).unwrap();
         assert!(text.contains("\"versions\""));
+    }
+
+    #[test]
+    fn prefs_default_when_missing_and_partial() {
+        let c = parse("{\"root\":\"C:/x\"}").unwrap();
+        assert_eq!(c.prefs, Prefs::default());
+        assert!(c.prefs.close_to_tray && !c.prefs.kill_stack_on_quit);
+        let c = parse("{\"prefs\":{\"closeToTray\":false}}").unwrap();
+        assert!(!c.prefs.close_to_tray);
+        assert_eq!(c.prefs.theme, "soot");
+        let unknown = Prefs { theme: "nope".into(), ..Prefs::default() };
+        assert_eq!(unknown.theme_look(), (false, (0x13, 0x11, 0x10)));
+        assert!(Prefs { theme: "porcelain".into(), ..Prefs::default() }.theme_look().0);
     }
 
     #[test]

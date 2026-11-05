@@ -6,7 +6,8 @@
   import { php } from '../lib/stores/php.svelte';
   import { services } from '../lib/stores/services.svelte';
   import { toasts } from '../lib/stores/toasts.svelte';
-  import type { AppConfig } from '../lib/types';
+  import { applyTheme, themes } from '../lib/themes';
+  import type { AppConfig, Prefs } from '../lib/types';
 
   let config = $state<AppConfig | null>(null);
   let loadError = $state<string | null>(null);
@@ -60,6 +61,27 @@
       rootError = errorMessage(e);
     } finally {
       saving = false;
+    }
+  }
+
+  let savingPrefs = $state(false);
+
+  /** Saves one changed preference; on failure the UI snaps back to what kiln.json holds. */
+  async function savePrefs(patch: Partial<Prefs>) {
+    if (!config) return;
+    const before = config.prefs;
+    const next = { ...before, ...patch };
+    config.prefs = next;
+    if (patch.theme) applyTheme(patch.theme);
+    savingPrefs = true;
+    try {
+      config = await api.setPrefs(next);
+    } catch (e) {
+      if (config) config.prefs = before;
+      applyTheme(before.theme);
+      toasts.push('error', `Save settings: ${errorMessage(e)}`);
+    } finally {
+      savingPrefs = false;
     }
   }
 
@@ -147,6 +169,86 @@
           {/if}
         </p>
       </form>
+    </section>
+
+    <section aria-labelledby="behaviour-h">
+      <h2 id="behaviour-h" class="mb-2 text-lg">Closing Kiln</h2>
+      <fieldset class="flex flex-col gap-1 rounded-panel border border-line bg-card p-4" disabled={savingPrefs}>
+        <legend class="sr-only">When you close the window</legend>
+        <p class="mb-1 text-muted">When you close the window:</p>
+        <label class="flex items-start gap-2.5 py-1">
+          <input
+            type="radio"
+            name="close"
+            class="mt-1 size-4 accent-accent"
+            checked={config.prefs.closeToTray}
+            onchange={() => savePrefs({ closeToTray: true })}
+          />
+          <span>
+            Keep running in the tray
+            <span class="block text-xs text-faint">Services keep running. Quit from the tray icon menu.</span>
+          </span>
+        </label>
+        <label class="flex items-start gap-2.5 py-1">
+          <input
+            type="radio"
+            name="close"
+            class="mt-1 size-4 accent-accent"
+            checked={!config.prefs.closeToTray}
+            onchange={() => savePrefs({ closeToTray: false })}
+          />
+          <span>
+            Quit Kiln
+            <span class="block text-xs text-faint">Same as Quit in the tray menu.</span>
+          </span>
+        </label>
+        <div class="my-2 border-t border-line"></div>
+        <label class="flex items-start gap-2.5 py-1">
+          <input
+            type="checkbox"
+            class="mt-1 size-4 accent-danger"
+            checked={config.prefs.killStackOnQuit}
+            onchange={(e) => savePrefs({ killStackOnQuit: e.currentTarget.checked })}
+          />
+          <span>
+            Kill the whole stack when Kiln quits
+            <span class="block text-xs text-faint">
+              Services Kiln started always stop when it quits. This also kills stack processes it did not start,
+              like Nuke does, but leaves your PATH alone.
+            </span>
+          </span>
+        </label>
+      </fieldset>
+    </section>
+
+    <section aria-labelledby="theme-h">
+      <h2 id="theme-h" class="mb-2 text-lg">Theme</h2>
+      <div class="grid grid-cols-2 gap-3" role="radiogroup" aria-labelledby="theme-h">
+        {#each themes as t (t.id)}
+          {@const active = config.prefs.theme === t.id}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={active}
+            disabled={savingPrefs}
+            data-theme={t.id}
+            class="flex flex-col gap-2 rounded-panel border bg-surface p-3 text-left transition-colors {active
+              ? 'border-accent'
+              : 'border-line hover:border-faint'}"
+            onclick={() => !active && savePrefs({ theme: t.id })}
+          >
+            <span class="flex gap-1.5" aria-hidden="true">
+              <span class="h-5 flex-1 rounded-ctl bg-sidebar"></span>
+              <span class="h-5 flex-1 rounded-ctl bg-card"></span>
+              <span class="size-5 rounded-full bg-accent"></span>
+              <span class="size-5 rounded-full bg-ok"></span>
+              <span class="size-5 rounded-full bg-danger"></span>
+            </span>
+            <span class="font-medium text-fg">{t.label}</span>
+            <span class="text-xs text-muted">{t.description}</span>
+          </button>
+        {/each}
+      </div>
     </section>
 
     <section aria-labelledby="folders-h">

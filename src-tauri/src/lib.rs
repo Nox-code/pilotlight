@@ -24,12 +24,44 @@ use tauri::window::Color;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::config::AppPaths;
+use crate::config::{AppPaths, Prefs};
 use crate::state::AppState;
 
-/// Background colour token `soot` (#131110), matches src/app.css and index.html.
-const BG: Color = Color(0x13, 0x11, 0x10, 0xff);
+/// Applies a theme's light/dark title bar and background to a window.
+pub fn apply_window_theme(window: &tauri::WebviewWindow, prefs: &Prefs) {
+    let (light, (r, g, b)) = prefs.theme_look();
+    let _ = window.set_theme(Some(if light { tauri::Theme::Light } else { tauri::Theme::Dark }));
+    let _ = window.set_background_color(Some(Color(r, g, b, 0xff)));
+}
+
+static QUITTING: AtomicBool = AtomicBool::new(false);
+
+/// Quits Kiln (tray Quit, or the close button when `closeToTray` is off): hides the window,
+/// stops everything Kiln started and, with `killStackOnQuit`, kills orphan stack processes too
+/// (Nuke without the PATH edit). Runs off the UI thread; repeated calls are ignored.
+pub fn quit_app(app: &tauri::AppHandle) {
+    if QUITTING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
+    }
+    let app = app.clone();
+    let _ = std::thread::Builder::new().name("kiln-quit".into()).spawn(move || {
+        let state = app.state::<AppState>();
+        if state.cfg().prefs.kill_stack_on_quit {
+            if let Err(e) = ops::nuke::run(&state, false) {
+                eprintln!("kiln: kill stack on quit: {e}");
+            }
+        } else {
+            let listeners = crate::ports::listeners();
+            state.supervisor.stop_everything(&state.resolved(), &|p| listeners.get(&p).copied());
+        }
+        app.exit(0);
+    });
+}
 
 pub fn run() {
     // a second instance would fight the first over ports, jobs and kiln.json: leave quietly
@@ -44,6 +76,7 @@ pub fn run() {
                 eprintln!("kiln: cannot seed defaults: {e}");
             }
             let webview_dir = paths.webview.clone();
+            let (light, (r, g, b)) = cfg.prefs.theme_look();
             let state = AppState::new(paths, cfg);
             let handle = app.handle().clone();
             state.supervisor.set_on_change(move |statuses| {
@@ -55,17 +88,22 @@ pub fn run() {
                 .title("Kiln")
                 .inner_size(1240.0, 800.0)
                 .min_inner_size(960.0, 600.0)
-                .theme(Some(tauri::Theme::Dark))
-                .background_color(BG)
+                .theme(Some(if light { tauri::Theme::Light } else { tauri::Theme::Dark }))
+                .background_color(Color(r, g, b, 0xff))
                 .center()
                 .data_directory(webview_dir)
                 .build()?;
-            // the close button hides to the tray; Quit lives in the tray menu
+            // the close button hides to the tray, or quits when `closeToTray` is off
             let w = window.clone();
+            let handle = app.handle().clone();
             window.on_window_event(move |event| {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
-                    let _ = w.hide();
+                    if handle.state::<AppState>().cfg().prefs.close_to_tray {
+                        let _ = w.hide();
+                    } else {
+                        quit_app(&handle);
+                    }
                 }
             });
 
@@ -76,6 +114,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
             commands::set_root,
+            commands::set_prefs,
             commands::list_services,
             commands::get_statuses,
             commands::start_service,

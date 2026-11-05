@@ -14,6 +14,7 @@ import type {
   PhpProgress,
   PhpState,
   PhpSwitchReport,
+  Prefs,
   ScriptInfo,
   ScriptResult,
   ServiceInfo,
@@ -52,6 +53,7 @@ export function errorMessage(e: unknown): string {
 export const api = {
   getConfig: () => invoke<AppConfig>('get_config'),
   setRoot: (root: string) => invoke<AppConfig>('set_root', { root }),
+  setPrefs: (prefs: Prefs) => invoke<AppConfig>('set_prefs', { prefs }),
   listServices: () => invoke<ServiceInfo[]>('list_services'),
   getStatuses: () => invoke<ServiceStatus[]>('get_statuses'),
   startService: (name: string) => invoke<ServiceStatus>('start_service', { name }),

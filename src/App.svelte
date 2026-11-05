@@ -6,6 +6,7 @@
   import PhpSwitchDialog from './lib/components/PhpSwitchDialog.svelte';
   import Toasts from './lib/components/Toasts.svelte';
   import { api } from './lib/api';
+  import { applyTheme } from './lib/themes';
   import CommandPalette from './lib/palette/CommandPalette.svelte';
   import { monitor } from './lib/stores/monitor.svelte';
   import { nav, type View } from './lib/stores/nav.svelte';
@@ -33,6 +34,7 @@
     // first run / broken root: land on Settings so the user can choose the root folder
     api.getConfig().then(
       (c) => {
+        applyTheme(c.prefs.theme);
         if (!c.rootValid) nav.go('settings');
       },
       () => {},

@@ -1,5 +1,5 @@
 //! Tray icon and menu: Open Kiln, Start all, Stop all, Switch PHP submenu (check items,
-//! rebuilt after every switch), Quit (graceful stop of everything, then exit).
+//! rebuilt after every switch), Quit (see [`crate::quit_app`]).
 
 use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -77,12 +77,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
                 lifecycle::stop_all(&state);
             }
         }),
-        "quit" => spawn(move || {
-            let state = app.state::<AppState>();
-            let listeners = crate::ports::listeners();
-            state.supervisor.stop_everything(&state.resolved(), &|p| listeners.get(&p).copied());
-            app.exit(0);
-        }),
+        "quit" => crate::quit_app(&app),
         other => {
             if let Some(folder) = other.strip_prefix(PHP_PREFIX) {
                 let folder = folder.to_string();

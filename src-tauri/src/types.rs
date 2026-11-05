@@ -45,6 +45,7 @@ pub struct AppConfig {
     pub scripts_dir: String,
     pub logs_dir: String,
     pub backups_dir: String,
+    pub prefs: crate::config::Prefs,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -17,9 +17,10 @@
  * (ash), faint #6f665e (dust); accent #f2a14b (amber, heat), ok #86cfae running (celadon),
  * danger #e5604a (ember), info #7fb0d6 (slip). Each of accent/ok/danger has a -dim tint.
  *
- * Theming: a theme is one block that overrides those --color-* variables, e.g.
- *   :root[data-theme='porcelain'] { color-scheme: light; --color-surface: #f6f1ea; ... }
- * Components use only these tokens (no hex), so nothing else needs to change.
+ * Theming: a theme is one [data-theme='id'] block (below) overriding those --color-* variables;
+ * it also works on any element, which is how the Settings theme cards preview themselves.
+ * Components use only these tokens (no hex). To add a theme: add a block here, an entry in
+ * src/lib/themes.ts, and one in THEMES in src-tauri/src/config.rs (title bar + background).
  *
  * Spacing: 4px grid, 12 / 16 / 24 paddings, 10px radius for panels, 7px for controls.
  * Structure comes from one-pixel seams and tonal steps, not shadows.
@@ -93,6 +94,50 @@
       opacity: 0;
     }
   }
+}
+
+/* ---- themes ------------------------------------------------------------------------------ */
+
+/* The default (same values as @theme), so a soot preview card still looks right inside a
+   light window. */
+[data-theme='soot'] {
+  color-scheme: dark;
+  --color-surface: #131110;
+  --color-sidebar: #1a1715;
+  --color-card: #221e1b;
+  --color-card-hi: #2b2622;
+  --color-line: #342d28;
+  --color-fg: #ece5dc;
+  --color-muted: #a29789;
+  --color-faint: #6f665e;
+  --color-accent: #f2a14b;
+  --color-accent-dim: #3a2a18;
+  --color-ok: #86cfae;
+  --color-ok-dim: #1c2d26;
+  --color-danger: #e5604a;
+  --color-danger-dim: #38201b;
+  --color-info: #7fb0d6;
+}
+
+/* Porcelain: light. Unglazed bisque surfaces, iron-oxide amber, a deeper celadon. Every text
+   token is >= 4.5:1 on surface/card except faint (hints, ~3.5:1, as in soot). */
+[data-theme='porcelain'] {
+  color-scheme: light;
+  --color-surface: #f4efe8;
+  --color-sidebar: #ebe4da;
+  --color-card: #fbf8f4;
+  --color-card-hi: #efe8de;
+  --color-line: #ddd3c6;
+  --color-fg: #2a2420;
+  --color-muted: #665b52;
+  --color-faint: #857a70;
+  --color-accent: #9a510c;
+  --color-accent-dim: #f5e2cb;
+  --color-ok: #2d7656;
+  --color-ok-dim: #dbede3;
+  --color-danger: #b83b27;
+  --color-danger-dim: #f6dcd4;
+  --color-info: #2f6b96;
 }
 
 @layer base {

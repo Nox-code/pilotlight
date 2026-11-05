@@ -35,6 +35,26 @@ pub fn get_config(state: State<'_, AppState>) -> CmdResult<AppConfig> {
     Ok(config::to_wire(&state.paths, &state.cfg()))
 }
 
+/// Saves the Settings preferences and applies the theme to the window. Takes no op lock.
+#[tauri::command]
+pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, prefs: config::Prefs) -> CmdResult<AppConfig> {
+    if !config::THEMES.iter().any(|t| t.0 == prefs.theme) {
+        return Err(CmdError::invalid(format!("unknown theme: {}", prefs.theme)));
+    }
+    {
+        let mut cfg = state.cfg_mut();
+        let previous = std::mem::replace(&mut cfg.prefs, prefs);
+        if let Err(e) = config::save(&state.paths, &cfg) {
+            cfg.prefs = previous;
+            return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+        }
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        crate::apply_window_theme(&w, &state.cfg().prefs);
+    }
+    Ok(config::to_wire(&state.paths, &state.cfg()))
+}
+
 #[tauri::command]
 pub async fn set_root(app: AppHandle, root: String) -> CmdResult<AppConfig> {
     blocking(app, move |state| {
@@ -421,7 +441,7 @@ Version=php-8.4.0-nts
         }
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default() });
+        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default() });
         (root, home, state)
     }
 
