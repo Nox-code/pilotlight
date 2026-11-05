@@ -125,6 +125,24 @@ export interface PhpVersion {
   version: string;
   path: string;
   hasCgi: boolean;
+  /** php.ini exists in the folder. */
+  hasIni: boolean;
+}
+export interface PhpExtension {
+  name: string;
+  enabled: boolean;
+  /** ext\php_<name>.dll exists (false: enabled in php.ini but the DLL is missing). */
+  available: boolean;
+  /** Loaded with zend_extension= (opcache, xdebug). */
+  zend: boolean;
+}
+export interface PhpIniInfo {
+  folder: string;
+  path: string;
+  exists: boolean;
+  /** "development" and/or "production". */
+  templates: string[];
+  extensions: PhpExtension[];
 }
 export interface HookVersion {
   file: string;

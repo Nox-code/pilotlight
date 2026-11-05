@@ -272,6 +272,45 @@ pub async fn switch_php(app: AppHandle, folder: String) -> CmdResult<PhpSwitchRe
         .map_err(|e| CmdError::Io(format!("background task failed: {e}")))?
 }
 
+// ---- php.ini ------------------------------------------------------------------------------
+
+/// `{root}\bin\php\<folder>` after checking the name is a plain folder that exists.
+fn php_folder(state: &AppState, folder: &str) -> CmdResult<PathBuf> {
+    switch_php::check_folder_name(folder)?;
+    let dir = php::discover::php_root(&state.root()).join(folder);
+    if !dir.join("php.exe").is_file() {
+        return Err(CmdError::not_found(format!("no PHP in {}", dir.display())));
+    }
+    Ok(dir)
+}
+
+#[tauri::command]
+pub async fn php_ini_info(app: AppHandle, folder: String) -> CmdResult<PhpIniInfo> {
+    blocking(app, move |s| Ok(php::ini::info(&php_folder(s, &folder)?, &folder))).await
+}
+
+#[tauri::command]
+pub async fn create_php_ini(app: AppHandle, folder: String, template: String) -> CmdResult<PhpIniInfo> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        let dir = php_folder(s, &folder)?;
+        php::ini::create(&dir, &template)?;
+        Ok(php::ini::info(&dir, &folder))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_php_extension(app: AppHandle, folder: String, name: String, enabled: bool) -> CmdResult<PhpIniInfo> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        let dir = php_folder(s, &folder)?;
+        php::ini::toggle(&dir, &name, enabled, &s.paths.backups)?;
+        Ok(php::ini::info(&dir, &folder))
+    })
+    .await
+}
+
 fn apache_paths(state: &AppState) -> (Option<PathBuf>, PathBuf) {
     let main_config = state.resolved().into_iter().find(|s| s.name == "apache").and_then(|s| s.main_config);
     (main_config, php::apache_include::include_path(&state.root()))

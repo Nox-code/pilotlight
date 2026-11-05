@@ -5,6 +5,7 @@
   import Dialog from '../lib/components/Dialog.svelte';
   import EmptyState from '../lib/components/EmptyState.svelte';
   import Icon from '../lib/components/Icon.svelte';
+  import PhpIniPanel from '../lib/components/PhpIniPanel.svelte';
   import PhpStepper from '../lib/components/PhpStepper.svelte';
   import { monitor } from '../lib/stores/monitor.svelte';
   import { php, phpDrift } from '../lib/stores/php.svelte';
@@ -16,6 +17,7 @@
   let include = $state<ApacheIncludeStatus | null>(null);
   let addingInclude = $state(false);
   let includeAsk = $state(false);
+  let openIni = $state<string | null>(null);
   const laragonRunning = $derived(monitor.latest?.laragonRunning ?? false);
 
   const drift = $derived(php.state ? phpDrift(php.state) : []);
@@ -95,30 +97,48 @@
         <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card">
           {#each st.versions as v (v.folder)}
             {@const isActive = v.folder === st.selected}
-            <li class="flex items-center gap-4 px-4 py-3 {isActive ? 'bg-card-hi' : ''}">
-              <span class="w-1 self-stretch rounded-full {isActive ? 'bg-accent' : 'bg-transparent'}"></span>
-              <div class="min-w-0 flex-1">
-                <p class="flex items-center gap-2">
-                  <span class="text-lg font-semibold">PHP {v.version}</span>
-                  {#if isActive}
-                    <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">Active</span>
-                  {/if}
-                  {#if !v.hasCgi}
-                    <span class="rounded-full bg-danger-dim px-2 py-0.5 text-xs text-danger" title="php-cgi.exe is missing">
-                      No php-cgi
-                    </span>
-                  {/if}
-                </p>
-                <p class="mono truncate text-xs text-faint" title={v.path}>{v.folder}</p>
+            <li class={isActive ? 'bg-card-hi' : ''}>
+              <div class="flex items-center gap-4 px-4 py-3">
+                <span class="w-1 self-stretch rounded-full {isActive ? 'bg-accent' : 'bg-transparent'}"></span>
+                <div class="min-w-0 flex-1">
+                  <p class="flex items-center gap-2">
+                    <span class="text-lg font-semibold">PHP {v.version}</span>
+                    {#if isActive}
+                      <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">Active</span>
+                    {/if}
+                    {#if !v.hasIni}
+                      <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent" title="PHP runs without extensions">
+                        No php.ini
+                      </span>
+                    {/if}
+                    {#if !v.hasCgi}
+                      <span class="rounded-full bg-danger-dim px-2 py-0.5 text-xs text-danger" title="php-cgi.exe is missing">
+                        No php-cgi
+                      </span>
+                    {/if}
+                  </p>
+                  <p class="mono truncate text-xs text-faint" title={v.path}>{v.folder}</p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={openIni === v.folder}
+                  onclick={() => (openIni = openIni === v.folder ? null : v.folder)}
+                >
+                  {v.hasIni ? 'Extensions' : 'Set up php.ini'}
+                </Button>
+                <Button
+                  variant={isActive ? 'ghost' : 'secondary'}
+                  disabled={isActive || stack.busy || !v.hasCgi || laragonRunning}
+                  title={!v.hasCgi ? 'php-cgi.exe is missing' : laragonRunning ? 'Close Laragon first' : undefined}
+                  onclick={() => php.requestSwitch(v.folder)}
+                >
+                  {isActive ? 'In use' : 'Switch'}
+                </Button>
               </div>
-              <Button
-                variant={isActive ? 'ghost' : 'secondary'}
-                disabled={isActive || stack.busy || !v.hasCgi || laragonRunning}
-                title={!v.hasCgi ? 'php-cgi.exe is missing' : laragonRunning ? 'Close Laragon first' : undefined}
-                onclick={() => php.requestSwitch(v.folder)}
-              >
-                {isActive ? 'In use' : 'Switch'}
-              </Button>
+              {#if openIni === v.folder}
+                <PhpIniPanel folder={v.folder} active={isActive} />
+              {/if}
             </li>
           {/each}
         </ul>

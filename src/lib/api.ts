@@ -12,6 +12,7 @@ import type {
   NukeReport,
   PhpDone,
   PhpProgress,
+  PhpIniInfo,
   PhpState,
   PhpSwitchReport,
   Prefs,
@@ -65,6 +66,10 @@ export const api = {
   setServiceVersion: (name: string, folder: string) => invoke<ServiceInfo>('set_service_version', { name, folder }),
   listPhpVersions: () => invoke<PhpState>('list_php_versions'),
   switchPhp: (folder: string) => invoke<PhpSwitchReport>('switch_php', { folder }),
+  phpIniInfo: (folder: string) => invoke<PhpIniInfo>('php_ini_info', { folder }),
+  createPhpIni: (folder: string, template: string) => invoke<PhpIniInfo>('create_php_ini', { folder, template }),
+  setPhpExtension: (folder: string, name: string, enabled: boolean) =>
+    invoke<PhpIniInfo>('set_php_extension', { folder, name, enabled }),
   apacheIncludeStatus: () => invoke<ApacheIncludeStatus>('apache_include_status'),
   ensureApacheInclude: () => invoke<ApacheIncludeStatus>('ensure_apache_include'),
   previewNuke: () => invoke<NukePreview>('preview_nuke'),

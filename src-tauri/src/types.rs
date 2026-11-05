@@ -152,6 +152,30 @@ pub struct PhpVersion {
     pub version: String,
     pub path: String,
     pub has_cgi: bool,
+    /// `php.ini` exists in the folder.
+    pub has_ini: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PhpExtension {
+    pub name: String,
+    pub enabled: bool,
+    /// `ext\php_<name>.dll` exists (false: enabled in php.ini but the DLL is missing).
+    pub available: bool,
+    /// Loaded with `zend_extension=` (opcache, xdebug).
+    pub zend: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhpIniInfo {
+    pub folder: String,
+    pub path: String,
+    pub exists: bool,
+    /// Templates present: "development" and/or "production".
+    pub templates: Vec<String>,
+    pub extensions: Vec<PhpExtension>,
 }
 
 #[derive(Debug, Clone, Serialize)]

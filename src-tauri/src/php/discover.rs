@@ -48,6 +48,7 @@ pub fn discover(root: &Path) -> Vec<PhpVersion> {
             PhpVersion {
                 version: parse_version(&folder),
                 has_cgi: path.join("php-cgi.exe").is_file(),
+                has_ini: path.join("php.ini").is_file(),
                 path: path.to_string_lossy().into_owned(),
                 folder,
             }
