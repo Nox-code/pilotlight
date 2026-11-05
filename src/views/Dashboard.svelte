@@ -2,12 +2,11 @@
   import { onMount } from 'svelte';
   import { api } from '../lib/api';
   import Banner from '../lib/components/Banner.svelte';
-  import Button from '../lib/components/Button.svelte';
   import EmptyState from '../lib/components/EmptyState.svelte';
+  import StackBar from '../lib/components/StackBar.svelte';
   import ServiceCard from '../lib/components/ServiceCard.svelte';
   import { monitor } from '../lib/stores/monitor.svelte';
   import { services } from '../lib/stores/services.svelte';
-  import { stack } from '../lib/stores/stack.svelte';
   import type { Mode } from '../lib/types';
 
   let mode = $state<Mode | null>(null);
@@ -30,15 +29,9 @@
     </Banner>
   {/if}
 
-  <div class="flex items-center gap-2">
-    <Button variant="primary" icon="play" disabled={laragonRunning || stack.busy} onclick={() => services.startAll()}>
-      Start all
-    </Button>
-    <Button icon="stop" disabled={stack.busy} onclick={() => services.stopAll()}>Stop all</Button>
-    <Button icon="restart" disabled={laragonRunning || stack.busy} onclick={() => services.restartAll()}>
-      Restart all
-    </Button>
-  </div>
+  {#if services.loaded && visible.length > 0}
+    <StackBar {visible} {laragonRunning} />
+  {/if}
 
   {#if !services.loaded}
     <p class="text-muted" aria-live="polite">Loading services...</p>

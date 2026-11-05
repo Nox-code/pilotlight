@@ -11,7 +11,6 @@
   import { monitor } from './lib/stores/monitor.svelte';
   import { nav, type View } from './lib/stores/nav.svelte';
   import { services } from './lib/stores/services.svelte';
-  import { stack } from './lib/stores/stack.svelte';
   import Dashboard from './views/Dashboard.svelte';
   import Logs from './views/Logs.svelte';
   import Monitor from './views/Monitor.svelte';
@@ -94,9 +93,6 @@
       <h1 class="text-xl">{title}</h1>
       <div class="flex items-center gap-2">
         <Button variant="ghost" icon="search" onclick={() => nav.togglePalette()}>Commands</Button>
-        <Button variant="danger" icon="flame" disabled={stack.busy && !nav.nukeRunning} onclick={() => (nav.nukeOpen = true)}>
-          Nuke
-        </Button>
       </div>
     </header>
 
