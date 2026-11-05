@@ -679,6 +679,51 @@ run = "echo after"
         assert!(run(&state, "chain", &Target::default(), &HashMap::new(), "t2", &|_| {}).is_err(), "site actions need a site");
     }
 
+    /// Live, CHANGES the site: runs the listed actions on a throwaway site in a scratch sites folder.
+    /// `KILN_LIVE_HOME=<scratch home with services\> KILN_LIVE_SITES=<scratch www> KILN_LIVE_SITE=<name>
+    /// KILN_LIVE_ACTIONS=id,id [KILN_LIVE_MYSQL=1 starts MySQL first] cargo test live_run_actions -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_run_actions() {
+        use crate::config::{AppPaths, KilnJson};
+        let home = PathBuf::from(std::env::var("KILN_LIVE_HOME").unwrap());
+        let paths = AppPaths::from_home(home, false);
+        let mut cfg = KilnJson { root: "C:\\laragon".into(), ..Default::default() };
+        cfg.versions.insert("php".into(), "php-8.4.27-nts-Win32-vs17-x64".into());
+        cfg.versions.insert("mysql".into(), "mysql-8.3.0-winx64".into());
+        cfg.prefs.sites_dir = std::env::var("KILN_LIVE_SITES").unwrap();
+        let state = AppState::new(paths, cfg);
+        if std::env::var("KILN_LIVE_MYSQL").is_ok() {
+            println!("start mysql: {:?}", crate::ops::lifecycle::start(&state, "mysql").map(|s| s.state));
+            let t = Instant::now();
+            while !matches!(state.supervisor.status("mysql").state, crate::types::ServiceState::Running) && t.elapsed() < Duration::from_secs(60) {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        }
+        let site = Target { site: Some(std::env::var("KILN_LIVE_SITE").unwrap()), service: None };
+        for id in std::env::var("KILN_LIVE_ACTIONS").unwrap().split(',') {
+            let target = match id {
+                "mysql-backup" => Target { site: None, service: Some("mysql".into()) },
+                "apache-test-config" => Target { site: None, service: Some("apache".into()) },
+                _ => site.clone(),
+            };
+            let r = run(&state, id, &target, &HashMap::new(), id, &|_| {});
+            match r {
+                Ok(r) => {
+                    println!("== {id}: ok={} in {} ms", r.ok, r.millis);
+                    for s in &r.steps {
+                        println!("   {:8} {} {}", s.status, s.title, s.reason.clone().unwrap_or_default());
+                    }
+                    if !r.ok {
+                        println!("{}", r.log);
+                    }
+                }
+                Err(e) => println!("== {id}: error {e}"),
+            }
+        }
+        let _ = crate::ops::lifecycle::stop(&state, "mysql");
+    }
+
     /// Live, read-only: `KILN_LIVE_HOME=<scratch> cargo test live_actions -- --ignored --nocapture`
     #[test]
     #[ignore]
