@@ -55,6 +55,10 @@ export interface Prefs {
   terminal: 'powershell' | 'pwsh' | 'cmd';
   /** Windows notification when a running service crashes while Kiln is hidden. */
   notifyCrash: boolean;
+  /** Start every enabled service when Kiln opens. */
+  startOnLaunch: boolean;
+  /** Start Kiln (hidden in the tray) when signing in to Windows. */
+  launchAtLogin: boolean;
 }
 export interface CrashNotice {
   name: string;

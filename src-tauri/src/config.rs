@@ -113,6 +113,10 @@ pub struct Prefs {
     pub terminal: String,
     /// Windows notification when a running service crashes while Kiln is hidden.
     pub notify_crash: bool,
+    /// Start every enabled service when Kiln opens.
+    pub start_on_launch: bool,
+    /// Kiln starts (hidden in the tray) when you sign in to Windows (HKCU Run value).
+    pub launch_at_login: bool,
 }
 
 impl Default for Prefs {
@@ -123,6 +127,8 @@ impl Default for Prefs {
             sites_dir: String::new(),
             terminal: "powershell".to_string(),
             notify_crash: true,
+            start_on_launch: false,
+            launch_at_login: false,
         }
     }
 }

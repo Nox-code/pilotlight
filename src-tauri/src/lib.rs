@@ -89,6 +89,42 @@ fn tray_hint_once(app: &tauri::AppHandle) {
     }
 }
 
+/// Keeps the login entry pointing at this exe (a portable Kiln may have moved) and, when asked,
+/// starts every enabled service in the background.
+fn startup_tasks(app: &tauri::AppHandle) {
+    let prefs = app.state::<AppState>().cfg().prefs;
+    if prefs.launch_at_login {
+        let state = app.state::<AppState>();
+        if let Ok(exe) = std::env::current_exe() {
+            if let Err(e) = util::autostart::set(true, &exe, &state.paths.backups) {
+                eprintln!("kiln: cannot refresh the login entry: {e}");
+            }
+        }
+    }
+    if prefs.start_on_launch {
+        let handle = app.clone();
+        let _ = std::thread::Builder::new().name("kiln-autostart".into()).spawn(move || {
+            let state = handle.state::<AppState>();
+            if !config::validate_root(&state.root()) {
+                return;
+            }
+            let Ok(_op) = state.try_op() else { return };
+            let report = ops::lifecycle::start_all(&state);
+            let failed: Vec<String> = report.results.iter().filter(|r| !r.ok).map(|r| r.name.clone()).collect();
+            if !failed.is_empty() {
+                use tauri_plugin_notification::NotificationExt;
+                let _ = handle
+                    .notification()
+                    .builder()
+                    .title("Kiln could not start everything")
+                    .body(format!("Not started: {}. Open Kiln for details.", failed.join(", ")))
+                    .show();
+            }
+            tray::refresh(&handle);
+        });
+    }
+}
+
 pub fn run() {
     // a second instance would fight the first over ports, jobs and kiln.json: leave quietly
     let Ok(_single_instance) = util::win::SingleInstance::acquire("Local\\dev.kiln.manager") else {
@@ -111,8 +147,11 @@ pub fn run() {
             });
             app.manage(state);
 
+            // started by the Windows login entry: stay in the tray until the user opens the window
+            let start_hidden = std::env::args().any(|a| a == util::autostart::TRAY_ARG);
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title("Kiln")
+                .visible(!start_hidden)
                 .inner_size(1240.0, 800.0)
                 .min_inner_size(960.0, 600.0)
                 .theme(Some(if light { tauri::Theme::Light } else { tauri::Theme::Dark }))
@@ -137,6 +176,7 @@ pub fn run() {
 
             tray::init(app.handle())?;
             ops::monitor_loop::spawn(app.handle().clone());
+            startup_tasks(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

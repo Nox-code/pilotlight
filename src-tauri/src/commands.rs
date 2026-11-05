@@ -50,6 +50,10 @@ pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::
     if !crate::ops::sites::TERMINALS.contains(&prefs.terminal.as_str()) {
         return Err(CmdError::invalid(format!("unknown terminal: {}", prefs.terminal)));
     }
+    if prefs.launch_at_login != state.cfg().prefs.launch_at_login {
+        let exe = std::env::current_exe().map_err(|e| CmdError::Io(format!("cannot find kiln.exe: {e}")))?;
+        crate::util::autostart::set(prefs.launch_at_login, &exe, &state.paths.backups)?;
+    }
     {
         let mut cfg = state.cfg_mut();
         prefs.tray_hint_shown |= cfg.prefs.tray_hint_shown;

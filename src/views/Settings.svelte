@@ -215,6 +215,49 @@
       </p>
     </section>
 
+    <section aria-labelledby="startup-h">
+      <h2 id="startup-h" class="mb-2 text-lg">Startup and alerts</h2>
+      <fieldset class="flex flex-col gap-1 rounded-panel border border-line bg-card p-4" disabled={savingPrefs}>
+        <legend class="sr-only">Startup and alerts</legend>
+        <label class="flex items-start gap-2.5 py-1">
+          <input
+            type="checkbox"
+            class="mt-1 size-4 accent-accent"
+            checked={config.prefs.launchAtLogin}
+            onchange={(e) => savePrefs({ launchAtLogin: e.currentTarget.checked })}
+          />
+          <span>
+            Start Kiln when I sign in to Windows
+            <span class="block text-xs text-faint">Kiln opens hidden in the tray. Stored in your user's Run key (HKCU).</span>
+          </span>
+        </label>
+        <label class="flex items-start gap-2.5 py-1">
+          <input
+            type="checkbox"
+            class="mt-1 size-4 accent-accent"
+            checked={config.prefs.startOnLaunch}
+            onchange={(e) => savePrefs({ startOnLaunch: e.currentTarget.checked })}
+          />
+          <span>
+            Start all services when Kiln opens
+            <span class="block text-xs text-faint">Same as Start all. Skipped while Laragon is running.</span>
+          </span>
+        </label>
+        <label class="flex items-start gap-2.5 py-1">
+          <input
+            type="checkbox"
+            class="mt-1 size-4 accent-accent"
+            checked={config.prefs.notifyCrash}
+            onchange={(e) => savePrefs({ notifyCrash: e.currentTarget.checked })}
+          />
+          <span>
+            Notify me when a service crashes
+            <span class="block text-xs text-faint">A Windows notification while Kiln is hidden; inside Kiln you always get a message.</span>
+          </span>
+        </label>
+      </fieldset>
+    </section>
+
     <section aria-labelledby="behaviour-h">
       <h2 id="behaviour-h" class="mb-2 text-lg">Closing Kiln</h2>
       <fieldset class="flex flex-col gap-1 rounded-panel border border-line bg-card p-4" disabled={savingPrefs}>
