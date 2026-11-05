@@ -5,6 +5,7 @@
   import Icon from '../lib/components/Icon.svelte';
   import { php } from '../lib/stores/php.svelte';
   import { services } from '../lib/stores/services.svelte';
+  import { sites } from '../lib/stores/sites.svelte';
   import { toasts } from '../lib/stores/toasts.svelte';
   import { applyTheme, themes } from '../lib/themes';
   import type { AppConfig, Prefs } from '../lib/types';
@@ -169,6 +170,49 @@
           {/if}
         </p>
       </form>
+    </section>
+
+    <section aria-labelledby="sites-h">
+      <h2 id="sites-h" class="mb-2 text-lg">Sites and terminal</h2>
+      <fieldset class="grid grid-cols-[10rem_1fr] items-center gap-x-4 gap-y-3 rounded-panel border border-line bg-card p-4" disabled={savingPrefs}>
+        <legend class="sr-only">Sites and terminal</legend>
+        <label for="tld" class="text-muted">Domain ending</label>
+        <div class="flex items-center gap-2">
+          <span class="mono text-faint">site.</span>
+          <input
+            id="tld"
+            class="mono h-9 w-40 rounded-ctl border border-line bg-surface px-3 text-fg"
+            value={config.prefs.sitesTld}
+            spellcheck="false"
+            aria-describedby="tld-hint"
+            onchange={(e) => savePrefs({ sitesTld: e.currentTarget.value }).then(() => sites.refresh())}
+          />
+          <span id="tld-hint" class="text-xs text-faint">.test is the safe default. .dev, .app and .local are refused.</span>
+        </div>
+        <label for="sites-dir" class="text-muted">Sites folder</label>
+        <input
+          id="sites-dir"
+          class="mono h-9 rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
+          value={config.prefs.sitesDir}
+          placeholder="{config.root || 'root'}\www (default)"
+          spellcheck="false"
+          onchange={(e) => savePrefs({ sitesDir: e.currentTarget.value }).then(() => sites.refresh())}
+        />
+        <label for="terminal" class="text-muted">Terminal</label>
+        <select
+          id="terminal"
+          class="h-9 w-60 rounded-ctl border border-line bg-surface px-2.5 text-fg"
+          value={config.prefs.terminal}
+          onchange={(e) => savePrefs({ terminal: e.currentTarget.value as Prefs['terminal'] })}
+        >
+          <option value="powershell">Windows PowerShell</option>
+          <option value="pwsh">PowerShell 7 (pwsh)</option>
+          <option value="cmd">Command Prompt</option>
+        </select>
+      </fieldset>
+      <p class="mt-2 text-xs text-faint">
+        Changing the domain ending takes effect on the Sites page after Apply (Apache vhosts and the hosts file).
+      </p>
     </section>
 
     <section aria-labelledby="behaviour-h">

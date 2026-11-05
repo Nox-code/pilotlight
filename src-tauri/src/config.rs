@@ -105,11 +105,22 @@ pub struct Prefs {
     /// The one-time "still running in the tray" notification has been shown. Set by the
     /// backend only; `set_prefs` keeps the stored value.
     pub tray_hint_shown: bool,
+    /// Sites are `http://<folder>.<sites_tld>`.
+    pub sites_tld: String,
+    /// Folder whose subfolders are sites; empty = `{root}\www`.
+    pub sites_dir: String,
+    /// "Open terminal" program: one of `ops::sites::TERMINALS`.
+    pub terminal: String,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { close_to_tray: true, kill_stack_on_quit: false, theme: THEMES[0].0.to_string(), tray_hint_shown: false }
+        Self { close_to_tray: true, kill_stack_on_quit: false, theme: THEMES[0].0.to_string(),
+            tray_hint_shown: false,
+            sites_tld: crate::sites::DEFAULT_TLD.to_string(),
+            sites_dir: String::new(),
+            terminal: "powershell".to_string(),
+        }
     }
 }
 

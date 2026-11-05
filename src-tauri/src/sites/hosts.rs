@@ -1,0 +1,131 @@
+//! The Windows hosts file. Kiln owns one block between [`BEGIN`] and [`END`] and never edits
+//! anything outside it. Writing needs admin rights, so the new file is prepared in KILN_HOME and
+//! copied over the real one by an elevated `cmd /c copy` (one UAC prompt, only when the block
+//! actually changes).
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use crate::error::CmdError;
+
+pub const BEGIN: &str = "# kiln begin (managed by Kiln's Sites page, do not edit)";
+pub const END: &str = "# kiln end";
+
+pub fn hosts_path() -> PathBuf {
+    crate::util::win::system_dir().join("drivers").join("etc").join("hosts")
+}
+
+/// Text with Kiln's block removed (pure). Returns `(outside, inside_names)`.
+fn split(text: &str) -> (Vec<&str>, Vec<String>) {
+    let mut outside = Vec::new();
+    let mut inside = Vec::new();
+    let mut in_block = false;
+    for line in text.split_inclusive('\n') {
+        let t = line.trim();
+        if t == BEGIN {
+            in_block = true;
+        } else if in_block && t == END {
+            in_block = false;
+        } else if in_block {
+            inside.extend(names_on(t));
+        } else {
+            outside.push(line);
+        }
+    }
+    (outside, inside)
+}
+
+/// Host names mapped on one hosts line (lowercased); none for comments and blank lines.
+fn names_on(line: &str) -> Vec<String> {
+    let data = line.split('#').next().unwrap_or("");
+    let mut parts = data.split_whitespace();
+    if parts.next().is_none() {
+        return Vec::new();
+    }
+    parts.map(str::to_ascii_lowercase).collect()
+}
+
+/// Every name the file maps, inside or outside Kiln's block.
+pub fn mapped(text: &str) -> HashSet<String> {
+    text.lines().flat_map(names_on).collect()
+}
+
+/// The hosts text Kiln wants (pure): everything outside its block untouched, then a block with
+/// the `domains` not already mapped elsewhere in the file. No block at all when that is empty.
+pub fn render(text: &str, domains: &[String]) -> String {
+    let (outside, _) = split(text);
+    let elsewhere: HashSet<String> = outside.iter().flat_map(|l| names_on(l.trim())).collect();
+    let mut wanted: Vec<&String> = domains.iter().filter(|d| !elsewhere.contains(&d.to_ascii_lowercase())).collect();
+    wanted.sort();
+    wanted.dedup();
+    let eol = if text.contains("\r\n") || !text.contains('\n') { "\r\n" } else { "\n" };
+    let mut out: String = outside.concat();
+    if wanted.is_empty() {
+        return out;
+    }
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push_str(eol);
+    }
+    out.push_str(BEGIN);
+    out.push_str(eol);
+    for d in wanted {
+        out.push_str(&format!("127.0.0.1 {d}{eol}"));
+    }
+    out.push_str(END);
+    out.push_str(eol);
+    out
+}
+
+/// Replaces the hosts file with `new_text`: backup into `backups`, stage the file in `stage_dir`,
+/// copy it over elevated, then confirm the copy landed. `Cancelled` when UAC is declined.
+pub fn write_elevated(new_text: &str, stage_dir: &Path, backups: &Path) -> Result<(), CmdError> {
+    let target = hosts_path();
+    crate::util::fs::backup_file(&target, backups)?;
+    std::fs::create_dir_all(stage_dir)?;
+    let staged = stage_dir.join("hosts.kiln-new");
+    std::fs::write(&staged, new_text.as_bytes())?;
+    let params = format!("/c copy /y \"{}\" \"{}\"", staged.display(), target.display());
+    let cmd = crate::util::win::system_dir().join("cmd.exe");
+    let result = crate::util::win::run_elevated(&cmd, &params, std::time::Duration::from_secs(60));
+    let _ = std::fs::remove_file(&staged);
+    result?;
+    let now = std::fs::read(&target).map_err(|e| CmdError::Io(format!("cannot read the hosts file back: {e}")))?;
+    if now != new_text.as_bytes() {
+        return Err(CmdError::win32(
+            "the hosts file did not change; security software may be protecting it (check Windows Security's protection history)",
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LARAGON: &str = "127.0.0.1\tmailpit\t# Manual\r\n127.0.0.1      ally.test            #laragon magic!   \r\n";
+
+    #[test]
+    fn mapped_names_skip_comments() {
+        let m = mapped(LARAGON);
+        assert!(m.contains("mailpit") && m.contains("ally.test"));
+        assert!(!m.contains("manual") && !m.contains("#laragon"));
+    }
+
+    #[test]
+    fn render_adds_a_block_for_names_not_mapped_elsewhere() {
+        let out = render(LARAGON, &["ally.test".into(), "people.test".into(), "banking.test".into()]);
+        assert_eq!(out, format!("{LARAGON}{BEGIN}\r\n127.0.0.1 banking.test\r\n127.0.0.1 people.test\r\n{END}\r\n"));
+        // idempotent, and replaces (not duplicates) the block
+        assert_eq!(render(&out, &["ally.test".into(), "people.test".into(), "banking.test".into()]), out);
+        let fewer = render(&out, &["people.test".into()]);
+        assert_eq!(fewer, format!("{LARAGON}{BEGIN}\r\n127.0.0.1 people.test\r\n{END}\r\n"));
+        // nothing wanted: the block disappears, the rest is byte-identical
+        assert_eq!(render(&fewer, &[]), LARAGON);
+    }
+
+    #[test]
+    fn render_keeps_lf_files_lf_and_adds_a_missing_newline() {
+        assert_eq!(render("a b\n", &["x.test".into()]), format!("a b\n{BEGIN}\n127.0.0.1 x.test\n{END}\n"));
+        assert_eq!(render("1.2.3.4 h", &["x.test".into()]), format!("1.2.3.4 h\r\n{BEGIN}\r\n127.0.0.1 x.test\r\n{END}\r\n"));
+    }
+}

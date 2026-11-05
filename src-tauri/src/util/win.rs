@@ -19,6 +19,55 @@ pub fn system_dir() -> std::path::PathBuf {
     std::env::var_os("SystemRoot").map_or_else(|| std::path::PathBuf::from("C:\\Windows"), std::path::PathBuf::from).join("System32")
 }
 
+/// Runs `file params` elevated (UAC prompt, hidden window) and waits up to `timeout` for it to
+/// exit. `file` must be an absolute path so nothing is searched for while elevated. Errors:
+/// `Cancelled` when the prompt is declined, `Win32` on a non-zero exit code or a timeout.
+pub fn run_elevated(file: &std::path::Path, params: &str, timeout: std::time::Duration) -> Result<(), crate::error::CmdError> {
+    use crate::error::CmdError;
+    use windows_sys::Win32::Foundation::{GetLastError, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+    use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+    const ERROR_CANCELLED: u32 = 1223;
+    const SW_HIDE: i32 = 0;
+    if !file.is_absolute() {
+        return Err(CmdError::invalid("elevated program must be an absolute path"));
+    }
+    let verb = wide("runas");
+    let file_w = wide(&file.to_string_lossy());
+    let params_w = wide(params);
+    // SAFETY: `info` is zeroed then filled; the wide buffers outlive the call.
+    let process = unsafe {
+        let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+        info.fMask = SEE_MASK_NOCLOSEPROCESS;
+        info.lpVerb = verb.as_ptr();
+        info.lpFile = file_w.as_ptr();
+        info.lpParameters = params_w.as_ptr();
+        info.nShow = SW_HIDE;
+        if ShellExecuteExW(&mut info) == 0 {
+            let err = GetLastError();
+            return Err(if err == ERROR_CANCELLED {
+                CmdError::Cancelled("elevation was declined".into())
+            } else {
+                CmdError::win32(format!("ShellExecuteExW failed (error {err})"))
+            });
+        }
+        OwnedHandle::new(info.hProcess)
+    };
+    let Some(h) = process else { return Ok(()) };
+    let ms = timeout.as_millis().min(u32::MAX as u128) as u32;
+    // SAFETY: `h` is a live process handle.
+    if unsafe { WaitForSingleObject(h.as_raw(), ms) } != WAIT_OBJECT_0 {
+        return Err(CmdError::win32(format!("{} did not finish within {}s", file.display(), timeout.as_secs())));
+    }
+    let mut code: u32 = 0;
+    // SAFETY: `h` is a live process handle; `code` is a valid out pointer.
+    if unsafe { GetExitCodeProcess(h.as_raw(), &mut code) } != 0 && code != 0 {
+        return Err(CmdError::win32(format!("{} exited with code {code}", file.display())));
+    }
+    Ok(())
+}
+
 /// Sets the existing named event `name` (it must already exist; nothing is created).
 pub fn signal_event(name: &str) -> std::io::Result<()> {
     use windows_sys::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};

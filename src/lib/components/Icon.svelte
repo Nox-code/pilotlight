@@ -15,7 +15,9 @@
     | 'alert'
     | 'folder'
     | 'external'
-    | 'chevron';
+    | 'chevron'
+    | 'globe'
+    | 'terminal';
 
   // Stroke icons on a 24 grid; each entry is a list of path data strings.
   const paths: Record<IconName, string[]> = {
@@ -35,6 +37,14 @@
     folder: ['M3 6.5h6.5l2 2.5H21v10H3z'],
     external: ['M14 4h6v6', 'M20 4l-9 9', 'M18 14v6H4V6h6'],
     chevron: ['M9 5l7 7-7 7'],
+    globe: [
+      'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z',
+      'M3.5 9h17',
+      'M3.5 15h17',
+      'M12 3c2.4 2.6 3.6 5.6 3.6 9s-1.2 6.4-3.6 9',
+      'M12 3c-2.4 2.6-3.6 5.6-3.6 9s1.2 6.4 3.6 9',
+    ],
+    terminal: ['M4 5h16v14H4z', 'M7.5 9.5l3 2.5-3 2.5', 'M12.5 15h4'],
   };
 </script>
 

@@ -14,6 +14,7 @@ pub mod ports;
 pub mod scripts;
 pub mod seed;
 pub mod services;
+pub mod sites;
 pub mod state;
 pub mod tray;
 pub mod types;
@@ -165,6 +166,10 @@ pub fn run() {
             commands::run_script,
             commands::open_path,
             commands::stop_os_service,
+            commands::list_sites,
+            commands::apply_sites,
+            commands::open_site,
+            commands::open_terminal,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kiln");

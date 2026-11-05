@@ -1,0 +1,160 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { api, errorMessage } from '../lib/api';
+  import Button from '../lib/components/Button.svelte';
+  import EmptyState from '../lib/components/EmptyState.svelte';
+  import Icon from '../lib/components/Icon.svelte';
+  import { nav } from '../lib/stores/nav.svelte';
+  import { services } from '../lib/stores/services.svelte';
+  import { sites } from '../lib/stores/sites.svelte';
+  import { stack } from '../lib/stores/stack.svelte';
+  import { toasts } from '../lib/stores/toasts.svelte';
+  import type { Site } from '../lib/types';
+
+  let filter = $state('');
+
+  onMount(() => {
+    void sites.refresh();
+  });
+
+  const st = $derived(sites.state);
+  const shown = $derived((st?.sites ?? []).filter((s) => s.name.includes(filter.trim().toLowerCase())));
+  const apacheUp = $derived(services.statusOf('apache')?.state === 'running');
+  const needsInclude = $derived(!!st?.include && !st.include.included && (st?.sites.length ?? 0) > 0);
+
+  async function attempt(label: string, fn: () => Promise<unknown>) {
+    try {
+      await fn();
+    } catch (e) {
+      toasts.push('error', `${label}: ${errorMessage(e)}`);
+    }
+  }
+
+  const ready = (s: Site) => s.vhost && s.hosts;
+</script>
+
+{#if st === null && sites.loadError}
+  <EmptyState icon="globe" title="Could not read sites">
+    <p>{sites.loadError}</p>
+    <div class="mt-3"><Button onclick={() => sites.refresh()}>Try again</Button></div>
+  </EmptyState>
+{:else if st === null}
+  <p class="text-muted" role="status">Looking for sites...</p>
+{:else}
+  <div class="mx-auto flex max-w-5xl flex-col gap-4">
+    <section class="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-panel border border-line bg-card px-4 py-3" aria-label="Sites setup">
+      <p class="min-w-0 flex-1 text-sm text-muted">
+        Every folder in <button type="button" class="mono text-fg hover:underline" onclick={() => attempt('Open folder', () => api.openPath(st.dir))}>{st.dir}</button>
+        is served at <span class="mono text-fg">http://&lt;folder&gt;.{st.tld}</span>.
+        <button type="button" class="text-accent hover:underline" onclick={() => nav.go('settings')}>Change</button>
+      </p>
+      {#if sites.pendingCount > 0}
+        <span class="text-sm text-accent">
+          {sites.pendingCount} change{sites.pendingCount === 1 ? '' : 's'} to apply
+        </span>
+        <Button
+          variant="primary"
+          icon="check"
+          disabled={sites.applying || stack.busy || !st.hasApache}
+          title={st.hostsMissing.length ? 'Updating the hosts file asks for administrator permission' : undefined}
+          onclick={() => sites.apply()}
+        >
+          {sites.applying ? 'Applying...' : 'Apply'}
+        </Button>
+      {:else if st.sites.length}
+        <span class="inline-flex items-center gap-1.5 text-sm text-ok"><Icon name="check" size={14} /> In sync</span>
+      {/if}
+      <Button variant="ghost" icon="restart" onclick={() => sites.refresh()}>Rescan</Button>
+    </section>
+
+    {#if !st.hasApache}
+      <p class="rounded-panel border border-danger/40 bg-danger-dim px-4 py-3 text-danger">
+        Sites are served by Apache, and no Apache service is configured.
+      </p>
+    {/if}
+    {#if st.hostsMissing.length > 0}
+      <p class="text-sm text-muted">
+        Apply adds {st.hostsMissing.length} name{st.hostsMissing.length === 1 ? '' : 's'} to the Windows hosts file, in a
+        block Kiln manages. Windows asks for administrator permission once.
+      </p>
+    {/if}
+    {#if needsInclude}
+      <p class="text-sm text-muted">
+        Apply also adds one <span class="mono">IncludeOptional</span> line to
+        <span class="mono">{st.include?.mainConfig ?? 'httpd.conf'}</span> (backed up first) so Apache loads
+        <span class="mono">{st.vhostDir}</span>.
+      </p>
+    {/if}
+    {#if st.pending > 0 && !apacheUp && services.statusOf('apache')}
+      <p class="text-sm text-muted">Apache is stopped; the new sites work once it starts.</p>
+    {/if}
+
+    {#if !st.dirExists}
+      <EmptyState icon="folder" title="The sites folder does not exist">
+        Create <span class="mono">{st.dir}</span> or choose another folder in Settings.
+      </EmptyState>
+    {:else if st.sites.length === 0}
+      <EmptyState icon="globe" title="No sites yet">
+        Create a folder in <span class="mono">{st.dir}</span> (or <span class="mono">laravel new</span> there), then Rescan.
+      </EmptyState>
+    {:else}
+      <div class="flex items-center gap-3">
+        <label class="sr-only" for="site-filter">Filter sites</label>
+        <input
+          id="site-filter"
+          class="h-9 w-60 rounded-ctl border border-line bg-card px-3 text-fg placeholder:text-faint"
+          placeholder="Filter {st.sites.length} sites"
+          bind:value={filter}
+        />
+        <Button variant="ghost" icon="terminal" onclick={() => attempt('Terminal', () => api.openTerminal(st.dir))}>
+          Terminal in sites folder
+        </Button>
+      </div>
+
+      <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card">
+        {#each shown as s (s.name)}
+          <li class="flex items-center gap-4 px-4 py-3">
+            <span
+              class="size-2.5 shrink-0 rounded-full {ready(s) ? 'bg-ok' : 'bg-accent'}"
+              title={ready(s) ? 'Ready' : 'Waiting for Apply'}
+            ></span>
+            <div class="min-w-0 flex-1">
+              <p class="flex items-center gap-2">
+                <button
+                  type="button"
+                  class="text-lg font-semibold hover:text-accent hover:underline"
+                  title="Open http://{s.domain}"
+                  onclick={() => attempt('Open site', () => api.openSite(s.name))}
+                >
+                  {s.domain}
+                </button>
+                {#if s.laravel}
+                  <span class="rounded-full bg-danger-dim px-2 py-0.5 text-xs text-danger">Laravel</span>
+                {/if}
+                {#if !s.vhost}
+                  <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">no vhost</span>
+                {/if}
+                {#if !s.hosts}
+                  <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">not in hosts</span>
+                {/if}
+              </p>
+              <p class="mono truncate text-xs text-faint" title={s.docRoot}>{s.docRoot}</p>
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
+              {#if s.logs.length}
+                <Button size="sm" variant="ghost" icon="logs" onclick={() => nav.showLogs(`site:${s.name}`)}>Logs</Button>
+              {/if}
+              <Button size="sm" variant="ghost" icon="terminal" onclick={() => attempt('Terminal', () => api.openTerminal(s.path))}>
+                Terminal
+              </Button>
+              <Button size="sm" variant="ghost" icon="folder" onclick={() => attempt('Open folder', () => api.openPath(s.path))}>
+                Folder
+              </Button>
+              <Button size="sm" icon="external" onclick={() => attempt('Open site', () => api.openSite(s.name))}>Open</Button>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
+{/if}

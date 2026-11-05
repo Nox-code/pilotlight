@@ -47,6 +47,12 @@ export interface Prefs {
   theme: string;
   /** Backend-owned: the one-time tray notification was shown. Sent back unchanged. */
   trayHintShown: boolean;
+  /** Sites are http://<folder>.<sitesTld>. */
+  sitesTld: string;
+  /** Folder whose subfolders are sites; empty = {root}\www. */
+  sitesDir: string;
+  /** "Open terminal" program. */
+  terminal: 'powershell' | 'pwsh' | 'cmd';
 }
 
 /** id = "<service>:<logId>"; "<service>:console" is always present. */
@@ -127,6 +133,38 @@ export interface PhpVersion {
   hasCgi: boolean;
   /** php.ini exists in the folder. */
   hasIni: boolean;
+}
+export interface Site {
+  name: string;
+  domain: string;
+  path: string;
+  docRoot: string;
+  laravel: boolean;
+  /** storage\logs\*.log for Laravel sites, newest first. */
+  logs: LogSource[];
+  /** Apache has a current vhost for it. */
+  vhost: boolean;
+  /** The hosts file maps the domain. */
+  hosts: boolean;
+}
+export interface SitesState {
+  tld: string;
+  dir: string;
+  dirExists: boolean;
+  vhostDir: string;
+  pending: number;
+  hostsMissing: string[];
+  include: ApacheIncludeStatus | null;
+  hasApache: boolean;
+  sites: Site[];
+}
+export interface SitesApplyReport {
+  written: number;
+  removed: number;
+  hostsUpdated: boolean;
+  apacheRestarted: boolean;
+  warnings: string[];
+  state: SitesState;
 }
 export interface PhpExtension {
   name: string;

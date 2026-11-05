@@ -156,6 +156,51 @@ pub struct PhpVersion {
     pub has_ini: bool,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Site {
+    pub name: String,
+    /// `<name>.<tld>`
+    pub domain: String,
+    pub path: String,
+    /// `public\` when it has an index file, else the folder itself.
+    pub doc_root: String,
+    pub laravel: bool,
+    /// `storage\logs\*.log` for Laravel sites (newest first).
+    pub logs: Vec<LogSource>,
+    /// Apache has a current vhost for it (Kiln's, or Laragon's own `auto.*.conf`).
+    pub vhost: bool,
+    /// The hosts file maps the domain.
+    pub hosts: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SitesState {
+    pub tld: String,
+    pub dir: String,
+    pub dir_exists: bool,
+    pub vhost_dir: String,
+    /// Vhost files to write or remove before Apache matches the folder list.
+    pub pending: usize,
+    pub hosts_missing: Vec<String>,
+    /// Standalone mode: whether httpd.conf includes Kiln's sites folder.
+    pub include: Option<ApacheIncludeStatus>,
+    pub has_apache: bool,
+    pub sites: Vec<Site>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SitesApplyReport {
+    pub written: usize,
+    pub removed: usize,
+    pub hosts_updated: bool,
+    pub apache_restarted: bool,
+    pub warnings: Vec<String>,
+    pub state: SitesState,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PhpExtension {

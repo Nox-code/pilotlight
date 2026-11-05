@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { api, errorMessage } from '../lib/api';
   import Button from '../lib/components/Button.svelte';
   import EmptyState from '../lib/components/EmptyState.svelte';
   import { nav } from '../lib/stores/nav.svelte';
   import { services } from '../lib/stores/services.svelte';
+  import { sites } from '../lib/stores/sites.svelte';
   import { toasts } from '../lib/stores/toasts.svelte';
   import type { LogSource } from '../lib/types';
 
@@ -17,9 +18,16 @@
     label: string;
     sources: LogSource[];
   }
-  const groups = $derived<Group[]>(
-    services.list.filter((s) => s.logs.length > 0).map((s) => ({ name: s.name, label: s.label, sources: s.logs })),
-  );
+  const groups = $derived<Group[]>([
+    ...services.list.filter((s) => s.logs.length > 0).map((s) => ({ name: s.name, label: s.label, sources: s.logs })),
+    ...(sites.state?.sites ?? [])
+      .filter((s) => s.logs.length > 0)
+      .map((s) => ({ name: `site:${s.name}`, label: `${s.domain} (Laravel)`, sources: s.logs })),
+  ]);
+
+  onMount(() => {
+    void sites.refresh(); // Laravel logs appear and rotate (daily files) while Kiln runs
+  });
   const all = $derived(groups.flatMap((g) => g.sources));
 
   let chosen = $state<string | null>(null);

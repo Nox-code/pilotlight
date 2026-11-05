@@ -16,9 +16,13 @@
   import Monitor from './views/Monitor.svelte';
   import Php from './views/Php.svelte';
   import Settings from './views/Settings.svelte';
+  import Sites from './views/Sites.svelte';
+  import { errorMessage } from './lib/api';
+  import { toasts } from './lib/stores/toasts.svelte';
 
   const items: { view: View; label: string; icon: IconName }[] = [
     { view: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
+    { view: 'sites', label: 'Sites', icon: 'globe' },
     { view: 'monitor', label: 'Monitor', icon: 'monitor' },
     { view: 'logs', label: 'Logs', icon: 'logs' },
     { view: 'php', label: 'PHP', icon: 'php' },
@@ -92,6 +96,14 @@
     <header class="flex h-14 shrink-0 items-center justify-between border-b border-line px-6">
       <h1 class="text-xl">{title}</h1>
       <div class="flex items-center gap-2">
+        <Button
+          variant="ghost"
+          icon="terminal"
+          title="Open a terminal with the stack's PHP, Composer and MySQL on PATH"
+          onclick={() => api.openTerminal().catch((e) => toasts.push('error', `Terminal: ${errorMessage(e)}`))}
+        >
+          Terminal
+        </Button>
         <Button variant="ghost" icon="search" onclick={() => nav.togglePalette()}>Commands</Button>
       </div>
     </header>
@@ -99,6 +111,8 @@
     <main class="min-h-0 flex-1 overflow-auto p-6">
       {#if nav.view === 'dashboard'}
         <Dashboard />
+      {:else if nav.view === 'sites'}
+        <Sites />
       {:else if nav.view === 'monitor'}
         <Monitor />
       {:else if nav.view === 'logs'}

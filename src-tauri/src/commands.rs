@@ -41,6 +41,15 @@ pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::
     if !config::THEMES.iter().any(|t| t.0 == prefs.theme) {
         return Err(CmdError::invalid(format!("unknown theme: {}", prefs.theme)));
     }
+    prefs.sites_tld = prefs.sites_tld.trim().trim_start_matches('.').to_ascii_lowercase();
+    crate::sites::validate_tld(&prefs.sites_tld).map_err(CmdError::invalid)?;
+    prefs.sites_dir = prefs.sites_dir.trim().trim_matches('"').to_string();
+    if !prefs.sites_dir.is_empty() && !Path::new(&prefs.sites_dir).is_dir() {
+        return Err(CmdError::not_found(format!("{} is not a folder", prefs.sites_dir)));
+    }
+    if !crate::ops::sites::TERMINALS.contains(&prefs.terminal.as_str()) {
+        return Err(CmdError::invalid(format!("unknown terminal: {}", prefs.terminal)));
+    }
     {
         let mut cfg = state.cfg_mut();
         prefs.tray_hint_shown |= cfg.prefs.tray_hint_shown;
@@ -375,7 +384,10 @@ pub async fn nuke(app: AppHandle, clean_path: bool) -> CmdResult<NukeReport> {
 #[tauri::command]
 pub async fn read_log(app: AppHandle, source_id: String, offset: Option<u64>, max_bytes: Option<u64>) -> CmdResult<LogChunk> {
     blocking(app, move |state| {
-        let sources: Vec<LogSource> = state.entries().into_iter().flat_map(|e| e.info.logs).collect();
+        let mut sources: Vec<LogSource> = state.entries().into_iter().flat_map(|e| e.info.logs).collect();
+        if source_id.starts_with("site:") {
+            sources.extend(crate::ops::sites::log_sources(state));
+        }
         let src = logs::resolve_source(&sources, &source_id)?;
         logs::read_chunk(Path::new(&src.path), offset, max_bytes.map(|m| m.min(logs::MAX_CHUNK_BYTES)))
     })
@@ -394,6 +406,33 @@ pub async fn run_script(app: AppHandle, name: String) -> CmdResult<ScriptResult>
         scripts::run(&name, &s.paths.scripts, &s.paths.logs, &s.root(), php_dir.as_deref())
     })
     .await
+}
+
+// ---- sites --------------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn list_sites(app: AppHandle) -> CmdResult<SitesState> {
+    blocking(app, |s| Ok(crate::ops::sites::status(s))).await
+}
+
+/// Writes vhosts and the hosts block (one UAC prompt when hosts changes) and restarts Apache.
+#[tauri::command]
+pub async fn apply_sites(app: AppHandle) -> CmdResult<SitesApplyReport> {
+    blocking(app, |s| {
+        let _op = s.try_op()?;
+        crate::ops::sites::apply(s)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn open_site(app: AppHandle, name: String) -> CmdResult<()> {
+    blocking(app, move |s| crate::ops::sites::open(s, &name)).await
+}
+
+#[tauri::command]
+pub async fn open_terminal(app: AppHandle, cwd: Option<String>) -> CmdResult<()> {
+    blocking(app, move |s| crate::ops::sites::open_terminal(s, cwd.as_deref())).await
 }
 
 // ---- open_path ----------------------------------------------------------------------------

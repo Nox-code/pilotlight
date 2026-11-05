@@ -4,6 +4,7 @@ import { monitor } from '../stores/monitor.svelte';
 import { php } from '../stores/php.svelte';
 import { scripts as scriptRunner } from '../stores/scripts.svelte';
 import { services } from '../stores/services.svelte';
+import { sites } from '../stores/sites.svelte';
 import { stack } from '../stores/stack.svelte';
 import { toasts } from '../stores/toasts.svelte';
 import type { AppConfig, ScriptInfo } from '../types';
@@ -25,6 +26,7 @@ export interface ActionContext {
 
 const VIEWS: { view: View; label: string }[] = [
   { view: 'dashboard', label: 'Dashboard' },
+  { view: 'sites', label: 'Sites' },
   { view: 'monitor', label: 'Monitor' },
   { view: 'logs', label: 'Logs' },
   { view: 'php', label: 'PHP' },
@@ -52,6 +54,26 @@ export function buildActions(ctx: ActionContext = { config: null, scripts: [] })
   const busyHint = busy ? BUSY : undefined;
 
   out.push(
+    {
+      id: 'terminal',
+      label: 'Open terminal (stack PHP on PATH)',
+      group: 'Tools',
+      run: async () => {
+        try {
+          await api.openTerminal();
+        } catch (e) {
+          toasts.push('error', `Terminal: ${errorMessage(e)}`);
+        }
+      },
+    },
+    {
+      id: 'sites:apply',
+      label: 'Apply sites (vhosts and hosts file)',
+      group: 'Tools',
+      hint: busyHint,
+      disabled: busy,
+      run: () => sites.apply(),
+    },
     { id: 'all:start', label: 'Start all services', group: 'Services', hint: busyHint, disabled: busy, run: () => services.startAll() },
     { id: 'all:stop', label: 'Stop all services', group: 'Services', hint: busyHint, disabled: busy, run: () => services.stopAll() },
     { id: 'all:restart', label: 'Restart all services', group: 'Services', hint: busyHint, disabled: busy, run: () => services.restartAll() },
