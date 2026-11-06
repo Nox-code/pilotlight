@@ -181,3 +181,89 @@ export function tidy(def: ActionDef): ActionDef {
   d.steps = (def.steps ?? []).map((s) => clean(s));
   return d;
 }
+
+/** Step types for the "Add a step" menu: a short glyph and what each one does. */
+export const STEP_KIND_INFO: Record<StepKind, { label: string; glyph: string; blurb: string }> = {
+  run: { label: 'Command', glyph: '>_', blurb: 'Anything you would type in a terminal.' },
+  service: { label: 'Service', glyph: '▶', blurb: 'Start, stop or restart a service, and wait for it.' },
+  script: { label: 'Script', glyph: 'ps', blurb: 'A PowerShell file from the scripts folder.' },
+  open: { label: 'Open', glyph: '↗', blurb: 'Open a URL in the browser or a folder in Explorer.' },
+  check: { label: 'Check only', glyph: '✓', blurb: 'Wait for a URL, a port or a file without running anything.' },
+};
+
+/** A new step of each kind, with sensible defaults for the scope. */
+export function newStep(kind: StepKind, scope: ActionScope, scripts: string[]): ActionStep {
+  switch (kind) {
+    case 'run':
+      return { run: ' ' }; // a space until typed, else it reads back as a check step
+    case 'service':
+      return scope === 'service' ? { service: 'restart {service.name}' } : { label: 'Start MySQL', service: 'start mysql', only_if: ['!running:mysql'] };
+    case 'script':
+      return { script: scripts[0] ?? 'my-script' };
+    case 'open':
+      return { open: scope === 'site' ? '{site.url}' : '{root}' };
+    case 'check':
+      return { expect: { url: scope === 'site' ? '{site.url}' : '', wait: 15 } };
+  }
+}
+
+/** Starting points on the Actions page; each opens the builder filled in. */
+export const RECIPES: { glyph: string; title: string; blurb: string; sample: string; def: () => ActionDef }[] = [
+  {
+    glyph: '>_',
+    title: 'A command on a site',
+    blurb: 'Runs in the site folder with the stack’s PHP, Composer and Node on PATH.',
+    sample: 'php artisan queue:restart',
+    def: () => ({ label: '', scope: 'site', steps: [{ run: ' ' }] }),
+  },
+  {
+    glyph: '▶',
+    title: 'Start a service, then run',
+    blurb: 'Starts MySQL first when it is not running, then runs your command.',
+    sample: 'start mysql → php artisan migrate',
+    def: () => ({
+      label: '',
+      scope: 'site',
+      steps: [{ label: 'Start MySQL', service: 'start mysql', only_if: ['service:mysql', '!running:mysql'], expect: { wait: 60 } }, { run: ' ' }],
+    }),
+  },
+  {
+    glyph: '://',
+    title: 'Wait for a URL',
+    blurb: 'Passes once the address answers with a 2xx or 3xx status.',
+    sample: '{site.url}',
+    def: () => ({ label: '', scope: 'site', steps: [{ expect: { url: '{site.url}', wait: 15 } }] }),
+  },
+  {
+    glyph: 'ps',
+    title: 'Wrap a PowerShell script',
+    blurb: 'Any .ps1 in the scripts folder, with Kiln’s variables set.',
+    sample: 'my-script.ps1',
+    def: () => ({ label: '', scope: 'global', steps: [{ script: 'my-script' }] }),
+  },
+];
+
+/** "Passes when ..." in plain words, for the read view. */
+export function passesText(s: ActionStep, serviceLabel: (name: string) => string = (n) => n): string[] {
+  const e = s.expect ?? {};
+  const k = stepKind(s);
+  const out: string[] = [];
+  if (k === 'run' || k === 'script') out.push(e.any_exit ? 'it finishes, whatever the exit code' : `it exits with ${(e.exit?.length ? e.exit : [0]).join(' or ')}`);
+  if (k === 'service') {
+    const name = (s.service ?? '').split(' ').slice(1).join(' ');
+    out.push(`${name === '{service.name}' ? 'the service' : serviceLabel(name)} is ${s.service?.startsWith('stop') ? 'stopped' : 'running'}${e.wait ? ` (waits up to ${e.wait} s)` : ''}`);
+  }
+  for (const x of e.output_has ?? []) out.push(`the output has "${x}"`);
+  for (const x of e.output_lacks ?? []) out.push(`the output never has "${x}"`);
+  for (const x of e.files ?? []) out.push(`${x} exists`);
+  if (e.port) out.push(`port ${e.port} is listening`);
+  if (e.url) out.push(`${e.url} answers`);
+  if (k !== 'service' && e.wait && (e.url || e.port || e.files?.length)) out[out.length - 1] += ` (keeps checking for ${e.wait} s)`;
+  return out;
+}
+
+/** The validation problems that belong to `step N` / `input N` (1-based), without the prefix. */
+export function problemsAt(problems: string[], what: 'step' | 'input', n: number): string[] {
+  const p = `${what} ${n}: `;
+  return problems.filter((x) => x.startsWith(p)).map((x) => x.slice(p.length));
+}

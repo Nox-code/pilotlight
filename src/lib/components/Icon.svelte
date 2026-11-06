@@ -23,7 +23,10 @@
     | 'copy'
     | 'trash'
     | 'up'
-    | 'down';
+    | 'down'
+    | 'more'
+    | 'pencil'
+    | 'star';
 
   // Stroke icons on a 24 grid; each entry is a list of path data strings.
   const paths: Record<IconName, string[]> = {
@@ -57,6 +60,9 @@
       'M12 3c-2.4 2.6-3.6 5.6-3.6 9s1.2 6.4 3.6 9',
     ],
     terminal: ['M4 5h16v14H4z', 'M7.5 9.5l3 2.5-3 2.5', 'M12.5 15h4'],
+    more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
+    pencil: ['M4 20h4L19 9l-4-4L4 16z', 'M13.5 6.5l4 4'],
+    star: ['M12 3.5l2.6 5.6 6 .6-4.5 4 1.3 6-5.4-3.1-5.4 3.1 1.3-6-4.5-4 6-.6z'],
   };
 </script>
 

@@ -17,5 +17,5 @@
     <Icon name={icon} size={20} />
   </span>
   <h2 class="text-lg">{title}</h2>
-  <div class="max-w-sm text-muted">{@render children?.()}</div>
+  <div class="max-w-md text-balance text-muted">{@render children?.()}</div>
 </div>

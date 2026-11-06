@@ -31,17 +31,17 @@
 <div class="flex flex-col gap-1.5">
   <div class="flex flex-wrap items-center gap-1.5">
     {#each values ?? [] as g, i (i)}
-      <span class="inline-flex items-center gap-1 rounded-full border border-line bg-card-hi px-2 py-0.5 text-xs" title={g}>
+      <span class="inline-flex h-6.5 items-center gap-1 rounded-full bg-card-hi pr-1 pl-2.5 text-sm" title={g}>
         {describeGuard(g)}
-        <button type="button" class="text-faint hover:text-danger" aria-label="Remove {g}" onclick={() => onchange((values ?? []).filter((_, j) => j !== i))}
+        <button type="button" class="flex size-5 items-center justify-center rounded-full text-muted hover:text-danger" aria-label="Remove {g}" onclick={() => onchange((values ?? []).filter((_, j) => j !== i))}
           >&times;</button
         >
       </span>
     {:else}
-      <span class="text-xs text-faint">{empty}</span>
+      <span class="text-sm text-muted">{empty}</span>
     {/each}
     {#if !adding}
-      <button type="button" class="text-xs text-accent hover:underline" onclick={() => (adding = true)}>+ condition</button>
+      <button type="button" class="h-6.5 rounded-full border border-dashed border-faint px-2.5 text-sm text-fg/80 hover:text-fg" onclick={() => (adding = true)}>+ Condition</button>
     {/if}
   </div>
   {#if adding}
