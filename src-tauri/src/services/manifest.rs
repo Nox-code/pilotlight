@@ -87,6 +87,8 @@ pub struct StopSpec {
     pub args: Vec<String>,
     #[serde(default = "default_stop_timeout")]
     pub timeout_ms: u64,
+    /// Run the stop command only when our job owns the service port. Not checked for `event`
+    /// (its name carries the PID Kiln launched, so it can only reach our own process).
     #[serde(default = "yes")]
     pub require_port_owner: bool,
 }

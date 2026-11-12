@@ -94,7 +94,10 @@
           <span class="text-sm text-accent">On, but Windows does not trust Kiln's certificate yet</span>
           <Button size="sm" variant="primary" disabled={sites.applying} onclick={() => sites.setHttps(true)}>Trust it</Button>
         {/if}
-        <span class="min-w-0 flex-1 text-xs text-faint">Chrome and Edge use the Windows store. Firefox may need a restart.</span>
+        <span class="min-w-0 flex-1 text-xs text-faint">
+          Chrome and Edge use the Windows store. Firefox may need a restart. Windows <span class="mono">curl</span>
+          needs <span class="mono">--ssl-no-revoke</span> (a local certificate has no revocation list).
+        </span>
         <Button size="sm" variant="ghost" disabled={sites.applying || stack.busy} onclick={() => sites.setHttps(false)}>Turn off</Button>
         <Button size="sm" variant="ghost" disabled={sites.applying || stack.busy} onclick={() => sites.untrust()}>Remove certificate</Button>
       {/if}

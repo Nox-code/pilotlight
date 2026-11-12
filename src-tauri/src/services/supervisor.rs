@@ -283,11 +283,12 @@ impl Supervisor {
 
     // ---- stop ---------------------------------------------------------------------------
 
-    /// Stops a service: the manifest's graceful `[stop]` command first (only if the process
-    /// listening on the service port belongs to our job, when `require_port_owner`), then a
-    /// job terminate. A crashed entry is just acknowledged (cleared).
+    /// Stops a service: the manifest's graceful `[stop]` first, then a job terminate. A stop
+    /// command runs only if the process listening on the service port belongs to our job (when
+    /// `require_port_owner`); a stop event needs no such check, its name carries our own PID.
+    /// A crashed entry is just acknowledged (cleared).
     pub fn stop(&self, svc: &ResolvedService, port_owner: PortOwner) -> CmdResult<ServiceStatus> {
-        let (job, child, root_pid) = {
+        let (job, child, root_pid, was_starting) = {
             let mut g = lock(&self.inner.entries);
             let Some(e) = g.get_mut(&svc.name) else { return Ok(stopped_status(&svc.name)) };
             match e.state {
@@ -300,15 +301,18 @@ impl Supervisor {
                 }
                 ServiceState::Starting | ServiceState::Running => {}
             }
+            let was_starting = e.state == ServiceState::Starting;
             e.state = ServiceState::Stopping;
-            (e.job.clone(), e.child.take(), e.root_pid)
+            (e.job.clone(), e.child.take(), e.root_pid, was_starting)
         };
         emit(&self.inner);
 
         if let (Some(job), Some(stop)) = (&job, &svc.stop) {
-            let owner_ok = !stop.require_port_owner || svc.port.and_then(port_owner).is_some_and(|pid| job.pids().contains(&pid));
+            let owner_ok = matches!(stop.action, StopAction::Event(_))
+                || !stop.require_port_owner
+                || svc.port.and_then(port_owner).is_some_and(|pid| job.pids().contains(&pid));
             if owner_ok {
-                graceful_stop(stop, job, root_pid);
+                graceful_stop(stop, job, root_pid, was_starting);
             }
         }
         if let Some(job) = &job {
@@ -517,14 +521,25 @@ fn health_loop(inner: Arc<Inner>, name: String, generation: u64, kind: HealthKin
 
 /// Asks the service to exit (stop command or named event) and waits for the job to empty
 /// (or the timeout). The caller terminates whatever is left.
-fn graceful_stop(stop: &ResolvedStop, job: &Job, root_pid: Option<u32>) {
+fn graceful_stop(stop: &ResolvedStop, job: &Job, root_pid: Option<u32>, was_starting: bool) {
     match &stop.action {
         StopAction::Command { bin, args } => run_stop_command(bin, args, stop.timeout_ms, job),
         StopAction::Event(template) => {
             let Some(pid) = root_pid else { return };
-            // a missing event means the service never created it: terminate straight away
-            if crate::util::win::signal_event(&template.replace("{pid}", &pid.to_string())).is_ok() {
-                wait_job_empty(job, Duration::from_millis(stop.timeout_ms));
+            let name = template.replace("{pid}", &pid.to_string());
+            let deadline = Instant::now() + Duration::from_millis(stop.timeout_ms);
+            loop {
+                if crate::util::win::signal_event(&name).is_ok() {
+                    wait_job_empty(job, deadline.saturating_duration_since(Instant::now()));
+                    return;
+                }
+                // A running service without the event never made one: terminate straight away.
+                // One still starting may not have made it yet: wait for it while the service
+                // lives, so (say) mysqld is not killed in the middle of InnoDB initialisation.
+                if !was_starting || job.pids().is_empty() || Instant::now() >= deadline {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(50));
             }
         }
     }
@@ -841,6 +856,27 @@ mod tests {
         // SAFETY: `h` is a live event handle.
         assert_eq!(unsafe { WaitForSingleObject(h.as_raw(), 0) }, windows_sys::Win32::Foundation::WAIT_OBJECT_0, "event was not set");
         assert!(sup.job_pids("evstop").is_empty(), "terminate fallback did not run");
+
+        // stopped while still starting, before the event exists: wait for it, then set it
+        let mut slow = s.clone();
+        slow.health = HealthKind::Tcp;
+        slow.port = Some(45997); // nothing listens: stays "starting"
+        slow.stop = Some(ResolvedStop { action: StopAction::Event(format!("{tag}.{{pid}}")), timeout_ms: 1500, require_port_owner: true });
+        sup.start(&slow).unwrap();
+        assert_eq!(sup.status("evstop").state, ServiceState::Starting);
+        let pid = sup.status("evstop").pid.unwrap();
+        let late_name = format!("{tag}.{pid}");
+        let late = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            let w = crate::util::win::wide(&late_name);
+            // SAFETY: as above.
+            let h = crate::util::win::OwnedHandle::new(unsafe { CreateEventW(std::ptr::null(), 1, 0, w.as_ptr()) }).unwrap();
+            // SAFETY: `h` is a live event handle.
+            (unsafe { WaitForSingleObject(h.as_raw(), 5000) } == windows_sys::Win32::Foundation::WAIT_OBJECT_0)
+        });
+        sup.stop(&slow, &no_owner).unwrap();
+        assert!(late.join().unwrap(), "a late event was not waited for and set");
+        assert!(sup.job_pids("evstop").is_empty());
     }
 
     #[test]
