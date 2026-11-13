@@ -82,6 +82,7 @@ pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::
     {
         let mut cfg = state.cfg_mut();
         prefs.tray_hint_shown |= cfg.prefs.tray_hint_shown;
+        prefs.web_server = cfg.prefs.web_server.clone();
         let previous = std::mem::replace(&mut cfg.prefs, prefs);
         if let Err(e) = config::save(&state.paths, &cfg) {
             cfg.prefs = previous;
@@ -589,6 +590,18 @@ pub async fn fix_app_url(app: AppHandle, site: String) -> CmdResult<SitesState> 
         let domain = crate::ops::sites::found(s).into_iter().find(|f| f.name == site).map(|f| f.domain).ok_or_else(|| CmdError::not_found(format!("no site named {site}")))?;
         crate::ops::artisan::fix_app_url(s, &site, &format!("{}://{domain}", crate::ops::sites::scheme(s)))?;
         Ok(crate::ops::sites::status(s))
+    })
+    .await
+}
+
+/// Serves the sites with `apache` or `nginx` (stops the old side, writes the new side's site
+/// files, starts it when the old one was running).
+#[tauri::command]
+pub async fn set_web_server(app: AppHandle, server: String) -> CmdResult<WebServerReport> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        let (state, warnings) = crate::ops::sites::set_web_server(s, &server)?;
+        Ok(WebServerReport { state, warnings })
     })
     .await
 }

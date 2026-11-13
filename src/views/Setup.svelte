@@ -29,10 +29,10 @@
   let queue = $state<Tool[]>([]);
   let busyRow = $state<Tool | null>(null);
 
-  const STACK: Tool[] = ['php', 'apache', 'mysql', 'mailpit', 'composer', 'node'];
+  const STACK: Tool[] = ['php', 'apache', 'nginx', 'mysql', 'mailpit', 'composer', 'node'];
   const SYSTEM: Tool[] = ['vcredist', 'git', 'nvm'];
   /** Rows that also take a zip you downloaded yourself. */
-  const FROM_ZIP: Tool[] = ['php', 'apache', 'mysql', 'node'];
+  const FROM_ZIP: Tool[] = ['php', 'apache', 'nginx', 'mysql', 'node'];
   /** One copy only (no version folders): nothing to add once installed. */
   const SINGLE: Tool[] = ['mailpit', 'composer'];
 

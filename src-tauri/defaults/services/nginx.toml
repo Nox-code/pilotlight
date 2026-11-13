@@ -1,4 +1,5 @@
-# Disabled by default: unused, and it conflicts with Apache on :80.
+# Kiln turns this on (and Apache off) when the Sites page is set to Nginx; the `enabled` line
+# below is ignored for Apache, Nginx and php-fcgi. PHP runs in the php-fcgi service.
 name = "nginx"
 label = "Nginx"
 enabled = false
@@ -7,10 +8,21 @@ bin = "{root}/bin/nginx/{version}/nginx.exe"
 cwd = "{root}/bin/nginx/{version}"
 main_config = "{root}/bin/nginx/{version}/conf/nginx.conf"
 port = 80
-health = "tcp"
+health = "http"
 pid_file = "{root}/bin/nginx/{version}/logs/nginx.pid"
+
+# Graceful stop: the master finishes open requests, then exits with its workers.
+[stop]
+bin = "{root}/bin/nginx/{version}/nginx.exe"
+args = ["-p", "{root}/bin/nginx/{version}/", "-s", "quit"]
+timeout_ms = 10000
 
 [[logs]]
 id = "error"
 label = "Error log"
 path = "{root}/bin/nginx/{version}/logs/error.log"
+
+[[logs]]
+id = "access"
+label = "Access log"
+path = "{root}/bin/nginx/{version}/logs/access.log"

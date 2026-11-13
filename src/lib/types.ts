@@ -70,7 +70,11 @@ export interface Prefs {
   mysqlPassword: string;
   /** Node for Kiln's terminals and site processes: PATH/nvm when present (auto), always PATH, or Kiln's own. */
   nodeSource: NodeSource;
+  /** Which web server serves the sites; changed through setWebServer. */
+  webServer: WebServer;
 }
+
+export type WebServer = 'apache' | 'nginx';
 
 export type NodeSource = 'auto' | 'system' | 'kiln';
 export interface CrashNotice {
@@ -206,7 +210,13 @@ export interface SitesState {
   pending: number;
   hostsMissing: string[];
   include: ApacheIncludeStatus | null;
+  /** The active web server has a manifest (named for history). */
   hasApache: boolean;
+  webServer: WebServer;
+  /** An Nginx version is installed. */
+  hasNginx: boolean;
+  /** An Apache version is installed. */
+  hasApacheServer: boolean;
   sites: Site[];
 }
 export interface SitesApplyReport {
@@ -468,7 +478,7 @@ export interface ActionTarget {
 
 // ---- setup / installs ---------------------------------------------------------------------
 
-export type Tool = 'php' | 'apache' | 'mysql' | 'mariadb' | 'mailpit' | 'composer' | 'node' | 'nvm' | 'git' | 'vcredist';
+export type Tool = 'php' | 'apache' | 'nginx' | 'mysql' | 'mariadb' | 'mailpit' | 'composer' | 'node' | 'nvm' | 'git' | 'vcredist';
 
 export interface PathTool {
   path: string;
@@ -528,5 +538,10 @@ export interface InstallReport {
   version: string;
   path: string;
   notes: string[];
+  warnings: string[];
+}
+
+export interface WebServerReport {
+  state: SitesState;
   warnings: string[];
 }

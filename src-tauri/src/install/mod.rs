@@ -54,7 +54,7 @@ pub fn setup_state(state: &AppState) -> SetupState {
     let root = cfg.root_path();
     let root_valid = config::validate_root(&root);
     let winget = detect::winget_available();
-    let ctx = detect::Ctx { root: &root, root_valid, versions: &cfg.versions, node_source: &cfg.prefs.node_source, winget };
+    let ctx = detect::Ctx { root: &root, root_valid, versions: &cfg.versions, node_source: &cfg.prefs.node_source, winget, web_server: &cfg.prefs.web_server };
     let tools = detect::tools(&ctx);
     let system = detect::system_node().is_some_and(|p| detect::source_of(&p, &root, &detect::nvm_dirs()) != "kiln");
     SetupState {
@@ -82,6 +82,7 @@ fn fetch(tool: Tool) -> CmdResult<Vec<Pkg>> {
         Tool::Node => catalog::node_releases(&get(catalog::NODE_INDEX)?),
         Tool::Mailpit => catalog::mailpit_release(&get(catalog::MAILPIT_INDEX)?),
         Tool::Composer => catalog::composer_release(&get(catalog::COMPOSER_INDEX)?),
+        Tool::Nginx => catalog::nginx_releases(&get(catalog::NGINX_PAGE)?),
         Tool::Apache => catalog::apache_release(&get(catalog::APACHE_PAGE)?).map(|p| p.into_iter().collect()),
         Tool::Mysql | Tool::Mariadb => {
             // MariaDB LTS lines. MySQL is installed from a zip the user downloads: dev.mysql.com
@@ -353,6 +354,11 @@ fn configure(state: &AppState, run: &Run, tool: Tool, dest: &Path, folder: &str,
         }
         Tool::Composer => post::setup_composer(dest.parent().unwrap_or(dest)),
         Tool::Node => post::setup_node(dest),
+        Tool::Nginx => {
+            let o = post::setup_nginx(dest, &root, &state.paths.backups);
+            let _ = select_if_unset(state, "nginx", folder);
+            o
+        }
         _ => post::Outcome::default(),
     };
     let mut notes = o.notes;
@@ -386,6 +392,7 @@ fn proof_exe(tool: Tool) -> Option<&'static str> {
         Tool::Apache => Some("bin\\httpd.exe"),
         Tool::Mysql | Tool::Mariadb => Some("bin\\mysqld.exe"),
         Tool::Node => Some("node.exe"),
+        Tool::Nginx => Some("nginx.exe"),
         _ => None,
     }
 }
@@ -764,6 +771,91 @@ mod tests {
             Some(text) if text.contains("Shutdown complete") => println!("database shut down cleanly"),
             other => failures.push(format!("database was not shut down cleanly: {:?}", other.map(|t| t.lines().last().unwrap_or_default().to_string()))),
         }
+        assert!(failures.is_empty(), "{failures:#?}");
+    }
+
+    /// The Nginx path end to end: install PHP and Nginx into an empty folder, switch the sites
+    /// to Nginx through the real `set_web_server`, start php-fcgi + Nginx (port 8089), fetch the
+    /// default server, a site by Host header and a pretty URL through its front controller.
+    /// `KILN_LIVE_SERVE=<empty scratch folder> cargo test live_serve_nginx -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_serve_nginx() {
+        use crate::config::{AppPaths, KilnJson};
+        use crate::types::ServiceState;
+        let base = PathBuf::from(std::env::var("KILN_LIVE_SERVE").unwrap());
+        let home = base.join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let root = create_root(&base.join("stack").to_string_lossy()).unwrap();
+        let paths = AppPaths::from_home(home, false);
+        crate::seed::seed_defaults(&paths).unwrap();
+        let ng = paths.services.join("nginx.toml");
+        let t = std::fs::read_to_string(&ng).unwrap();
+        let t: String = t.split_inclusive('\n').map(|l| if l.trim_end() == "port = 80" { l.replacen("80", "8089", 1) } else { l.to_string() }).collect();
+        assert!(t.contains("port = 8089"));
+        std::fs::write(&ng, t).unwrap();
+        let state = AppState::new(paths, KilnJson { root: root.to_string_lossy().into_owned(), ..Default::default() });
+        let say = |p: InstallProgress| {
+            if let (Some(l), true) = (p.line, p.phase != "download") {
+                println!("  [{}] {l}", p.phase);
+            }
+        };
+        for tool in [Tool::Php, Tool::Nginx] {
+            let r = install(&state, tool, None, &say).unwrap_or_else(|e| panic!("{tool:?}: {e}"));
+            println!("{tool:?} {}: notes {:?} warnings {:?}", r.version, r.notes, r.warnings);
+            assert!(r.warnings.is_empty(), "{tool:?} warnings: {:?}", r.warnings);
+        }
+        // a site with a front controller, and a plain file in the sites folder
+        let www = root.join("www");
+        std::fs::create_dir_all(www.join("demo").join("public")).unwrap();
+        std::fs::write(www.join("demo/public/index.php"), "<?php echo 'demo ', $_SERVER['REQUEST_URI'], ' ', PHP_VERSION;").unwrap();
+        std::fs::write(www.join("index.php"), "<?php echo 'kiln-ok ', PHP_VERSION;").unwrap();
+
+        // Apache is not installed: switching back to it must refuse
+        let (_, warnings) = crate::ops::sites::set_web_server(&state, "nginx").unwrap();
+        println!("switched to nginx, warnings {warnings:?}");
+        assert!(crate::ops::sites::set_web_server(&state, "apache").is_err());
+        let enabled: Vec<String> = state.entries().iter().filter(|e| e.info.enabled).map(|e| e.info.name.clone()).collect();
+        println!("enabled: {enabled:?}");
+        assert!(enabled.contains(&"nginx".to_string()) && enabled.contains(&"php-fcgi".to_string()) && !enabled.contains(&"apache".to_string()));
+        // no Sites apply here: that also updates the hosts file; requests use a Host header
+        let files: Vec<_> = std::fs::read_dir(crate::sites::nginx::conf_dir(&root)).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        println!("nginx site files: {files:?}");
+        assert!(files.contains(&"00-kiln.demo.test.conf".to_string()));
+
+        let mut failures = Vec::new();
+        for name in ["php-fcgi", "nginx"] {
+            if let Err(e) = crate::ops::lifecycle::start(&state, name) {
+                failures.push(format!("{name} start: {e}"));
+                continue;
+            }
+            let t0 = Instant::now();
+            while !matches!(state.supervisor.status(name).state, ServiceState::Running) && t0.elapsed() < Duration::from_secs(30) {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            let s = state.supervisor.status(name);
+            println!("{name}: {:?} {:?}", s.state, s.last_error);
+            if !matches!(s.state, ServiceState::Running) {
+                failures.push(format!("{name}: {:?} {:?}", s.state, s.last_error));
+            }
+        }
+        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+        let get = |host: &str, path: &str| -> String {
+            match agent.get(&format!("http://127.0.0.1:8089{path}")).header("Host", host).call() {
+                Ok(mut r) => format!("{} {}", r.status().as_u16(), r.body_mut().read_to_string().unwrap_or_default()),
+                Err(e) => format!("ERR {e}"),
+            }
+        };
+        for (host, path, want) in [("localhost", "/index.php", "200 kiln-ok "), ("demo.test", "/", "200 demo / "), ("demo.test", "/posts/42?x=1", "200 demo /posts/42?x=1 "), ("demo.test", "/.env", "403")] {
+            let got = get(host, path);
+            println!("GET {host}{path} -> {got}");
+            if !got.starts_with(want) {
+                failures.push(format!("{host}{path}: wanted {want:?}, got {got:?}"));
+            }
+        }
+        let t0 = Instant::now();
+        crate::ops::lifecycle::stop_all(&state);
+        println!("stop_all in {:?}", t0.elapsed());
         assert!(failures.is_empty(), "{failures:#?}");
     }
 

@@ -1,5 +1,5 @@
 import { api, errorMessage, isBusyError, isCmdError } from '../api';
-import type { SitesState } from '../types';
+import type { SitesState, WebServer } from '../types';
 import { services } from './services.svelte';
 import { toasts } from './toasts.svelte';
 
@@ -37,6 +37,25 @@ class SitesStore {
     }
   }
 
+  /** Serve the sites with Apache or Nginx (stops one, starts the other if it was running). */
+  async setWebServer(server: WebServer): Promise<void> {
+    if (this.applying || this.state?.webServer === server) return;
+    this.applying = true;
+    try {
+      const r = await api.setWebServer(server);
+      this.state = r.state;
+      const name = server === 'nginx' ? 'Nginx' : 'Apache';
+      if (r.warnings.length) toasts.push('error', `Switched to ${name}, with problems: ${r.warnings.join('; ')}`);
+      else toasts.push('success', `Sites are served by ${name}`);
+      void services.refresh();
+    } catch (e) {
+      if (isBusyError(e)) toasts.push('info', 'Web server: another operation is running, try again in a moment');
+      else toasts.push('error', `Web server: ${errorMessage(e)}`);
+    } finally {
+      this.applying = false;
+    }
+  }
+
   /** HTTPS on/off. On: Windows may ask to install Kiln's certificate. */
   async setHttps(on: boolean): Promise<void> {
     if (this.applying) return;
@@ -69,9 +88,9 @@ class SitesStore {
       const r = await api.applySites();
       this.state = r.state;
       const done: string[] = [];
-      if (r.written || r.removed) done.push(`${r.written + r.removed} vhost file${r.written + r.removed === 1 ? '' : 's'} updated`);
+      if (r.written || r.removed) done.push(`${r.written + r.removed} site file${r.written + r.removed === 1 ? '' : 's'} updated`);
       if (r.hostsUpdated) done.push('hosts file updated');
-      if (r.apacheRestarted) done.push('Apache restarted');
+      if (r.apacheRestarted) done.push(`${this.state?.webServer === 'nginx' ? 'Nginx' : 'Apache'} restarted`);
       if (done.length) toasts.push('success', `Sites: ${done.join(', ')}`);
       else if (!r.warnings.length) toasts.push('info', 'Sites were already up to date');
       for (const w of r.warnings) toasts.push('error', `Sites: ${w}`);

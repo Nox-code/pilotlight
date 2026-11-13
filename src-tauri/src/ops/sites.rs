@@ -32,7 +32,81 @@ pub fn tld(state: &AppState) -> String {
 }
 
 pub fn apache_port(state: &AppState) -> u16 {
-    state.resolved().into_iter().find(|s| s.name == "apache").and_then(|s| s.port).unwrap_or(80)
+    web_port(state)
+}
+
+/// `nginx` when the Sites page is set to Nginx, else `apache`.
+pub fn web_server(state: &AppState) -> &'static str {
+    if state.cfg().prefs.web_server == "nginx" {
+        "nginx"
+    } else {
+        "apache"
+    }
+}
+
+/// Display name of the active web server.
+pub fn web_label(state: &AppState) -> &'static str {
+    if web_server(state) == "nginx" {
+        "Nginx"
+    } else {
+        "Apache"
+    }
+}
+
+/// The active web server's HTTP port (from its manifest).
+pub fn web_port(state: &AppState) -> u16 {
+    let name = web_server(state);
+    state.resolved().into_iter().find(|s| s.name == name).and_then(|s| s.port).unwrap_or(80)
+}
+
+fn web_main_config(state: &AppState) -> Option<PathBuf> {
+    let name = web_server(state);
+    state.resolved().into_iter().find(|s| s.name == name).and_then(|s| s.main_config)
+}
+
+/// Whether the active web server's main config pulls in Kiln's site files.
+fn include_status(state: &AppState) -> Option<crate::types::ApacheIncludeStatus> {
+    let root = state.root();
+    if web_server(state) == "nginx" {
+        let main = web_main_config(state);
+        let glob = sites::nginx::include_glob(&root);
+        let included = main.as_ref().and_then(|m| std::fs::read_to_string(m).ok()).is_some_and(|c| sites::nginx::includes(&c, &glob));
+        return Some(crate::types::ApacheIncludeStatus { main_config: main.map(|m| m.to_string_lossy().into_owned()), include_path: glob, included });
+    }
+    (state.mode() == Mode::Standalone).then(|| php::apache_include::status(apache_main_config(state).as_deref(), &sites::standalone_include(&root)))
+}
+
+/// Adds the include line for Kiln's site files to the active web server's main config
+/// (backup first). Returns whether the file changed.
+fn ensure_include(state: &AppState) -> CmdResult<bool> {
+    let root = state.root();
+    let main = web_main_config(state).ok_or_else(|| CmdError::not_found(format!("the {} manifest has no main_config", web_label(state))))?;
+    if web_server(state) == "nginx" {
+        let text = std::fs::read_to_string(&main).map_err(|e| CmdError::Io(format!("cannot read {}: {e}", main.display())))?;
+        let glob = sites::nginx::include_glob(&root);
+        let new = sites::nginx::add_include(&text, &glob).ok_or_else(|| CmdError::invalid(format!("{} has no http {{ }} block to add the include to", main.display())))?;
+        if new == text {
+            return Ok(false);
+        }
+        crate::util::fs::backup_file(&main, &state.paths.backups)?;
+        crate::util::fs::write_atomic(&main, new.as_bytes())?;
+        return Ok(true);
+    }
+    if state.mode() != Mode::Standalone {
+        return Ok(false); // Laragon's httpd.conf already includes sites-enabled
+    }
+    let (_, backup) = php::apache_include::ensure(&main, &sites::standalone_include(&root), &state.paths.backups)?;
+    Ok(backup.is_some())
+}
+
+/// Restarts the active web server if it is running.
+fn restart_web_if_running(state: &AppState) -> CmdResult<bool> {
+    let name = web_server(state);
+    if state.supervisor.status(name).state == crate::types::ServiceState::Running {
+        lifecycle::restart(state, name)?;
+        return Ok(true);
+    }
+    Ok(false)
 }
 
 /// The sites Kiln sees right now.
@@ -70,6 +144,11 @@ fn desired(state: &AppState, list: &[Found]) -> (PathBuf, Vec<(String, String)>)
         Some(ca) => sites::certs::site_cert(ca, &f.domain).map_err(|e| eprintln!("kiln: {e}")).ok(),
         None => (mode == Mode::Laragon && laragon_ssl.0.is_file() && laragon_ssl.1.is_file()).then(|| laragon_ssl.clone()),
     };
+    if web_server(state) == "nginx" {
+        // Nginx: every site gets a server block (per-site PHP is Apache-only)
+        let ssl_nginx = |f: &Found| ca.as_ref().and_then(|ca| sites::certs::site_cert(ca, &f.domain).map_err(|e| eprintln!("kiln: {e}")).ok());
+        return (sites::nginx::conf_dir(&root), sites::nginx::desired(list, &sites_dir(state), web_port(state), &ssl_nginx));
+    }
     // Laragon already serves the sites it made vhosts for: only add ours when the site needs its
     // own PHP or Kiln's certificates (ours sorts first, so it wins)
     let todo: Vec<Found> = list
@@ -85,17 +164,69 @@ fn desired(state: &AppState, list: &[Found]) -> (PathBuf, Vec<(String, String)>)
     (dir, want)
 }
 
-/// Writes the vhost files the current settings call for and restarts Apache if it is running
-/// and something changed.
+/// Writes the site files the current settings call for and restarts the web server if it is
+/// running and something changed.
 fn sync_vhosts(state: &AppState) -> CmdResult<()> {
     let list = found(state);
     let (vdir, want) = desired(state, &list);
     let plan = sites::plan_vhosts(&vdir, &want);
-    sites::apply_plan(&vdir, &plan).map_err(|e| CmdError::Io(format!("cannot write vhosts in {}: {e}", vdir.display())))?;
-    if !plan.is_empty() && state.supervisor.status("apache").state == crate::types::ServiceState::Running {
-        lifecycle::restart(state, "apache")?;
+    sites::apply_plan(&vdir, &plan).map_err(|e| CmdError::Io(format!("cannot write site files in {}: {e}", vdir.display())))?;
+    if !plan.is_empty() {
+        restart_web_if_running(state)?;
     }
     Ok(())
+}
+
+/// Switches the sites between Apache and Nginx: stops the old side if it runs, saves the
+/// choice, writes the new side's site files and include line, and starts the new side when
+/// the old one was running. The hosts file is unchanged (same domains).
+pub fn set_web_server(state: &AppState, choice: &str) -> CmdResult<(SitesState, Vec<String>)> {
+    if !crate::services::manifest::WEB_SERVERS.contains(&choice) {
+        return Err(CmdError::invalid(format!("unknown web server: {choice}")));
+    }
+    if web_server(state) == choice {
+        return Ok((status(state), Vec::new()));
+    }
+    let new_side: &[&str] = if choice == "nginx" { &["php-fcgi", "nginx"] } else { &["apache"] };
+    let missing: Vec<&str> = new_side.iter().copied().filter(|n| state.service(n).is_err()).collect();
+    if let Some(n) = missing.first() {
+        let what = if *n == "php-fcgi" { "PHP (install one on the Setup page)".to_string() } else { format!("{n} (install it on the Setup page)") };
+        return Err(CmdError::not_found(format!("cannot switch: {} is not available. Missing: {what}", if choice == "nginx" { "Nginx" } else { "Apache" })));
+    }
+    let old_side: Vec<String> = state.entries().iter().filter(|e| e.info.enabled && (e.info.name == "apache" || crate::services::manifest::NGINX_SIDE.contains(&e.info.name.as_str()))).map(|e| e.info.name.clone()).collect();
+    let was_running = old_side.iter().any(|n| state.supervisor.status(n).state != crate::types::ServiceState::Stopped);
+    for n in old_side.iter().rev() {
+        if state.supervisor.status(n).state != crate::types::ServiceState::Stopped {
+            lifecycle::stop(state, n)?;
+        }
+    }
+    {
+        let mut cfg = state.cfg_mut();
+        let before = std::mem::replace(&mut cfg.prefs.web_server, choice.to_string());
+        if let Err(e) = config::save(&state.paths, &cfg) {
+            cfg.prefs.web_server = before;
+            return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+        }
+    }
+    state.reload();
+    let mut warnings = Vec::new();
+    let list = found(state);
+    let (vdir, want) = desired(state, &list);
+    let plan = sites::plan_vhosts(&vdir, &want);
+    if let Err(e) = sites::apply_plan(&vdir, &plan) {
+        warnings.push(format!("could not write site files in {}: {e}", vdir.display()));
+    }
+    if let Err(e) = ensure_include(state) {
+        warnings.push(format!("could not add the include line: {e}"));
+    }
+    if was_running {
+        for n in new_side {
+            if let Err(e) = lifecycle::start(state, n) {
+                warnings.push(format!("{n} did not start: {e}"));
+            }
+        }
+    }
+    Ok((status(state), warnings))
 }
 
 /// Turns HTTPS for sites on (creates the CA, asks Windows to trust it, writes :443 vhosts) or off.
@@ -140,16 +271,15 @@ fn apache_main_config(state: &AppState) -> Option<PathBuf> {
 }
 
 pub fn status(state: &AppState) -> SitesState {
-    let (root, mode) = (state.root(), state.mode());
+    let mode = state.mode();
     let dir = sites_dir(state);
     let list = found(state);
     let (vdir, want) = desired(state, &list);
     let plan = sites::plan_vhosts(&vdir, &want);
     let hosts_text = std::fs::read(hosts::hosts_path()).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
     let mapped = hosts::mapped(&hosts_text);
-    let include = (mode == Mode::Standalone).then(|| {
-        php::apache_include::status(apache_main_config(state).as_deref(), &sites::standalone_include(&root))
-    });
+    let include = include_status(state);
+    let nginx = web_server(state) == "nginx";
     let sites = list
         .iter()
         .map(|f| {
@@ -161,7 +291,7 @@ pub fn status(state: &AppState) -> SitesState {
             } else {
                 None
             };
-            let laragons = pinned.is_none() && mode == Mode::Laragon && vdir.join(format!("auto.{}.conf", f.domain)).is_file();
+            let laragons = !nginx && pinned.is_none() && mode == Mode::Laragon && vdir.join(format!("auto.{}.conf", f.domain)).is_file();
             Site {
                 name: f.name.clone(),
                 domain: f.domain.clone(),
@@ -195,7 +325,10 @@ pub fn status(state: &AppState) -> SitesState {
         pending: plan.write.len() + plan.remove.len(),
         hosts_missing,
         include,
-        has_apache: state.resolved().iter().any(|s| s.name == "apache"),
+        has_apache: state.resolved().iter().any(|s| s.name == web_server(state)),
+        web_server: web_server(state).to_string(),
+        has_nginx: state.resolved().iter().any(|s| s.name == "nginx"),
+        has_apache_server: state.resolved().iter().any(|s| s.name == "apache"),
         sites,
     }
 }
@@ -208,23 +341,23 @@ pub fn apply(state: &AppState) -> CmdResult<SitesApplyReport> {
     if !config::validate_root(&root) {
         return Err(CmdError::invalid("the root folder is not configured; choose it in Settings"));
     }
-    if !state.resolved().iter().any(|s| s.name == "apache") {
-        return Err(CmdError::invalid("Sites are served by Apache, and no Apache service is configured"));
+    let label = web_label(state);
+    if !state.resolved().iter().any(|s| s.name == web_server(state)) {
+        return Err(CmdError::invalid(format!("Sites are served by {label}, and {label} is not installed or configured")));
     }
     let list = found(state);
     let (vdir, want) = desired(state, &list);
     let plan = sites::plan_vhosts(&vdir, &want);
-    sites::apply_plan(&vdir, &plan).map_err(|e| CmdError::Io(format!("cannot write vhosts in {}: {e}", vdir.display())))?;
+    sites::apply_plan(&vdir, &plan).map_err(|e| CmdError::Io(format!("cannot write site files in {}: {e}", vdir.display())))?;
     let mut warnings = Vec::new();
     let mut config_changed = !plan.is_empty();
 
-    if state.mode() == Mode::Standalone && !list.is_empty() {
-        match apache_main_config(state) {
-            Some(main) => match php::apache_include::ensure(&main, &sites::standalone_include(&root), &state.paths.backups) {
-                Ok((_, backup)) => config_changed |= backup.is_some(),
-                Err(e) => warnings.push(format!("could not add the sites Include line: {e}")),
-            },
-            None => warnings.push("the Apache manifest has no main_config, so the sites Include line was not added".into()),
+    // Apache in standalone mode only needs the line once there are sites; Nginx always does
+    // (its default server comes from Kiln's folder too)
+    if web_server(state) == "nginx" || (state.mode() == Mode::Standalone && !list.is_empty()) {
+        match ensure_include(state) {
+            Ok(changed) => config_changed |= changed,
+            Err(e) => warnings.push(format!("could not add the include line: {e}")),
         }
     }
 
@@ -242,10 +375,10 @@ pub fn apply(state: &AppState) -> CmdResult<SitesApplyReport> {
     }
 
     let mut apache_restarted = false;
-    if config_changed && state.supervisor.status("apache").state == crate::types::ServiceState::Running {
-        match lifecycle::restart(state, "apache") {
-            Ok(_) => apache_restarted = true,
-            Err(e) => warnings.push(format!("Apache did not restart: {e}")),
+    if config_changed {
+        match restart_web_if_running(state) {
+            Ok(r) => apache_restarted = r,
+            Err(e) => warnings.push(format!("{label} did not restart: {e}")),
         }
     }
 
@@ -263,6 +396,9 @@ pub fn apply(state: &AppState) -> CmdResult<SitesApplyReport> {
 /// restarts Apache when it is running. The hosts file is not touched.
 pub fn set_php(state: &AppState, name: &str, folder: Option<&str>) -> CmdResult<SitesState> {
     let site = found(state).into_iter().find(|s| s.name == name).ok_or_else(|| CmdError::not_found(format!("no site named {name}")))?;
+    if folder.is_some() && web_server(state) == "nginx" {
+        return Err(CmdError::invalid("a PHP version per site needs Apache; with Nginx every site uses the stack's PHP"));
+    }
     if let Some(f) = folder {
         crate::ops::switch_php::validate_folder(&state.root(), f)?;
     }

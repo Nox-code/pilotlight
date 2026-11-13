@@ -12,7 +12,7 @@
   import { sites } from '../lib/stores/sites.svelte';
   import { stack } from '../lib/stores/stack.svelte';
   import { toasts } from '../lib/stores/toasts.svelte';
-  import type { Site } from '../lib/types';
+  import type { Site, WebServer } from '../lib/types';
 
   let filter = $state('');
   let openProcs = $state<string | null>(null);
@@ -30,8 +30,10 @@
 
   const st = $derived(sites.state);
   const shown = $derived((st?.sites ?? []).filter((s) => s.name.includes(filter.trim().toLowerCase())));
-  const apacheUp = $derived(services.statusOf('apache')?.state === 'running');
-  const needsInclude = $derived(!!st?.include && !st.include.included && (st?.sites.length ?? 0) > 0);
+  /** The active web server is running. */
+  const apacheUp = $derived(services.statusOf(st?.webServer ?? 'apache')?.state === 'running');
+  const webLabel = $derived(st?.webServer === 'nginx' ? 'Nginx' : 'Apache');
+  const needsInclude = $derived(!!st?.include && !st.include.included && ((st?.sites.length ?? 0) > 0 || st?.webServer === 'nginx'));
 
   async function attempt(label: string, fn: () => Promise<unknown>) {
     try {
@@ -79,6 +81,37 @@
       <Button icon="plus" disabled={!st.dirExists} onclick={() => (newSite = true)}>New site</Button>
     </section>
 
+    <section class="flex flex-wrap items-center gap-3 rounded-panel border border-line bg-card px-4 py-3" aria-label="Web server">
+      <span class="font-medium">Web server</span>
+      <div class="inline-flex rounded-ctl border border-line p-0.5" role="radiogroup" aria-label="Which web server serves the sites">
+        {#each [{ id: 'apache', label: 'Apache' }, { id: 'nginx', label: 'Nginx' }] as w (w.id)}
+          {@const active = st.webServer === w.id}
+          {@const unavailable = !active && (w.id === 'nginx' ? !st.hasNginx : !st.hasApacheServer)}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={active}
+            disabled={sites.applying || stack.busy || unavailable}
+            title={unavailable ? `Install ${w.label} on the Setup page first` : undefined}
+            class="rounded-[calc(var(--radius-ctl)-2px)] px-3 py-1 text-sm transition-colors duration-150 disabled:opacity-40 {active
+              ? 'bg-card-hi text-fg'
+              : 'text-muted hover:text-fg'}"
+            onclick={() => sites.setWebServer(w.id as WebServer)}>{w.label}</button
+          >
+        {/each}
+      </div>
+      <span class="min-w-0 flex-1 text-sm text-muted">
+        {#if st.webServer === 'nginx'}
+          PHP runs as a separate FastCGI service on 127.0.0.1:9001, using the stack’s PHP.
+        {:else}
+          PHP runs inside Apache through mod_fcgid; each site can pin its own PHP version.
+        {/if}
+      </span>
+      {#if !st.hasNginx && st.webServer !== 'nginx'}
+        <Button size="sm" variant="ghost" onclick={() => nav.go('setup')}>Install Nginx</Button>
+      {/if}
+    </section>
+
     <section class="flex flex-wrap items-center gap-3 rounded-panel border border-line bg-card px-4 py-3" aria-label="HTTPS">
       <span class="font-medium">HTTPS</span>
       {#if !st.https}
@@ -105,7 +138,8 @@
 
     {#if !st.hasApache}
       <p class="rounded-panel border border-danger/40 bg-danger-dim px-4 py-3 text-danger">
-        Sites are served by Apache, and no Apache service is configured.
+        Sites are served by {webLabel}, and {webLabel} is not installed or configured.
+        <button type="button" class="underline" onclick={() => nav.go('setup')}>Open Setup</button>
       </p>
     {/if}
     {#if st.hostsMissing.length > 0}
@@ -116,13 +150,13 @@
     {/if}
     {#if needsInclude}
       <p class="text-sm text-muted">
-        Apply also adds one <span class="mono">IncludeOptional</span> line to
-        <span class="mono">{st.include?.mainConfig ?? 'httpd.conf'}</span> (backed up first) so Apache loads
-        <span class="mono">{st.vhostDir}</span>.
+        Apply also adds one <span class="mono">{st.webServer === 'nginx' ? 'include' : 'IncludeOptional'}</span> line to
+        <span class="mono">{st.include?.mainConfig ?? (st.webServer === 'nginx' ? 'nginx.conf' : 'httpd.conf')}</span> (backed up first) so
+        {webLabel} loads <span class="mono">{st.vhostDir}</span>.
       </p>
     {/if}
-    {#if st.pending > 0 && !apacheUp && services.statusOf('apache')}
-      <p class="text-sm text-muted">Apache is stopped; the new sites work once it starts.</p>
+    {#if st.pending > 0 && !apacheUp && services.statusOf(st.webServer)}
+      <p class="text-sm text-muted">{webLabel} is stopped; the new sites work once it starts.</p>
     {/if}
 
     {#if !st.dirExists}
@@ -200,8 +234,8 @@
                   <select
                     id="php-{s.name}"
                     class="mono h-7 rounded-ctl border bg-card-hi px-1.5 text-xs {s.php ? 'border-accent/60 text-accent' : 'border-line text-muted'}"
-                    title="PHP version for this site only"
-                    disabled={stack.busy || sites.applying}
+                    title={st.webServer === 'nginx' ? 'A PHP version per site needs Apache; with Nginx every site uses the stack’s PHP' : 'PHP version for this site only'}
+                    disabled={stack.busy || sites.applying || st.webServer === 'nginx'}
                     value={s.php ?? ''}
                     onchange={(e) => sites.setPhp(s.name, e.currentTarget.value || null)}
                   >

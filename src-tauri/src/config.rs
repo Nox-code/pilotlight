@@ -152,6 +152,10 @@ pub struct Prefs {
     /// Which Node Kiln's terminals and site processes use: `auto` (PATH/nvm when there is one,
     /// else Kiln's own in `bin\nodejs`), `system` (always PATH) or `kiln` (always Kiln's own).
     pub node_source: String,
+    /// `apache` or `nginx`: which web server serves the sites. Nginx brings the `php-fcgi`
+    /// service with it. Changed only through `set_web_server` (it stops, rewrites and restarts);
+    /// `set_prefs` keeps the stored value.
+    pub web_server: String,
 }
 
 impl Default for Prefs {
@@ -169,6 +173,7 @@ impl Default for Prefs {
             mysql_user: "root".to_string(),
             mysql_password: String::new(),
             node_source: "auto".to_string(),
+            web_server: "apache".to_string(),
         }
     }
 }

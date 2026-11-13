@@ -54,6 +54,7 @@ pub fn bin_dir(tool: Tool) -> &'static str {
     match tool {
         Tool::Php => "php",
         Tool::Apache => "apache",
+        Tool::Nginx => "nginx",
         Tool::Mysql | Tool::Mariadb => "mysql",
         Tool::Mailpit => "mailpit",
         Tool::Composer => "composer",
@@ -340,6 +341,46 @@ pub fn apache_release(html: &str) -> Result<Option<Pkg>, String> {
     }))
 }
 
+// ---- Nginx: nginx.org/en/download.html ----------------------------------------------------
+
+pub const NGINX_PAGE: &str = "https://nginx.org/en/download.html";
+
+/// The Windows zip of the stable line (recommended) and of mainline. nginx.org signs its files
+/// with PGP but publishes no checksums, so these rely on HTTPS.
+pub fn nginx_releases(html: &str) -> Result<Vec<Pkg>, String> {
+    let section = |title: &str| -> Option<&str> {
+        let start = html.find(title)?;
+        let rest = &html[start + title.len()..];
+        let end = ["Mainline version", "Stable version", "Legacy versions"].iter().filter_map(|t| rest.find(t)).min().unwrap_or(rest.len());
+        Some(&rest[..end])
+    };
+    let mut out = Vec::new();
+    for (title, recommended, note) in [("Stable version", true, "stable"), ("Mainline version", false, "mainline")] {
+        let Some(sec) = section(title) else { continue };
+        let Some(href) = hrefs(sec).find(|h| h.contains("/download/nginx-") && h.ends_with(".zip")) else { continue };
+        let name = file_name(href);
+        let folder = name.trim_end_matches(".zip").to_string();
+        let version = folder.trim_start_matches("nginx-").to_string();
+        out.push(Pkg {
+            tool: Tool::Nginx,
+            label: format!("Nginx {version}"),
+            version,
+            url: if href.starts_with("http") { href.to_string() } else { format!("https://nginx.org{href}") },
+            folder,
+            checksum: Checksum::None,
+            size: None,
+            recommended,
+            layout: Layout::StripTop,
+            note: Some(note.into()),
+            extra: None,
+        });
+    }
+    if out.is_empty() {
+        return Err("nginx.org's download page listed no Windows zip".into());
+    }
+    Ok(out)
+}
+
 // ---- checksum files -----------------------------------------------------------------------
 
 /// The SHA-256 for `file` in a checksum file. Understands `SHASUMS256.txt` (`<hex>  <file>`),
@@ -452,6 +493,17 @@ mod tests {
         assert_eq!(checksum_from_list(APACHE_TXT, file.as_deref()).unwrap(), "44961a929dff16b767b3adbcea55760a942a00239b2891dc55806be34029e1fc");
         let fcgid = p.extra.unwrap();
         assert_eq!(fcgid.url, "https://www.apachelounge.com/download/VS18/modules/mod_fcgid-2.3.10-win64-VS18.zip");
+    }
+
+    #[test]
+    fn nginx_stable_and_mainline() {
+        let p = nginx_releases(include_str!("testdata/nginx-download.html")).unwrap();
+        let v: Vec<_> = p.iter().map(|x| (x.version.as_str(), x.recommended)).collect();
+        assert_eq!(v, [("1.30.6", true), ("1.31.8", false)]);
+        assert_eq!(p[0].url, "https://nginx.org/download/nginx-1.30.6.zip");
+        assert_eq!(p[0].folder, "nginx-1.30.6");
+        assert_eq!(p[0].layout, Layout::StripTop);
+        assert!(nginx_releases("<html></html>").is_err());
     }
 
     #[test]

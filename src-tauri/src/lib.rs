@@ -263,6 +263,7 @@ pub fn run() {
             commands::open_site,
             commands::set_site_php,
             commands::set_sites_https,
+            commands::set_web_server,
             commands::untrust_kiln_ca,
             commands::new_site_preflight,
             commands::check_site_name,

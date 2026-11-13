@@ -55,7 +55,9 @@ impl AppState {
     pub fn reload(&self) -> Vec<ServiceEntry> {
         let loaded = {
             let mut cfg = write(&self.config);
-            manifest::load_all(&self.paths, &mut cfg).entries
+            let mut entries = manifest::load_all(&self.paths, &mut cfg).entries;
+            manifest::apply_web_server(&mut entries, &cfg.prefs.web_server);
+            entries
         };
         *write(&self.entries) = loaded.clone();
         loaded

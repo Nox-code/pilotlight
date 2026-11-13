@@ -116,6 +116,8 @@ pub struct Ctx<'a> {
     pub versions: &'a std::collections::BTreeMap<String, String>,
     pub node_source: &'a str,
     pub winget: bool,
+    /// `apache` or `nginx`: decides which of the two is required.
+    pub web_server: &'a str,
 }
 
 /// Every row of the Setup page.
@@ -154,13 +156,30 @@ pub fn tools(c: &Ctx) -> Vec<ToolStatus> {
     }
     out.push(s);
 
-    // Apache
+    // Apache and Nginx: the one serving the sites is required, the other optional
+    let nginx_serves = c.web_server == "nginx";
     let mut s = status(Tool::Apache, "Apache", "Web server for your sites", dl);
     s.installed = version_folders(&bin.join("apache"), "bin\\httpd.exe");
     s.selected = sel("apache").filter(|f| s.installed.contains(f));
     if !s.installed.is_empty() {
         s.health = ToolHealth::Ok;
+    } else if nginx_serves {
+        s.health = ToolHealth::Optional;
     }
+    if nginx_serves {
+        s.note = Some("Not in use: the Sites page is set to Nginx.".into());
+    }
+    out.push(s);
+
+    let mut s = status(Tool::Nginx, "Nginx", "Alternative web server (PHP runs as FastCGI)", dl);
+    s.installed = version_folders(&bin.join("nginx"), "nginx.exe");
+    s.selected = sel("nginx").filter(|f| s.installed.contains(f));
+    s.health = match (s.installed.is_empty(), nginx_serves) {
+        (false, _) => ToolHealth::Ok,
+        (true, true) => ToolHealth::Missing,
+        (true, false) => ToolHealth::Optional,
+    };
+    s.note = Some(if nginx_serves { "Serves your sites (switch on the Sites page)." } else { "Install it, then switch to it on the Sites page." }.into());
     out.push(s);
 
     // MySQL / MariaDB share bin\mysql

@@ -9,6 +9,7 @@
 
 pub mod certs;
 pub mod hosts;
+pub mod nginx;
 
 use std::path::{Path, PathBuf};
 

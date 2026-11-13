@@ -185,6 +185,28 @@ pub struct ResolvedHook {
     pub only: HookOnly,
 }
 
+/// The services that belong to Nginx (it needs PHP as a FastCGI server; Apache runs PHP itself).
+pub const NGINX_SIDE: &[&str] = &["nginx", "php-fcgi"];
+pub const WEB_SERVERS: &[&str] = &["apache", "nginx"];
+
+/// The web server choice decides which side is enabled, whatever the manifests say: `nginx`
+/// turns Apache off and Nginx + php-fcgi on; anything else does the reverse (pure).
+pub fn apply_web_server(entries: &mut [ServiceEntry], choice: &str) {
+    let nginx = choice == "nginx";
+    for e in entries.iter_mut() {
+        let on = match e.info.name.as_str() {
+            "apache" => !nginx,
+            n if NGINX_SIDE.contains(&n) => nginx,
+            _ => continue,
+        };
+        // a broken manifest of the chosen side stays enabled, so its error card shows
+        e.info.enabled = on;
+        if let Some(r) = e.resolved.as_mut() {
+            r.enabled = on;
+        }
+    }
+}
+
 /// A manifest with every placeholder expanded. Paths keep forward slashes as written.
 #[derive(Debug, Clone)]
 pub struct ResolvedService {
@@ -715,7 +737,7 @@ mod tests {
         seed::seed_defaults(&paths).unwrap();
 
         let loaded = load_dir(&paths.services);
-        assert_eq!(loaded.len(), 6);
+        assert_eq!(loaded.len(), 7);
         assert!(loaded.iter().all(|l| l.manifest.is_ok()), "{:?}", loaded.iter().map(|l| &l.manifest).collect::<Vec<_>>());
 
         let mut versions = BTreeMap::new();
@@ -733,7 +755,7 @@ mod tests {
         };
         let entries = build_entries(&loaded, &ctx);
         let names: Vec<_> = entries.iter().map(|e| e.info.name.as_str()).collect();
-        assert_eq!(names, ["mysql", "apache", "nginx", "redis", "memcached", "mailpit"]);
+        assert_eq!(names, ["mysql", "apache", "php-fcgi", "nginx", "redis", "memcached", "mailpit"]);
         assert!(entries.iter().all(|e| e.info.error.is_none()), "{:?}", entries.iter().map(|e| &e.info.error).collect::<Vec<_>>());
 
         let by = |n: &str| p(entries.iter().find(|e| e.info.name == n).unwrap());
@@ -777,6 +799,20 @@ mod tests {
         assert_eq!(ap.php_hooks[1].template.as_ref().unwrap().to_string_lossy(), "C:/kiln-home/templates/apache-php.conf.tpl");
         assert_eq!(ap.php_hooks[1].output.as_ref().unwrap().to_string_lossy(), "C:/laragon/etc/kiln/apache-php.conf");
         assert_eq!(ap.php_hooks[1].only, HookOnly::Standalone);
+
+        let fcgi = by("php-fcgi");
+        assert_eq!(fcgi.bin.to_string_lossy(), "C:/laragon/bin/php/php-8.4.8-nts-Win32-vs17-x64/php-cgi.exe");
+        assert_eq!(fcgi.env["PHPRC"], "C:/laragon/bin/php/php-8.4.8-nts-Win32-vs17-x64");
+        assert_eq!(fcgi.env["PHP_FCGI_MAX_REQUESTS"], "0");
+
+        // the web server choice decides the enabled side
+        let mut flipped = entries.clone();
+        apply_web_server(&mut flipped, "nginx");
+        let on = |es: &[ServiceEntry], n: &str| es.iter().find(|e| e.info.name == n).unwrap().info.enabled;
+        assert!(!on(&flipped, "apache") && on(&flipped, "nginx") && on(&flipped, "php-fcgi") && on(&flipped, "mysql"));
+        apply_web_server(&mut flipped, "apache");
+        assert!(on(&flipped, "apache") && !on(&flipped, "nginx") && !on(&flipped, "php-fcgi"));
+        assert!(flipped.iter().filter_map(|e| e.resolved.as_ref()).all(|r| r.enabled == on(&flipped, &r.name)));
 
         let ng = by("nginx");
         assert!(!ng.enabled);

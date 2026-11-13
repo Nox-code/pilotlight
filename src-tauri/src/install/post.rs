@@ -205,6 +205,34 @@ pub fn setup_apache(dir: &Path, root: &Path, www: &Path, laragon: bool, fcgid_so
     o
 }
 
+// ---- Nginx --------------------------------------------------------------------------------
+
+/// Replaces the stock nginx.conf (a sample server for `html\`) with Kiln's, which includes
+/// Kiln's site folder, then checks the config with `nginx -t`.
+pub fn setup_nginx(dir: &Path, root: &Path, backups: &Path) -> Outcome {
+    let mut o = Outcome::default();
+    let conf = dir.join("conf").join("nginx.conf");
+    if conf.is_file() {
+        let _ = backup_file(&conf, backups);
+    }
+    match write_atomic(&conf, crate::sites::nginx::render_main_config(root).as_bytes()) {
+        Ok(()) => o.notes.push("nginx.conf loads the server blocks Kiln writes for your sites.".into()),
+        Err(e) => o.warnings.push(format!("Could not write nginx.conf: {e}")),
+    }
+    let _ = std::fs::create_dir_all(crate::sites::nginx::conf_dir(root));
+    for d in ["logs", "temp"] {
+        let _ = std::fs::create_dir_all(dir.join(d));
+    }
+    let prefix = format!("{}/", fwd(dir));
+    match probe(&dir.join("nginx.exe"), &["-t", "-p", &prefix], Duration::from_secs(20)) {
+        Some((0, _)) => o.notes.push("nginx -t: the configuration is valid.".into()),
+        Some((code, line)) => o.warnings.push(format!("nginx -t failed (exit {code}): {line}")),
+        None => o.warnings.push("Could not run nginx.exe.".into()),
+    }
+    o.notes.push("Switch the Sites page to Nginx to use it; Apache and Nginx both want port 80.".into());
+    o
+}
+
 // ---- MySQL / MariaDB ----------------------------------------------------------------------
 
 /// my.ini for a fresh server (pure). Paths with forward slashes.

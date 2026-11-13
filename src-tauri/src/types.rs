@@ -229,7 +229,14 @@ pub struct SitesState {
     pub hosts_missing: Vec<String>,
     /// Standalone mode: whether httpd.conf includes Kiln's sites folder.
     pub include: Option<ApacheIncludeStatus>,
+    /// The active web server (see `web_server`) has a manifest. Named for history.
     pub has_apache: bool,
+    /// `apache` or `nginx`.
+    pub web_server: String,
+    /// An Nginx manifest resolved (an Nginx version is installed).
+    pub has_nginx: bool,
+    /// The same for Apache, whichever server is active.
+    pub has_apache_server: bool,
     pub sites: Vec<Site>,
 }
 
@@ -560,6 +567,7 @@ pub struct ActionRunReport {
 pub enum Tool {
     Php,
     Apache,
+    Nginx,
     Mysql,
     Mariadb,
     Mailpit,
@@ -665,5 +673,12 @@ pub struct InstallReport {
     /// Where it went (folder or file); empty for winget installs.
     pub path: String,
     pub notes: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebServerReport {
+    pub state: SitesState,
     pub warnings: Vec<String>,
 }

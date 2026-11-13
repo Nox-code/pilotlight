@@ -13,7 +13,41 @@ pub const SERVICES: &[(&str, &str)] = &[
     ("redis.toml", include_str!("../defaults/services/redis.toml")),
     ("memcached.toml", include_str!("../defaults/services/memcached.toml")),
     ("mailpit.toml", include_str!("../defaults/services/mailpit.toml")),
+    ("php-fcgi.toml", include_str!("../defaults/services/php-fcgi.toml")),
 ];
+
+/// Records which default files a folder has already been given, so files added to Kiln later
+/// are seeded into existing homes while files the user deleted stay deleted.
+pub const SEEDED_MARKER: &str = ".kiln-seeded";
+
+/// What a folder seeded before the marker existed had: the first release's defaults.
+const SEEDED_BEFORE_MARKER: &[&str] = &["apache.toml", "mysql.toml", "nginx.toml", "redis.toml", "memcached.toml", "mailpit.toml", "hello-kiln.ps1", "apache-php.conf.tpl"];
+
+/// Writes defaults this folder has never been given (pure apart from the files). Returns them.
+pub fn seed_new(dir: &Path, files: &[(&str, &str)]) -> io::Result<Vec<String>> {
+    let marker = dir.join(SEEDED_MARKER);
+    let mut given: Vec<String> = match std::fs::read_to_string(&marker) {
+        Ok(t) => t.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect(),
+        Err(_) => SEEDED_BEFORE_MARKER.iter().map(|s| s.to_string()).collect(),
+    };
+    let mut added = Vec::new();
+    for (name, content) in files {
+        if given.iter().any(|g| g == name) {
+            continue;
+        }
+        let path = dir.join(name);
+        if !path.exists() {
+            std::fs::write(&path, content)?;
+            added.push(name.to_string());
+        }
+        given.push(name.to_string());
+    }
+    let text = given.join("\n") + "\n";
+    if std::fs::read_to_string(&marker).ok().as_deref() != Some(text.as_str()) {
+        std::fs::write(&marker, text)?;
+    }
+    Ok(added)
+}
 
 pub const SCRIPTS: &[(&str, &str)] = &[("hello-kiln.ps1", include_str!("../defaults/scripts/hello-kiln.ps1"))];
 
@@ -39,6 +73,8 @@ pub const SUPERSEDED: &[(&str, &str)] = &[
     ("apache-php.conf.tpl", include_str!("../defaults/legacy/apache-php.conf.v1.tpl")),
     // v1 only knew MySQL's shutdown event, so MariaDB was killed instead of shut down
     ("mysql.toml", include_str!("../defaults/legacy/mysql.v1.toml")),
+    // v1 was an unused placeholder: tcp health, no graceful stop, no access log
+    ("nginx.toml", include_str!("../defaults/legacy/nginx.v1.toml")),
 ];
 
 /// Same content, ignoring line endings, trailing spaces and blank lines (pure).
@@ -64,14 +100,17 @@ pub fn upgrade_untouched(dir: &Path, files: &[(&str, &str)], superseded: &[(&str
     done
 }
 
-/// Seeds services, scripts and templates (each only if its directory is missing), and upgrades
-/// seeded files that were never edited.
+/// Seeds services, scripts and templates (a missing folder gets every default), adds defaults
+/// that are new since the folder was seeded, and upgrades seeded files that were never edited.
 pub fn seed_defaults(paths: &AppPaths) -> io::Result<()> {
     for (dir, files) in [(&paths.services, SERVICES), (&paths.scripts, SCRIPTS), (&paths.templates, TEMPLATES)] {
         if !seed_dir(dir, files)? {
             for name in upgrade_untouched(dir, files, SUPERSEDED, &paths.backups) {
                 eprintln!("kiln: upgraded {} to the current default (it was unedited)", dir.join(name).display());
             }
+        }
+        for name in seed_new(dir, files)? {
+            eprintln!("kiln: added the new default {}", dir.join(name).display());
         }
     }
     Ok(())
@@ -80,6 +119,26 @@ pub fn seed_defaults(paths: &AppPaths) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_defaults_reach_old_homes_but_deleted_files_stay_deleted() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = AppPaths::from_home(home.path().to_path_buf(), false);
+        // a home seeded by the first release: no marker, no php-fcgi.toml, redis deleted
+        std::fs::create_dir_all(&paths.services).unwrap();
+        for (n, c) in SERVICES.iter().filter(|(n, _)| SEEDED_BEFORE_MARKER.contains(n) && *n != "redis.toml") {
+            std::fs::write(paths.services.join(n), c).unwrap();
+        }
+        seed_defaults(&paths).unwrap();
+        assert!(paths.services.join("php-fcgi.toml").is_file(), "new default added");
+        assert!(!paths.services.join("redis.toml").exists(), "deleted default stays deleted");
+        // the user deletes the new one too: it is not brought back
+        std::fs::remove_file(paths.services.join("php-fcgi.toml")).unwrap();
+        seed_defaults(&paths).unwrap();
+        assert!(!paths.services.join("php-fcgi.toml").exists());
+        let marker = std::fs::read_to_string(paths.services.join(SEEDED_MARKER)).unwrap();
+        assert!(marker.contains("php-fcgi.toml") && marker.contains("redis.toml"));
+    }
 
     #[test]
     fn untouched_old_template_is_upgraded_and_edited_one_kept() {
@@ -107,7 +166,9 @@ mod tests {
         assert!(paths.services.join("apache.toml").is_file());
         assert!(paths.scripts.join("hello-kiln.ps1").is_file());
         assert!(paths.templates.join("apache-php.conf.tpl").is_file());
-        assert_eq!(std::fs::read_dir(&paths.services).unwrap().count(), SERVICES.len());
+        let tomls = std::fs::read_dir(&paths.services).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "toml")).count();
+        assert_eq!(tomls, SERVICES.len());
+        assert!(paths.services.join(SEEDED_MARKER).is_file());
 
         // user deletes a file and edits another: a second run changes nothing
         std::fs::remove_file(paths.services.join("nginx.toml")).unwrap();
