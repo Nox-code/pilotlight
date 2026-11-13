@@ -1,0 +1,21 @@
+name = "mysql"
+label = "MySQL"
+enabled = true
+order = 10
+bin = "{root}/bin/mysql/{version}/bin/mysqld.exe"
+args = ["--defaults-file={root}/bin/mysql/{version}/my.ini"]
+cwd = "{root}/bin/mysql/{version}"
+port = 3306
+health = "tcp"
+start_timeout_ms = 30000
+
+# Graceful stop without a password: mysqld's monitor process waits on this named event
+# (`{pid}` is the mysqld Kiln launched). If it does not exit in time Kiln terminates the job.
+[stop]
+event = "mysqld{pid}_shutdown"
+timeout_ms = 30000
+
+[[logs]]
+id = "error"
+label = "Error log"
+path = "{root}/data/mysql-8/{hostname}.err"

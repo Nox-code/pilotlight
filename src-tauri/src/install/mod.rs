@@ -216,21 +216,21 @@ fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
     None
 }
 
-/// Makes a freshly installed version the selected one when nothing valid is selected yet
-/// (never in Laragon mode, where laragon.ini seeds the selection; never for PHP, whose switch
-/// also edits PATH and Apache).
-fn select_if_unset(state: &AppState, key: &str, folder: &str) {
+/// Makes a freshly installed version the selected one when nothing valid is selected yet, and
+/// says whether it did. Never in Laragon mode, where laragon.ini seeds the selection. For PHP
+/// this only records the choice (the caller wires Apache); the user PATH is left alone.
+fn select_if_unset(state: &AppState, key: &str, folder: &str) -> bool {
     if state.mode() == Mode::Laragon || folder.is_empty() {
-        return;
+        return false;
     }
     let root = state.root();
     let mut cfg = state.cfg_mut();
     let dir = root.join("bin").join(key);
     if cfg.versions.get(key).is_some_and(|f| dir.join(f).is_dir()) {
-        return;
+        return false;
     }
     cfg.versions.insert(key.into(), folder.into());
-    let _ = config::save(&state.paths, &cfg);
+    config::save(&state.paths, &cfg).is_ok()
 }
 
 /// Installs `version` (or the recommended one) of `tool`, streaming progress through `emit`.
@@ -332,21 +332,23 @@ fn configure(state: &AppState, run: &Run, tool: Tool, dest: &Path, folder: &str,
                 }
             }
             let mut o = post::setup_php(dest, cacert.exists().then_some(cacert.as_path()));
-            if state.cfg().versions.get("php").is_none_or(|f| !root.join("bin").join("php").join(f).is_dir()) {
-                o.notes.push("Switch to it on the PHP page so Apache and new terminals use it.".into());
+            if select_if_unset(state, "php", folder) {
+                o.notes.push("Selected as the stack's PHP. Use Add to PATH for new terminals.".into());
+            } else if state.cfg().versions.get("php").is_none_or(|f| f != folder) {
+                o.notes.push("Switch to it on the PHP page to use it.".into());
             }
             o
         }
         Tool::Apache => {
             let www = crate::ops::sites::sites_dir(state);
             let o = post::setup_apache(dest, &root, &www, state.mode() == Mode::Laragon, fcgid_so, &state.paths.backups);
-            select_if_unset(state, "apache", folder);
+            let _ = select_if_unset(state, "apache", folder);
             o
         }
         Tool::Mysql | Tool::Mariadb => {
             let mariadb = tool == Tool::Mariadb || folder.to_ascii_lowercase().starts_with("mariadb");
             let o = post::setup_db(dest, &root.join("data"), mariadb, version, &mut |l| run.line("setup", l));
-            select_if_unset(state, "mysql", folder);
+            let _ = select_if_unset(state, "mysql", folder);
             o
         }
         Tool::Composer => post::setup_composer(dest.parent().unwrap_or(dest)),
@@ -355,15 +357,23 @@ fn configure(state: &AppState, run: &Run, tool: Tool, dest: &Path, folder: &str,
     };
     let mut notes = o.notes;
     warnings.extend(o.warnings);
-    if tool == Tool::Apache && state.mode() == Mode::Standalone {
-        if !root.join("etc").join("kiln").join("modules").join("mod_fcgid.so").exists() {
-            warnings.push("mod_fcgid.so is missing, so Apache cannot run PHP. Put it in etc\\kiln\\modules (from apachelounge.com).".into());
-        }
-        // wire PHP in now if a PHP is installed (else the PHP page offers it)
+    if tool == Tool::Apache && state.mode() == Mode::Standalone && !root.join("etc").join("kiln").join("modules").join("mod_fcgid.so").exists() {
+        warnings.push("mod_fcgid.so is missing, so Apache cannot run PHP. Put it in etc\\kiln\\modules (from apachelounge.com).".into());
+    }
+    // standalone: wire PHP into Apache as soon as both exist, whichever was installed second
+    if state.mode() == Mode::Standalone && matches!(tool, Tool::Apache | Tool::Php) {
+        let other_present = match tool {
+            Tool::Apache => !crate::php::discover::discover(&root).is_empty(),
+            _ => !detect::version_folders(&root.join("bin").join("apache"), "bin\\httpd.exe").is_empty(),
+        };
         state.reload();
-        match crate::commands::ensure_apache_include_op(state) {
-            Ok(_) => notes.push("Apache loads Kiln's PHP config.".into()),
-            Err(e) => warnings.push(format!("PHP is not wired into Apache yet ({e}). Install PHP and switch to it; the PHP page then offers the Include line.")),
+        if other_present {
+            match crate::commands::ensure_apache_include_op(state) {
+                Ok(_) => notes.push("Apache runs PHP through Kiln's config.".into()),
+                Err(e) => warnings.push(format!("Could not wire PHP into Apache: {e}. The PHP page offers the Include line.")),
+            }
+        } else if tool == Tool::Apache {
+            notes.push("Install PHP next; Kiln wires it into Apache automatically.".into());
         }
     }
     InstallReport { tool, version: version.to_string(), path: dest.to_string_lossy().into_owned(), notes, warnings }
@@ -654,6 +664,107 @@ mod tests {
             }
         }
         println!("{:#?}", setup_state(&state).tools.iter().map(|t| (t.tool, t.health, t.installed.clone(), t.note.clone())).collect::<Vec<_>>());
+    }
+
+    /// Fresh stack end to end: install PHP, Apache and MariaDB, start them through the real
+    /// lifecycle on spare ports (Apache 8089, database 3307), fetch a PHP page, query the
+    /// database, stop. The scratch root has its own exe paths, so nothing else gets adopted.
+    /// `KILN_LIVE_SERVE=<empty scratch folder> cargo test live_serve -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_serve() {
+        use crate::config::{AppPaths, KilnJson};
+        use crate::types::ServiceState;
+        let base = PathBuf::from(std::env::var("KILN_LIVE_SERVE").unwrap());
+        let home = base.join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let root = create_root(&base.join("stack").to_string_lossy()).unwrap();
+        let paths = AppPaths::from_home(home, false);
+        crate::seed::seed_defaults(&paths).unwrap();
+        // spare ports in the scratch manifests
+        let svc = |n: &str| paths.services.join(format!("{n}.toml"));
+        // the default manifests' line endings differ (CRLF or LF), so edit line by line
+        let set_port = |n: &str, from: &str, to: &str| {
+            let t = std::fs::read_to_string(svc(n)).unwrap();
+            let out: Vec<String> = t.split_inclusive('\n').map(|l| if l.trim_end() == format!("port = {from}") { l.replacen(from, to, 1) } else { l.to_string() }).collect();
+            let out = out.concat();
+            assert!(out.contains(&format!("port = {to}")), "{n}.toml: port not moved");
+            std::fs::write(svc(n), out).unwrap();
+        };
+        set_port("apache", "80", "8089");
+        set_port("mysql", "3306", "3307");
+        let state = AppState::new(paths, KilnJson { root: root.to_string_lossy().into_owned(), ..Default::default() });
+        let say = |p: InstallProgress| {
+            if let Some(l) = p.line {
+                if p.phase != "download" {
+                    println!("  [{}] {l}", p.phase);
+                }
+            }
+        };
+        for tool in [Tool::Php, Tool::Apache, Tool::Mysql] {
+            let r = install(&state, tool, None, &say).unwrap_or_else(|e| panic!("{tool:?}: {e}"));
+            println!("{tool:?} {}: notes {:?} warnings {:?}", r.version, r.notes, r.warnings);
+        }
+        let cfg = state.cfg();
+        println!("selected: {:?}", cfg.versions);
+        assert!(cfg.versions.contains_key("php"), "first PHP is selected");
+        // ports
+        let apache_dir = root.join("bin").join("apache").join(&cfg.versions["apache"]);
+        let conf = apache_dir.join("conf").join("httpd.conf");
+        let text = std::fs::read_to_string(&conf).unwrap().replace("\nListen 80\r", "\nListen 8089\r").replace("\nListen 80\n", "\nListen 8089\n");
+        std::fs::write(&conf, text).unwrap();
+        let my_ini = root.join("bin").join("mysql").join(&cfg.versions["mysql"]).join("my.ini");
+        std::fs::write(&my_ini, std::fs::read_to_string(&my_ini).unwrap().replace("port=3306", "port=3307")).unwrap();
+        std::fs::write(root.join("www").join("index.php"), "<?php echo 'kiln-ok ', PHP_VERSION, ' ', extension_loaded('pdo_mysql') ? 'pdo' : 'nopdo';").unwrap();
+
+        state.reload();
+        let wait = |name: &str| {
+            let t = Instant::now();
+            loop {
+                let s = state.supervisor.status(name);
+                if matches!(s.state, ServiceState::Running) || t.elapsed() > Duration::from_secs(60) {
+                    return s;
+                }
+                std::thread::sleep(Duration::from_millis(250));
+            }
+        };
+        let mut failures = Vec::new();
+        for name in ["apache", "mysql"] {
+            match crate::ops::lifecycle::start(&state, name) {
+                Ok(_) => {
+                    let s = wait(name);
+                    println!("{name}: {:?} {:?}", s.state, s.last_error);
+                    if !matches!(s.state, ServiceState::Running) {
+                        failures.push(format!("{name} did not reach running: {:?}", s.last_error));
+                    }
+                }
+                Err(e) => failures.push(format!("{name} start: {e}")),
+            }
+        }
+        match download::get_text("http://127.0.0.1:8089/index.php") {
+            Ok(body) => {
+                println!("GET /index.php -> {body}");
+                if !body.starts_with("kiln-ok ") {
+                    failures.push(format!("PHP page: {body}"));
+                }
+            }
+            Err(e) => failures.push(format!("GET: {e}")),
+        }
+        let client = root.join("bin").join("mysql").join(&cfg.versions["mysql"]).join("bin").join("mariadb.exe");
+        match post::probe(&client, &["-uroot", "-h127.0.0.1", "-P3307", "-N", "-e", "select version()"], Duration::from_secs(20)) {
+            Some((0, v)) => println!("database: {v}"),
+            other => failures.push(format!("database query: {other:?}")),
+        }
+        let t = Instant::now();
+        let report = crate::ops::lifecycle::stop_all(&state);
+        println!("stop_all in {:?}: {:?}", t.elapsed(), report);
+        // the database must have been asked to shut down (its shutdown event), not killed
+        let err_log = std::fs::read_dir(root.join("data")).unwrap().flatten().flat_map(|d| std::fs::read_dir(d.path()).into_iter().flatten().flatten()).find(|f| f.path().extension().is_some_and(|e| e == "err"));
+        match err_log.map(|f| std::fs::read_to_string(f.path()).unwrap_or_default()) {
+            Some(text) if text.contains("Shutdown complete") => println!("database shut down cleanly"),
+            other => failures.push(format!("database was not shut down cleanly: {:?}", other.map(|t| t.lines().last().unwrap_or_default().to_string()))),
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
     }
 
     #[test]

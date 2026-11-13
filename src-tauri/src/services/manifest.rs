@@ -75,14 +75,32 @@ pub struct Manifest {
     pub php_hooks: Vec<PhpHook>,
 }
 
+/// `event = "name"` or `event = ["name", "other"]`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum EventNames {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl EventNames {
+    pub fn names(&self) -> Vec<String> {
+        match self {
+            EventNames::One(s) => vec![s.clone()],
+            EventNames::Many(v) => v.clone(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StopSpec {
     /// A command that asks the service to exit (mysqladmin shutdown, nginx -s quit...).
     pub bin: Option<String>,
     /// Or: a named Win32 event the service waits on, set to ask it to exit. `{pid}` is the
-    /// PID Kiln launched (mysqld: `mysqld{pid}_shutdown`). Exactly one of `bin` / `event`.
-    pub event: Option<String>,
+    /// PID Kiln launched (MySQL: `mysqld{pid}_shutdown`, MariaDB: `MySQLShutdown{pid}`). A list
+    /// means "whichever of these the process created". Exactly one of `bin` / `event`.
+    pub event: Option<EventNames>,
     #[serde(default)]
     pub args: Vec<String>,
     #[serde(default = "default_stop_timeout")]
@@ -147,7 +165,8 @@ pub struct PhpHook {
 pub enum StopAction {
     Command { bin: PathBuf, args: Vec<String> },
     /// Event name with `{pid}` still in it (filled in at stop time).
-    Event(String),
+    /// Event name templates; the first one the process created is set.
+    Event(Vec<String>),
 }
 
 #[derive(Debug, Clone)]
@@ -232,10 +251,16 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
     if let Some(s) = &m.stop {
         match (&s.bin, &s.event) {
             (Some(b), None) if !b.trim().is_empty() => {}
-            (None, Some(e)) => {
-                let plain = e.replace("{pid}", "");
-                if plain.is_empty() || !plain.bytes().all(|c| c.is_ascii_alphanumeric() || b"_-.".contains(&c)) {
-                    return Err(format!("invalid stop.event '{e}': use letters, digits, '_', '-', '.' and {{pid}}"));
+            (None, Some(events)) => {
+                let names = events.names();
+                if names.is_empty() {
+                    return Err("stop.event must name at least one event".into());
+                }
+                for e in &names {
+                    let plain = e.replace("{pid}", "");
+                    if plain.is_empty() || !plain.bytes().all(|c| c.is_ascii_alphanumeric() || b"_-.".contains(&c)) {
+                        return Err(format!("invalid stop.event '{e}': use letters, digits, '_', '-', '.' and {{pid}}"));
+                    }
                 }
                 if !s.args.is_empty() {
                     return Err("stop.args only applies to stop.bin".into());
@@ -519,7 +544,7 @@ fn resolve_with_vars(
                     bin: PathBuf::from(ex("stop.bin", bin)?),
                     args: s.args.iter().map(|a| ex("stop.args", a)).collect::<Result<Vec<_>, _>>()?,
                 },
-                (None, Some(event)) => StopAction::Event(event.clone()),
+                (None, Some(events)) => StopAction::Event(events.names()),
                 (None, None) => return Err("[stop] needs bin or event".into()),
             };
             Ok(ResolvedStop {
@@ -720,7 +745,7 @@ mod tests {
         assert_eq!(my.cwd.to_string_lossy(), "C:/laragon/bin/mysql/mysql-8.3.0-winx64");
         assert_eq!(my.service_dir.as_ref().unwrap().to_string_lossy(), "C:/laragon/bin/mysql");
         let my_stop = my.stop.as_ref().expect("mysql has a graceful stop");
-        assert_eq!(my_stop.action, StopAction::Event("mysqld{pid}_shutdown".into()));
+        assert_eq!(my_stop.action, StopAction::Event(vec!["mysqld{pid}_shutdown".into(), "MySQLShutdown{pid}".into()]));
         assert!(my_stop.require_port_owner);
         assert_eq!(my.start_timeout_ms, 30000);
         assert_eq!(my.logs[0].id, "mysql:error");

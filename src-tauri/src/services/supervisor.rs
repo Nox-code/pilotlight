@@ -524,12 +524,12 @@ fn health_loop(inner: Arc<Inner>, name: String, generation: u64, kind: HealthKin
 fn graceful_stop(stop: &ResolvedStop, job: &Job, root_pid: Option<u32>, was_starting: bool) {
     match &stop.action {
         StopAction::Command { bin, args } => run_stop_command(bin, args, stop.timeout_ms, job),
-        StopAction::Event(template) => {
+        StopAction::Event(templates) => {
             let Some(pid) = root_pid else { return };
-            let name = template.replace("{pid}", &pid.to_string());
+            let names: Vec<String> = templates.iter().map(|t| t.replace("{pid}", &pid.to_string())).collect();
             let deadline = Instant::now() + Duration::from_millis(stop.timeout_ms);
             loop {
-                if crate::util::win::signal_event(&name).is_ok() {
+                if names.iter().any(|n| crate::util::win::signal_event(n).is_ok()) {
                     wait_job_empty(job, deadline.saturating_duration_since(Instant::now()));
                     return;
                 }
@@ -836,7 +836,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tag = format!("dev.kiln.test.stop.{}", std::process::id());
         let mut s = ping(dir.path(), "evstop");
-        s.stop = Some(ResolvedStop { action: StopAction::Event(format!("{tag}.{{pid}}")), timeout_ms: 300, require_port_owner: false });
+        s.stop = Some(ResolvedStop { action: StopAction::Event(vec![format!("{tag}.{{pid}}")]), timeout_ms: 300, require_port_owner: false });
         let sup = Supervisor::new();
 
         // no such event: terminate without waiting out the timeout's worth of polling for an exit
@@ -861,7 +861,7 @@ mod tests {
         let mut slow = s.clone();
         slow.health = HealthKind::Tcp;
         slow.port = Some(45997); // nothing listens: stays "starting"
-        slow.stop = Some(ResolvedStop { action: StopAction::Event(format!("{tag}.{{pid}}")), timeout_ms: 1500, require_port_owner: true });
+        slow.stop = Some(ResolvedStop { action: StopAction::Event(vec![format!("{tag}.{{pid}}")]), timeout_ms: 1500, require_port_owner: true });
         sup.start(&slow).unwrap();
         assert_eq!(sup.status("evstop").state, ServiceState::Starting);
         let pid = sup.status("evstop").pid.unwrap();

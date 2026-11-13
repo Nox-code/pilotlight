@@ -31,17 +31,73 @@ pub fn seed_dir(dir: &Path, files: &[(&str, &str)]) -> io::Result<bool> {
     Ok(true)
 }
 
-/// Seeds services, scripts and templates (each only if its directory is missing).
+/// Earlier shipped versions of seeded files: `(file name, old contents)`. A seeded file still
+/// equal to one of these (line endings ignored) was never edited, so it is upgraded to the
+/// current default.
+pub const SUPERSEDED: &[(&str, &str)] = &[
+    // v1 lacked `Options +ExecCGI`, so Apache answered 403 for every .php in standalone mode
+    ("apache-php.conf.tpl", include_str!("../defaults/legacy/apache-php.conf.v1.tpl")),
+    // v1 only knew MySQL's shutdown event, so MariaDB was killed instead of shut down
+    ("mysql.toml", include_str!("../defaults/legacy/mysql.v1.toml")),
+];
+
+/// Same content, ignoring line endings, trailing spaces and blank lines (pure).
+fn same_text(a: &str, b: &str) -> bool {
+    let lines = |s: &str| s.lines().map(str::trim_end).filter(|l| !l.is_empty()).map(str::to_string).collect::<Vec<_>>();
+    lines(a) == lines(b)
+}
+
+/// Replaces files in `dir` that still hold a superseded default with the current one (backup
+/// first). Edited files are left alone. Returns the names it upgraded.
+pub fn upgrade_untouched(dir: &Path, files: &[(&str, &str)], superseded: &[(&str, &str)], backups: &Path) -> Vec<String> {
+    let mut done = Vec::new();
+    for (name, current) in files {
+        let path = dir.join(name);
+        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        if same_text(&text, current) || !superseded.iter().any(|(n, old)| n == name && same_text(&text, old)) {
+            continue;
+        }
+        if crate::util::fs::backup_file(&path, backups).is_ok() && crate::util::fs::write_atomic(&path, current.as_bytes()).is_ok() {
+            done.push(name.to_string());
+        }
+    }
+    done
+}
+
+/// Seeds services, scripts and templates (each only if its directory is missing), and upgrades
+/// seeded files that were never edited.
 pub fn seed_defaults(paths: &AppPaths) -> io::Result<()> {
-    seed_dir(&paths.services, SERVICES)?;
-    seed_dir(&paths.scripts, SCRIPTS)?;
-    seed_dir(&paths.templates, TEMPLATES)?;
+    for (dir, files) in [(&paths.services, SERVICES), (&paths.scripts, SCRIPTS), (&paths.templates, TEMPLATES)] {
+        if !seed_dir(dir, files)? {
+            for name in upgrade_untouched(dir, files, SUPERSEDED, &paths.backups) {
+                eprintln!("kiln: upgraded {} to the current default (it was unedited)", dir.join(name).display());
+            }
+        }
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn untouched_old_template_is_upgraded_and_edited_one_kept() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = AppPaths::from_home(home.path().to_path_buf(), false);
+        seed_defaults(&paths).unwrap();
+        let tpl = paths.templates.join("apache-php.conf.tpl");
+        // an old seeded copy, CRLF on disk
+        std::fs::write(&tpl, SUPERSEDED[0].1.replace("\r\n", "\n").replace('\n', "\r\n")).unwrap();
+        seed_defaults(&paths).unwrap();
+        let now = std::fs::read_to_string(&tpl).unwrap();
+        assert!(now.contains("Options +ExecCGI"), "upgraded");
+        assert_eq!(std::fs::read_dir(&paths.backups).unwrap().count(), 1, "backed up first");
+        // an edited copy stays
+        std::fs::write(&tpl, format!("{}\n# mine\n", SUPERSEDED[0].1)).unwrap();
+        seed_defaults(&paths).unwrap();
+        assert!(std::fs::read_to_string(&tpl).unwrap().ends_with("# mine\n"));
+    }
 
     #[test]
     fn seeds_missing_dirs_once() {

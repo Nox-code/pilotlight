@@ -9,10 +9,11 @@ port = 3306
 health = "tcp"
 start_timeout_ms = 30000
 
-# Graceful stop without a password: mysqld's monitor process waits on this named event
-# (`{pid}` is the mysqld Kiln launched). If it does not exit in time Kiln terminates the job.
+# Graceful stop without a password: the server waits on a named event (`{pid}` is the mysqld
+# Kiln launched). MySQL names it mysqld{pid}_shutdown, MariaDB MySQLShutdown{pid}; Kiln sets
+# whichever exists. If it does not exit in time Kiln terminates the job.
 [stop]
-event = "mysqld{pid}_shutdown"
+event = ["mysqld{pid}_shutdown", "MySQLShutdown{pid}"]
 timeout_ms = 30000
 
 [[logs]]
