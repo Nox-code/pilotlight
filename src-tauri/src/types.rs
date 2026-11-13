@@ -552,3 +552,118 @@ pub struct ActionRunReport {
     pub log: String,
     pub millis: u64,
 }
+// ---- setup / installs -------------------------------------------------------------------------
+
+/// Everything the Setup page can check for and install.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tool {
+    Php,
+    Apache,
+    Mysql,
+    Mariadb,
+    Mailpit,
+    Composer,
+    Node,
+    Nvm,
+    Git,
+    Vcredist,
+}
+
+/// Where a tool found on PATH comes from.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PathTool {
+    pub path: String,
+    /// `node -v` and friends; `None` when it would not run.
+    pub version: Option<String>,
+    /// `nvm` when the exe sits under nvm's folders, `kiln` when under the stack root, else `path`.
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ToolHealth {
+    /// Present and usable.
+    Ok,
+    /// Needed by the stack and not there.
+    Missing,
+    /// Not there, but nothing needs it.
+    Optional,
+    /// There, with a problem (`note` says what).
+    Warn,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolStatus {
+    pub tool: Tool,
+    pub label: String,
+    /// One line on what it is for.
+    pub purpose: String,
+    pub health: ToolHealth,
+    /// Version folders under the stack root (newest first), or the single install for unversioned tools.
+    pub installed: Vec<String>,
+    /// The folder Kiln uses, when it picks one.
+    pub selected: Option<String>,
+    /// The copy a new terminal would run.
+    pub on_path: Option<PathTool>,
+    /// A hint or problem, shown under the row.
+    pub note: Option<String>,
+    /// `download` (into the stack root), `winget`, or `none`.
+    pub install: String,
+    /// "Add to PATH" makes sense: Kiln's copy is installed and a new terminal would not find it.
+    pub can_add_to_path: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetupState {
+    pub root: String,
+    pub root_valid: bool,
+    pub mode: Mode,
+    /// Proposed stack folder when none is set yet.
+    pub suggested_root: String,
+    pub tools: Vec<ToolStatus>,
+    /// `auto`, `system` or `kiln`.
+    pub node_source: String,
+    /// The Node folder Kiln-started processes use, if any (`None` = whatever PATH has).
+    pub node_effective: Option<String>,
+    pub winget: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AvailableVersion {
+    pub tool: Tool,
+    pub version: String,
+    pub label: String,
+    pub folder: String,
+    pub size: Option<u64>,
+    /// LTS (Node, MariaDB, MySQL 8.4) or the recommended pick.
+    pub recommended: bool,
+    pub installed: bool,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallProgress {
+    pub tool: Tool,
+    /// `download`, `verify`, `extract`, `setup` or `run`.
+    pub phase: String,
+    pub done: u64,
+    pub total: Option<u64>,
+    pub line: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallReport {
+    pub tool: Tool,
+    pub version: String,
+    /// Where it went (folder or file); empty for winget installs.
+    pub path: String,
+    pub notes: Vec<String>,
+    pub warnings: Vec<String>,
+}

@@ -68,7 +68,11 @@ export interface Prefs {
   mysqlUser: string;
   /** Password for mysqlUser; empty = none. */
   mysqlPassword: string;
+  /** Node for Kiln's terminals and site processes: PATH/nvm when present (auto), always PATH, or Kiln's own. */
+  nodeSource: NodeSource;
 }
+
+export type NodeSource = 'auto' | 'system' | 'kiln';
 export interface CrashNotice {
   name: string;
   label: string;
@@ -460,4 +464,69 @@ export interface ActionRunReport {
 export interface ActionTarget {
   site?: string | null;
   service?: string | null;
+}
+
+// ---- setup / installs ---------------------------------------------------------------------
+
+export type Tool = 'php' | 'apache' | 'mysql' | 'mariadb' | 'mailpit' | 'composer' | 'node' | 'nvm' | 'git' | 'vcredist';
+
+export interface PathTool {
+  path: string;
+  version: string | null;
+  /** nvm, kiln (under the stack root), path, or system (registry). */
+  source: string;
+}
+
+export type ToolHealth = 'ok' | 'missing' | 'optional' | 'warn';
+
+export interface ToolStatus {
+  tool: Tool;
+  label: string;
+  purpose: string;
+  health: ToolHealth;
+  installed: string[];
+  selected: string | null;
+  onPath: PathTool | null;
+  note: string | null;
+  /** download, winget or none. */
+  install: 'download' | 'winget' | 'none';
+  canAddToPath: boolean;
+}
+
+export interface SetupState {
+  root: string;
+  rootValid: boolean;
+  mode: Mode;
+  suggestedRoot: string;
+  tools: ToolStatus[];
+  nodeSource: NodeSource;
+  nodeEffective: string | null;
+  winget: boolean;
+}
+
+export interface AvailableVersion {
+  tool: Tool;
+  version: string;
+  label: string;
+  folder: string;
+  size: number | null;
+  recommended: boolean;
+  installed: boolean;
+  note: string | null;
+}
+
+export interface InstallProgress {
+  tool: Tool;
+  phase: 'download' | 'verify' | 'extract' | 'setup' | 'run';
+  done: number;
+  total: number | null;
+  line: string | null;
+}
+
+export interface InstallReport {
+  tool: Tool;
+  version: string;
+  path: string;
+  notes: string[];
+  warnings: string[];
 }

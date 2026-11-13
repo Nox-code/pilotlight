@@ -18,6 +18,7 @@
   import Monitor from './views/Monitor.svelte';
   import Php from './views/Php.svelte';
   import Settings from './views/Settings.svelte';
+  import Setup from './views/Setup.svelte';
   import Sites from './views/Sites.svelte';
   import { errorMessage } from './lib/api';
   import { toasts } from './lib/stores/toasts.svelte';
@@ -29,6 +30,7 @@
     { view: 'monitor', label: 'Monitor', icon: 'monitor' },
     { view: 'logs', label: 'Logs', icon: 'logs' },
     { view: 'php', label: 'PHP', icon: 'php' },
+    { view: 'setup', label: 'Setup', icon: 'download' },
     { view: 'settings', label: 'Settings', icon: 'settings' },
   ];
   const activeIndex = $derived(items.findIndex((i) => i.view === nav.view));
@@ -37,11 +39,11 @@
   onMount(() => {
     void monitor.init(); // app-lifetime listener: palette and PHP view need laragonRunning
     const ready = services.init();
-    // first run / broken root: land on Settings so the user can choose the root folder
+    // first run / broken root: land on Setup, which can create a stack folder or install into one
     api.getConfig().then(
       (c) => {
         applyTheme(c.prefs.theme);
-        if (!c.rootValid) nav.go('settings');
+        if (!c.rootValid) nav.go('setup');
       },
       () => {},
     );
@@ -132,6 +134,8 @@
         <Logs />
       {:else if nav.view === 'php'}
         <Php />
+      {:else if nav.view === 'setup'}
+        <Setup />
       {:else}
         <Settings />
       {/if}

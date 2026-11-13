@@ -67,6 +67,9 @@ pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::
     if !crate::ops::sites::TERMINALS.contains(&prefs.terminal.as_str()) {
         return Err(CmdError::invalid(format!("unknown terminal: {}", prefs.terminal)));
     }
+    if !crate::install::NODE_SOURCES.contains(&prefs.node_source.as_str()) {
+        return Err(CmdError::invalid(format!("unknown Node source: {}", prefs.node_source)));
+    }
     prefs.mysql_user = prefs.mysql_user.trim().to_string();
     if prefs.mysql_user.is_empty() {
         prefs.mysql_user = "root".to_string();
@@ -93,26 +96,107 @@ pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::
 
 #[tauri::command]
 pub async fn set_root(app: AppHandle, root: String) -> CmdResult<AppConfig> {
-    blocking(app, move |state| {
-        let _op = state.try_op()?;
-        let root = root.trim().trim_matches('"').to_string();
-        if !config::validate_root(Path::new(&root)) {
-            return Err(CmdError::invalid(format!("{root} has no bin folder; choose the folder that contains bin\\")));
+    blocking(app, move |state| set_root_op(state, &root)).await
+}
+
+fn set_root_op(state: &AppState, root: &str) -> CmdResult<AppConfig> {
+    let _op = state.try_op()?;
+    let root = root.trim().trim_matches('"').to_string();
+    if !config::validate_root(Path::new(&root)) {
+        return Err(CmdError::invalid(format!("{root} has no bin folder; choose the folder that contains bin\\")));
+    }
+    if state.supervisor.statuses().iter().any(|s| !matches!(s.state, ServiceState::Stopped)) {
+        return Err(CmdError::invalid("stop the running services before changing the root folder"));
+    }
+    {
+        let mut cfg = state.cfg_mut();
+        let previous = cfg.root.clone();
+        cfg.root = root;
+        if let Err(e) = config::save(&state.paths, &cfg) {
+            cfg.root = previous;
+            return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
         }
-        if state.supervisor.statuses().iter().any(|s| !matches!(s.state, ServiceState::Stopped)) {
-            return Err(CmdError::invalid("stop the running services before changing the root folder"));
-        }
-        {
-            let mut cfg = state.cfg_mut();
-            let previous = cfg.root.clone();
-            cfg.root = root;
-            if let Err(e) = config::save(&state.paths, &cfg) {
-                cfg.root = previous;
-                return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
-            }
-        }
-        state.reload();
-        Ok(config::to_wire(&state.paths, &state.cfg()))
+    }
+    state.reload();
+    Ok(config::to_wire(&state.paths, &state.cfg()))
+}
+
+// ---- setup / installs -----------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn setup_state(app: AppHandle) -> CmdResult<SetupState> {
+    blocking(app, |s| Ok(crate::install::setup_state(s))).await
+}
+
+/// Creates a new stack folder (bin, www, data, etc, tmp) and makes it the root.
+#[tauri::command]
+pub async fn create_root(app: AppHandle, root: String) -> CmdResult<AppConfig> {
+    blocking(app, move |s| {
+        let p = crate::install::create_root(&root)?;
+        set_root_op(s, &p.to_string_lossy())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_available(app: AppHandle, tool: Tool, refresh: Option<bool>) -> CmdResult<Vec<AvailableVersion>> {
+    blocking(app, move |s| crate::install::list_available(s, tool, refresh.unwrap_or(false))).await
+}
+
+/// Downloads and sets up a tool, streaming `install://progress`. One install at a time; takes no
+/// op lock (downloads take minutes).
+#[tauri::command]
+pub async fn install_tool(app: AppHandle, tool: Tool, version: Option<String>) -> CmdResult<InstallReport> {
+    let emitter = app.clone();
+    blocking(app, move |s| {
+        crate::install::install(s, tool, version, &|p| {
+            let _ = emitter.emit("install://progress", p);
+        })
+    })
+    .await
+}
+
+/// Opens the Windows file picker for a zip; `None` when cancelled.
+#[tauri::command]
+pub async fn pick_zip(title: String) -> CmdResult<Option<String>> {
+    tauri::async_runtime::spawn_blocking(move || crate::util::win::pick_file(&title, "Zip archives", "*.zip").map(|p| p.to_string_lossy().into_owned()))
+        .await
+        .map_err(|e| CmdError::Io(format!("file picker failed: {e}")))
+}
+
+/// Installs a zip the user downloaded (MySQL, or any PHP/Apache/Node/MariaDB build), streaming
+/// `install://progress`.
+#[tauri::command]
+pub async fn install_from_zip(app: AppHandle, tool: Tool, path: String) -> CmdResult<InstallReport> {
+    let emitter = app.clone();
+    blocking(app, move |s| {
+        crate::install::install_from_zip(s, tool, Path::new(path.trim().trim_matches('"')), &|p| {
+            let _ = emitter.emit("install://progress", p);
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn cancel_install() {
+    crate::install::cancel();
+}
+
+/// Puts Kiln's copy of a tool on the user PATH (backup first).
+#[tauri::command]
+pub async fn add_tool_to_path(app: AppHandle, tool: Tool) -> CmdResult<SetupState> {
+    blocking(app, move |s| {
+        crate::install::add_to_path(s, tool)?;
+        Ok(crate::install::setup_state(s))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_node_version(app: AppHandle, folder: String) -> CmdResult<SetupState> {
+    blocking(app, move |s| {
+        crate::install::set_node_version(s, &folder)?;
+        Ok(crate::install::setup_state(s))
     })
     .await
 }

@@ -112,6 +112,33 @@ impl Drop for OwnedHandle {
     }
 }
 
+/// The Windows "Open" dialog for one file matching `pattern` (like `*.zip`). `None` when the
+/// user cancels. Blocks until the dialog closes, so call it off the UI thread.
+pub fn pick_file(title: &str, filter_name: &str, pattern: &str) -> Option<std::path::PathBuf> {
+    use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW};
+    // filter: "Name\0*.zip\0\0"
+    let mut filter: Vec<u16> = filter_name.encode_utf16().collect();
+    filter.push(0);
+    filter.extend(pattern.encode_utf16());
+    filter.extend([0, 0]);
+    let title = wide(title);
+    let mut buf = vec![0u16; 4096];
+    // SAFETY: all-zero is a valid OPENFILENAMEW; the fields set below point at live buffers.
+    let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
+    ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
+    ofn.lpstrFilter = filter.as_ptr();
+    ofn.lpstrFile = buf.as_mut_ptr();
+    ofn.nMaxFile = buf.len() as u32;
+    ofn.lpstrTitle = title.as_ptr();
+    ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    // SAFETY: `ofn` is fully initialised and its buffers outlive the call.
+    if unsafe { GetOpenFileNameW(&mut ofn) } == 0 {
+        return None;
+    }
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    Some(std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len])))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

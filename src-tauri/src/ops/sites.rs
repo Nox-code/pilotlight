@@ -314,16 +314,10 @@ pub fn stack_path_dirs(root: &Path, versions: &std::collections::BTreeMap<String
     dirs.into_iter().filter(|d| exists(d)).collect()
 }
 
-/// Node lives in `bin\nodejs\<version>` in Laragon: the newest folder with node.exe.
-fn node_dir(root: &Path) -> Option<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(root.join("bin").join("nodejs")).ok()?.flatten().map(|e| e.path()).filter(|p| p.join("node.exe").is_file()).collect();
-    v.sort();
-    v.pop()
-}
-
 /// PATH for a terminal or site process working in `cwd`: the PHP to use (the site's pinned one
 /// when `cwd` is inside a site, else the stack's) and the stack tools first, other PHP folders
-/// removed, then Kiln's own PATH. Also returns that PHP's version for titles.
+/// removed, then the PATH a new terminal would get (so tools installed since Kiln started are
+/// found). Node follows the Setup page's choice. Also returns that PHP's version for titles.
 pub fn stack_path(state: &AppState, cwd: &Path) -> (String, String) {
     let root = state.root();
     let mut versions = state.cfg().versions;
@@ -333,10 +327,10 @@ pub fn stack_path(state: &AppState, cwd: &Path) -> (String, String) {
         }
     }
     let mut first = stack_path_dirs(&root, &versions, &|p| p.is_dir());
-    if let Some(n) = node_dir(&root) {
+    if let Some(n) = crate::install::node_dir(state) {
         first.push(n);
     }
-    let base = std::env::var("PATH").unwrap_or_default();
+    let base = crate::env::fresh::path();
     let php_root = win_path(&php::discover::php_root(&root));
     let base = match first.first().filter(|d| d.starts_with(php::discover::php_root(&root))) {
         Some(php_dir) => crate::env::path_edit::set_php_entry(&base, &php_root, &win_path(php_dir)).value,

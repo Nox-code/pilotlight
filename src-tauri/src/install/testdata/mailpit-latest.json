@@ -1,0 +1,24 @@
+{
+ "tag_name": "v1.33.1",
+ "name": "",
+ "assets": [
+  {
+   "name": "mailpit-linux-amd64.tar.gz",
+   "size": 11128689,
+   "digest": "sha256:84d7fe375ebef25df26758984dc0d5d5e17d8c0734cb2e77be7873b14ab51716",
+   "browser_download_url": "https://github.com/axllent/mailpit/releases/download/v1.33.1/mailpit-linux-amd64.tar.gz"
+  },
+  {
+   "name": "mailpit-windows-amd64.zip",
+   "size": 11186131,
+   "digest": "sha256:0bcf8f1e7c21005b30c206064ff2f37dac602ef66774e558379d326f5673d652",
+   "browser_download_url": "https://github.com/axllent/mailpit/releases/download/v1.33.1/mailpit-windows-amd64.zip"
+  },
+  {
+   "name": "mailpit-windows-arm64.zip",
+   "size": 10131493,
+   "digest": "sha256:3f0bedc92aa55003588446920532eb9368547a8d151ea6a6d93a24490c00b45e",
+   "browser_download_url": "https://github.com/axllent/mailpit/releases/download/v1.33.1/mailpit-windows-arm64.zip"
+  }
+ ]
+}

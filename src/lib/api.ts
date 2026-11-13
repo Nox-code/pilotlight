@@ -8,6 +8,11 @@ import type {
   ActionReport,
   ActionRunReport,
   ActionTarget,
+  AvailableVersion,
+  InstallProgress,
+  InstallReport,
+  SetupState,
+  Tool,
   ApacheIncludeStatus,
   ArtisanResult,
   AppConfig,
@@ -129,6 +134,15 @@ export const api = {
   runScript: (name: string) => invoke<ScriptResult>('run_script', { name }),
   openPath: (target: string) => invoke<null>('open_path', { target }),
   stopOsService: (name: string) => invoke<null>('stop_os_service', { name }),
+  setupState: () => invoke<SetupState>('setup_state'),
+  createRoot: (root: string) => invoke<AppConfig>('create_root', { root }),
+  listAvailable: (tool: Tool, refresh = false) => invoke<AvailableVersion[]>('list_available', { tool, refresh }),
+  installTool: (tool: Tool, version: string | null) => invoke<InstallReport>('install_tool', { tool, version }),
+  cancelInstall: () => invoke<null>('cancel_install'),
+  pickZip: (title: string) => invoke<string | null>('pick_zip', { title }),
+  installFromZip: (tool: Tool, path: string) => invoke<InstallReport>('install_from_zip', { tool, path }),
+  addToolToPath: (tool: Tool) => invoke<SetupState>('add_tool_to_path', { tool }),
+  setNodeVersion: (folder: string) => invoke<SetupState>('set_node_version', { folder }),
 };
 
 export const on = {
@@ -144,5 +158,7 @@ export const on = {
     listen<ActionProgress>('actions://progress', (e) => cb(e.payload)),
   newSiteProgress: (cb: (p: NewSiteProgress) => void): Promise<UnlistenFn> =>
     listen<NewSiteProgress>('sites://new-site', (e) => cb(e.payload)),
+  installProgress: (cb: (p: InstallProgress) => void): Promise<UnlistenFn> =>
+    listen<InstallProgress>('install://progress', (e) => cb(e.payload)),
   phpDone: (cb: (p: PhpDone) => void): Promise<UnlistenFn> => listen<PhpDone>('php://done', (e) => cb(e.payload)),
 };

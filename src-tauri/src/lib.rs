@@ -6,6 +6,7 @@ pub mod compat;
 pub mod config;
 pub mod env;
 pub mod error;
+pub mod install;
 pub mod logs;
 pub mod monitor;
 pub mod nuke;
@@ -223,6 +224,15 @@ pub fn run() {
             commands::get_config,
             commands::frontend_ready,
             commands::set_root,
+            commands::setup_state,
+            commands::create_root,
+            commands::list_available,
+            commands::install_tool,
+            commands::cancel_install,
+            commands::pick_zip,
+            commands::install_from_zip,
+            commands::add_tool_to_path,
+            commands::set_node_version,
             commands::set_prefs,
             commands::reset_mysql_root_password,
             commands::list_services,

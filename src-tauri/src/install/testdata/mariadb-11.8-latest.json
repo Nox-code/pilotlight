@@ -1,0 +1,98 @@
+{
+ "releases": {
+  "11.8.9": {
+   "release_id": "11.8.9",
+   "release_name": "MariaDB Server 11.8.9",
+   "date_of_release": "2026-08-22",
+   "release_notes_url": "",
+   "change_log": "",
+   "files": [
+    {
+     "file_id": 16986,
+     "file_name": "mariadb-11.8.9-winx64.zip",
+     "package_type": "ZIP file",
+     "os": "Windows",
+     "cpu": "x86_64",
+     "checksum": {
+      "md5sum": "4961e69c04980d475a65a228acaa6d81",
+      "sha1sum": "8fff5803b32adc2675aeb9e8294e02467c5394e6",
+      "sha256sum": "830c46727d9278eae212ae3eca44eeb9e71b2a68704e95f344a64fba7b1963f5",
+      "sha512sum": "f40a3b2c31e5bd4769bf5c4a17cddd956f29dd539d3f5bdcbb977957ac99ef09a7f19c71455901b73b9b5e5982ea71680f23d82fd7f70633f3c26b93554cd00c"
+     },
+     "file_download_url": "http://downloads.mariadb.org/rest-api/mariadb/11.8.9/mariadb-11.8.9-winx64.zip",
+     "signature": "-----BEGIN PGP SIGNATURE-----\n\niQIzBAABCgAdFiEEF39AEP5WyjM2MAMF8WVvJMdM0dgFAmqIpUEACgkQ8WVvJMdM\n0dihgxAAxKiCz+v9kITfCFktxpnDrbNB9zzs/tJBrEVfl4TX25vTTFR+PrNV4+PD\nNbZ9KL9BIobk3pjyGRJV39csFvNQ8BqdoeDfkDQ57HD9AkzrQ8iKWQfB5b7XwguT\nc2OLwJ5JL7Ox+wWwTmI0Cjza4kpy/5hyAT9EgFb0TnOI+Z/jEFZU3Il7MWfql1F2\ny8ABZUUjreAAgRYoHNz2X83iEywYRe4KnPL91rkb1H9Y1TA6nnriOLOrDUDm5FBI\nhrIoF1ud72oUUsd9e9M6PqylzAXOI796jS2fim068xpA48UGzziFnwkrN/OOvuHS\nA3qINoFUVhEs3OcpRc+Dghd1U0Y3s1+gQvQX8VYZYY6s3ahfrZwILa+lZsVVZ9Wz\ninrFUu7WLxdqWiqAkKcnEsZ5bS6kHRzYzAf9lNE0XN/Gt5Z1s2bLV9jt3o64mM7e\nw5WAHCISUlnJQvopDp989F0yrNMYfAmUbJ39Xn49jDVtrzsS9KbgnMmfWZ6KqO2n\nkaCPUvNLU5rPBgXqPYw2aqznyd192L+oki5BIuU67cFXKkatEnH2xsyCk21ZkeCF\nr1yK6uk7chsWMW/M3ug8Z2C0Dmg1yReYUQRfbawBxKLv7dg5BqhgVuf2VYHRjcRr\n2mBf/s4+va9B1JEYAqAbMJmttKtd9ZbG1OSVCO+8teeaUc79SZ8=\n=4PqO\n-----END PGP SIGNATURE-----\n",
+     "checksum_url": "http://downloads.mariadb.org/rest-api/mariadb/11.8.9/mariadb-11.8.9-winx64.zip/checksum/",
+     "signature_url": "http://downloads.mariadb.org/rest-api/mariadb/11.8.9/mariadb-11.8.9-winx64.zip/signature/"
+    },
+    {
+     "file_id": 16984,
+     "file_name": "mariadb-11.8.9-winx64-debugsymbols.zip",
+     "package_type": "ZIP file",
+     "os": "Windows",
+     "cpu": "x86_64",
+     "checksum": {
+      "md5sum": "4dcf17c4f45e4f6afc7729e01296b163",
+      "sha1sum": "7f00efca52f9ec47783be48fc4837ee092305d01",
+      "sha256sum": "1a52319bdf3245294ee3165bc59b18cdc48f892e33a52f3c5cb71e3a5b399185",
+      "sha512sum": "f074cb1cdba88f17b228bfc79538b6f976696398bf1db42a4c62a7468f415299e9da7bce14e36d633bbd349b899cba78707badd2a8abc615afe5a57a21d23a31"
+     },
+     "file_download_url": "http://downloads.mariadb.org/rest-api/mariadb/11.8.9/mariadb-11.8.9-winx64-debugsymbols.zip",
+     "signature": "-----BEGIN PGP SIGNATURE-----\n\niQIzBAABCgAdFiEEF39AEP5WyjM2MAMF8WVvJMdM0dgFAmqIpT4ACgkQ8WVvJMdM\n0dhFag//ajjUb7jjCRizFRumJ4LEzUhQjeiG7NJKqs6frul85oWiQQouQJx5Xeus\nLG8/13Nin7d9sihFDD/XGrGjJkPShqQGVowLMFoaa++hXEGMiNGPyuzjDAPjC7xl\np7NWRTH6G1vceK/LX2fHfdaMHE25h19DSOsHKbdU2taVncdZyHGN+1Qoo5VfSo0p\n80ccRulCNXgckDLP/4M7suMSgr7d8EjO7Q8a38jlzeX9x3XnFZwxp3rbw2d44Me1\nv798OYW+7y5RXu/sS3W7rBKZMtN2hNOVJVfEqcFt4Ttp4WGKVJFn1AQNk7NxlW0X\nso2I+jbsc1ZsH3WWojKOI1OyITwQ3b43e8L+kNUrkelUB1dEyv+ShqDpSj/VbEeJ\nnrwYcLmySPNHwGGn6TMa/6zgurFhOMsLtudlCcJAcnjA2gDI+AnXcYKi4w8gUOs+\n19URgxDxk/nD+skpuEq8JXEUpOIwUKnrBAuaGjbTg7QndPLAzvpXZRgJeSc1wlOp\nkC4/aW2Pb/sfpM2eDBaK25K3qYbGdBPxaR9I4pyhskrL0UklLtes8FCFsVWY6hDl\naoNdv0HesrgF3Vx0jUxM/why6XkFwrFtPRXFMKHWEiYogct8bxpIm2p+alsquWk9\nf45rZT/ktrEM2mfBMzIv25hnr6Qhuj9RCfW4nJqweq6Nh1MCUjU=\n=4psR\n-----END PGP SIGNATURE-----\n",
+     "checksum_url": "http://downloads.mariadb.org/rest-api/mariadb/11.8.9/mariadb-11.8.9-winx64-debugsymbols.zip/checksum/",
+     "signature_url": "http://downloads.mariadb.org/rest-api/mariadb/11.8.9/mariadb-11.8.9-winx64-debugsymbols.zip/signature/"
+    },
+    {
+     "file_id": 16983,
+     "file_name": "mariadb-11.8.9.tar.gz",
+     "package_type": "gzipped tar file",
+     "os": "Source",
+     "cpu": null,
+     "checksum": {
+      "md5sum": "8b3950e7df11ec184ef997a49d47a8ff",
+      "sha1sum": "3db11ab1f8feff7b2c714c80e2f106d760fe4334",
+      "sha256sum": "2e015b7e91004142eda8b3a20d3ceb875cf2ae55e72603e7222cd497d4e56fc6",
+      "sha512sum": "8b49a3a7e9435f5732512d0fa3b06bba72422f646398ed48da142a9c00a7adbeb6c505fa18216667c00b681ef51cf694475407adf2cbcae0e8a83b76bc81265a"
+     },
+     "file_download_url": "http://downloads.mariadb.org/rest-api/mariadb/11.8.9/mariadb-11.8.9.tar.gz",
+     "signature": "-----BEGIN PGP SIGNATURE-----\n\niQIzBAABCgAdFiEEF39AEP5WyjM2MAMF8WVvJMdM0dgFAmqHRbcACgkQ8WVvJMdM\n0dhhvhAAxXa7FofwBGdNofaBvqxeS5AOgskXWOaxrSs3EsNfJtsYr8yB01x/Jue5\nhryc/xC24R+JInP+fD4Pq+VSV+ERT7cbP6RxlWY90WyZBMOJaeyvxdaAKSruuMut\nR2qZOrcTrQXVyylmcR98SeJtZNvmQelXeU9waCKXc1yjnUXDBxXlvteEOuN6IAt1\nE4HxwUtOcJ2NoVn7uZLX74XBkI+vosVLvPdUFit66LTj1a1Nk9I1GPX6ulTSTVWL\nFqtfOo0/oeVDXrMjN9aHId5wffy2tU9ErUMRRlVp2ooKMRpYX3MJT/9e69aNwOjX\nCiSuclPYg7zOGpi0pNCgt1Ot0TWnz1p6BlbJAcaT+oF1nYZmFLCFqfiJAsFA9t4w\nNtlkRd7q+6dP3AV/IyXcyFKidiMbQILfUcCj5BL2UhhX7cp7H8jfkkan47PqCP7w\nqe1mC8kZpA28Q5C7l0Bc7Z3kKvVRBXljuPJC456reh7C5cFLHMHtCzEJiyQghAxV\npgQCSq7gaIHZIhsvRNnJOPIrh/s+84/RwWUDkXiqZ+vymUEobIVJ8JtojaLrHIiW\nI4Ji8KX6Yz7FU6HlhbLt3xTNOfWyJDJLIwTvhvnlEIvPkaWZtDSfhVSd2CpvBos7\ngJaP5HjSUawad3iTjyJeYR7eMKbiqJJO9mlJmIob7zt1LNaSb/8=\n=9zxt\n-----END PGP SIGNATURE-----\n",
+     "checksum_url": "http://downloads.mariadb.org/rest-api/mariadb/11.8.9/mariadb-11.8.9.tar.gz/checksum/",
+     "signature_url": "http://downloads.mariadb.org/rest-api/mariadb/11.8.9/mariadb-11.8.9.tar.gz/signature/"
+    },
+    {
+     "file_id": 16981,
+     "file_name": "mariadb-11.8.9-linux-systemd-x86_64.tar.gz",
+     "package_type": "gzipped tar file",
+     "os": "Linux",
+     "cpu": "x86_64",
+     "checksum": {
+      "md5sum": "d805efe2530990217d9e71908f16df66",
+      "sha1sum": "49d258f4f5639146b7c5cf9228cd3ec710cafa5d",
+      "sha256sum": "32f8871a2aa38b36aa418b7f4abc6fc0c6ef1ba5a45798cacb2afa52c8a6113b",
+      "sha512sum": "c16ccf0024cee3f30dab9f4feccabee3d6ddaae5727c979108068ecd1c71b8e69d55d7153b0a3cdcdd9f201df46974344cfa4e559b91fdd6e7f3e5265ed6d364"
+     },
+     "file_download_url": "http://downloads.mariadb.org/rest-api/mariadb/11.8.9/mariadb-11.8.9-linux-systemd-x86_64.tar.gz",
+     "signature": "-----BEGIN PGP SIGNATURE-----\n\niQIzBAABCgAdFiEEF39AEP5WyjM2MAMF8WVvJMdM0dgFAmqHRbgACgkQ8WVvJMdM\n0dgephAAgRUY7ZdM/Y/jrS1OMwl1FznniHiLl9OAwGVPIBCZPKBcUmCVBoHpF0Yi\nToxLtyT8lqKZwXpi2GHnoYtfEicIFXpE3lNPkAioi05XO+r5vuBiY8PJppHAlXK7\nQKcXuiSP0ht1Cha2nVpsPlkiBbhoKt7DDyQp0/JxobKp0KMwbyqJUBxfcUED57HJ\nsbxNz3nzkZCk1ApDjyR9LiVZSNsqQKFNJrArBEQfyeUFQxyf1iwmxREciOIUA7l+\nh7lBZsQkDGZCsFxSlggoMSjM7tqTF2zfr+UIvzIfVw+9Sh86fSR6MgVtfKaXgZoY\nyHmzx/txEYbuLRIfIlHAWxL5uTZX+/soyR6VqOwll0Wk+jeq+I4rBvizjWith4a9\nQRm7AFGVsi+LC9VDamDZlWlG6OjGT0BQRKRgr4T5AADY4vxWNS+B9wtIbx+VD92w\nEVRhTBeKOGByl4O+JxBrI8UU9A1pkREU3B/p3CHqoEHXnr/Qjzkw0yP51C0S6/u1\nos2fEbxedHbwvBU0pD9N6YjIwXmejDQa7bxBSNkdJEaNq3QFwRQwTiiANS+MffnF\nvJnT+deMz3EUyUkctcYR6HdFk6oZxmL/tA5s9swlC170ONH8Dk6yKxbCN4rBvofp\n7SVl4xYGY/P8WH4BgHQV+56zrhvklEZAtb68lAL+/8Nb9E9hzKo=\n=hE2I\n-----END PGP SIGNATURE-----\n",
+     "checksum_url": "http://downloads.mariadb.org/rest-api/mariadb/11.8.9/mariadb-11.8.9-linux-systemd-x86_64.tar.gz/checksum/",
+     "signature_url": "http://downloads.mariadb.org/rest-api/mariadb/11.8.9/mariadb-11.8.9-linux-systemd-x86_64.tar.gz/signature/"
+    },
+    {
+     "file_id": 16985,
+     "file_name": "mariadb-11.8.9-winx64.msi",
+     "package_type": "MSI Package",
+     "os": "Windows",
+     "cpu": "x86_64",
+     "checksum": {
+      "md5sum": "9d0e5f26e3359acaa9f2e2bfbdcd4134",
+      "sha1sum": "c912cf09d9374643bda9e944b4eac99b31498780",
+      "sha256sum": "372822572baa7f429b9068d583336a9e46b109c12bb0b24eb66dbeb6ad0a563e",
+      "sha512sum": "268c8ee41a7045ee8a4e35476c087e593ed11a637a94917ab25e7a6fff5992f08e62fab2967c7c50404376f2ed5ae86ea0ea7885fd559fe595fef87943c3a85f"
+     },
+     "file_download_url": "http://downloads.mariadb.org/rest-api/mariadb/11.8.9/mariadb-11.8.9-winx64.msi",
+     "signature": "-----BEGIN PGP SIGNATURE-----\n\niQIzBAABCgAdFiEEF39AEP5WyjM2MAMF8WVvJMdM0dgFAmqIpT8ACgkQ8WVvJMdM\n0diRBBAAuT3IxxGsFLvAUknSz/cg+c19UegAsJaHDzrOkRwG9C0fEe36qkUg2R08\n+EdCm1VeU/SLzaPsgLXRelaLnqFlzyk++e95T+9my3n+5XWQVD5UUe7yQEjMFJTT\nFnKSHSfylu83/TDbtTqjzpBNt+TgFTCoWJ0VWQrVlln6d95Tyj8pJuqPzoxkNfc9\nMvQAurBhNStEx0dkJIZsvUU4wdEDs/+Z0IZ+kRwGE+Jb0ZJsjRHgscNK9dwnh0SS\n55Qn1kRq6T5A8xCXVr9voVij/tgA7qb4BmzP9BiLxl7UsS4DPy6ZqgzdwgjpPlk/\nGmLeZ8Bdnhf6IRRWqLAfrCIHghLFLHAcoEI+UzVQ6f+SD04Oj+FrcsaP4QG5CADJ\nqZ03TxVCt3YCY0mCYlyOiesfmNCa0Dhs09ApXrN6rMTWv+Xqifs+HW6YleOUyinC\nr38od3Exg0/Hp8uHLhkObVHPsjsy73ivnpcY/L5Hc3hyCAGR4+JS1VOz9C94FLVj\n6fLmVZdCOSryqWPVSLArdLny6ZP3t9K5iNMKkol28Jw8k1Ds6CGWrHcQjEPf2iXT\nL3HtCEWWOp9xVemwjHNtw3dSdTZgANvYgZ8tIHTk4ABrG1/dKXNZSsrOH/2J5Tnr\nGFWGemQbBF7v4TgA6Xj8ARjGp0HeUchan1Tr41u7351MBydlkwk=\n=tRG+\n-----END PGP SIGNATURE-----\n",
+     "checksum_url": "http://downloads.mariadb.org/rest-api/mariadb/11.8.9/mariadb-11.8.9-winx64.msi/checksum/",
+     "signature_url": "http://downloads.mariadb.org/rest-api/mariadb/11.8.9/mariadb-11.8.9-winx64.msi/signature/"
+    }
+   ]
+  }
+ }
+}

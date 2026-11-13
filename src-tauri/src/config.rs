@@ -149,6 +149,9 @@ pub struct Prefs {
     pub mysql_user: String,
     /// Password for `mysql_user`; empty = none. Stored in kiln.json as plain text.
     pub mysql_password: String,
+    /// Which Node Kiln's terminals and site processes use: `auto` (PATH/nvm when there is one,
+    /// else Kiln's own in `bin\nodejs`), `system` (always PATH) or `kiln` (always Kiln's own).
+    pub node_source: String,
 }
 
 impl Default for Prefs {
@@ -165,6 +168,7 @@ impl Default for Prefs {
             sites_https: false,
             mysql_user: "root".to_string(),
             mysql_password: String::new(),
+            node_source: "auto".to_string(),
         }
     }
 }

@@ -1,0 +1,95 @@
+{
+ "stable": [
+  {
+   "path": "/download/2.11.2/composer.phar",
+   "version": "2.11.2",
+   "min-php": 70205,
+   "lts": false,
+   "maintenance": "bugfix",
+   "maintenance-until": null
+  },
+  {
+   "path": "/download/2.2.32/composer.phar",
+   "version": "2.2.32",
+   "min-php": 50300,
+   "lts": true,
+   "maintenance": "critical-security",
+   "maintenance-until": "2026-12-31"
+  }
+ ],
+ "preview": [
+  {
+   "path": "/download/2.11.2/composer.phar",
+   "version": "2.11.2",
+   "min-php": 70205,
+   "lts": false,
+   "maintenance": "bugfix",
+   "maintenance-until": null
+  },
+  {
+   "path": "/download/2.2.32/composer.phar",
+   "version": "2.2.32",
+   "min-php": 50300,
+   "lts": true,
+   "maintenance": "critical-security",
+   "maintenance-until": "2026-12-31"
+  }
+ ],
+ "snapshot": [
+  {
+   "path": "/composer.phar",
+   "version": "5147ea1a01c124f461090a72bee6ea6de02a67a6",
+   "min-php": 70205,
+   "lts": false,
+   "maintenance": "bugfix",
+   "maintenance-until": null
+  },
+  {
+   "path": "/download/2.2.32/composer.phar",
+   "version": "2.2.32",
+   "min-php": 50300,
+   "lts": true,
+   "maintenance": "critical-security",
+   "maintenance-until": "2026-12-31"
+  }
+ ],
+ "2.2": [
+  {
+   "path": "/download/2.2.32/composer.phar",
+   "version": "2.2.32",
+   "min-php": 50300,
+   "lts": true,
+   "maintenance": "critical-security",
+   "maintenance-until": "2026-12-31"
+  }
+ ],
+ "2": [
+  {
+   "path": "/download/2.11.2/composer.phar",
+   "version": "2.11.2",
+   "min-php": 70205,
+   "lts": false,
+   "maintenance": "bugfix",
+   "maintenance-until": null
+  },
+  {
+   "path": "/download/2.2.32/composer.phar",
+   "version": "2.2.32",
+   "min-php": 50300,
+   "lts": true,
+   "maintenance": "critical-security",
+   "maintenance-until": "2026-12-31"
+  }
+ ],
+ "1": [
+  {
+   "path": "/download/1.10.28/composer.phar",
+   "version": "1.10.28",
+   "min-php": 50300,
+   "lts": false,
+   "maintenance": "eol",
+   "maintenance-until": "2026-05-30",
+   "eol": true
+  }
+ ]
+}

@@ -16,6 +16,7 @@
     | 'folder'
     | 'external'
     | 'chevron'
+    | 'download'
     | 'globe'
     | 'terminal'
     | 'plus'
@@ -52,6 +53,7 @@
     folder: ['M3 6.5h6.5l2 2.5H21v10H3z'],
     external: ['M14 4h6v6', 'M20 4l-9 9', 'M18 14v6H4V6h6'],
     chevron: ['M9 5l7 7-7 7'],
+    download: ['M12 4v11', 'M7.5 10.5l4.5 4.5 4.5-4.5', 'M5 19.5h14'],
     globe: [
       'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z',
       'M3.5 9h17',

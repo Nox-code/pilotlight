@@ -1,4 +1,5 @@
 //! User PATH editing: `apply_user_path_edit(backups_dir, f)`. HKCU only.
+pub mod fresh;
 pub mod path_edit;
 pub mod registry;
 

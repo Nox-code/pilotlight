@@ -1,4 +1,4 @@
-export type View = 'dashboard' | 'sites' | 'actions' | 'monitor' | 'logs' | 'php' | 'settings';
+export type View = 'setup' | 'dashboard' | 'sites' | 'actions' | 'monitor' | 'logs' | 'php' | 'settings';
 
 class NavStore {
   view = $state<View>('dashboard');
