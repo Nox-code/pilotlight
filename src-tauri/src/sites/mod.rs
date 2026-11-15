@@ -100,9 +100,13 @@ pub fn scan(dir: &Path, tld: &str) -> Vec<Found> {
             continue;
         }
         let path = e.path();
-        // Laravel and most frameworks serve from public\; plain folders serve themselves
-        let public = path.join("public");
-        let doc_root = if public.join("index.php").is_file() || public.join("index.html").is_file() { public } else { path.clone() };
+        // Laravel and most frameworks serve from public\, Drupal, Craft and Yii from web\;
+        // plain folders serve themselves
+        let doc_root = ["public", "web"]
+            .iter()
+            .map(|d| path.join(d))
+            .find(|d| d.join("index.php").is_file() || d.join("index.html").is_file())
+            .unwrap_or_else(|| path.clone());
         found.push(Found { domain: format!("{name}.{tld}"), laravel: is_laravel(&path), name, path, doc_root });
     }
     found
@@ -334,13 +338,16 @@ mod tests {
         std::fs::write(lara.join("storage/logs/laravel.log"), "x").unwrap();
         std::fs::write(lara.join("storage/logs/notes.txt"), "x").unwrap();
         std::fs::create_dir_all(www.path().join("plain")).unwrap();
+        std::fs::create_dir_all(www.path().join("drupal/web")).unwrap();
+        std::fs::write(www.path().join("drupal/web/index.php"), "").unwrap();
         std::fs::create_dir_all(www.path().join(".hidden")).unwrap();
         std::fs::write(www.path().join("file.txt"), "").unwrap();
 
         let found = scan(www.path(), "test");
-        assert_eq!(found.iter().map(|f| f.domain.as_str()).collect::<Vec<_>>(), ["ally.test", "plain.test"]);
+        assert_eq!(found.iter().map(|f| f.domain.as_str()).collect::<Vec<_>>(), ["ally.test", "drupal.test", "plain.test"]);
         assert!(found[0].laravel && found[0].doc_root.ends_with("public"));
-        assert!(!found[1].laravel && found[1].doc_root == found[1].path);
+        assert!(!found[1].laravel && found[1].doc_root.ends_with("web"));
+        assert!(!found[2].laravel && found[2].doc_root == found[2].path);
         let logs = laravel_logs(&found[0]);
         assert_eq!(logs.len(), 1);
         assert_eq!((logs[0].id.as_str(), logs[0].label.as_str()), ("site:ally:laravel.log", "laravel.log"));

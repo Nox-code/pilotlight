@@ -326,7 +326,7 @@ export interface ApacheIncludeStatus {
 
 // ---- new site ----
 
-export type NewSiteTemplate = 'blank' | 'laravel' | 'react' | 'vue' | 'livewire';
+export type NewSiteTemplate = 'blank' | 'laravel' | 'react' | 'vue' | 'livewire' | 'wordpress' | 'symfony' | 'composer';
 export type NewSiteDatabase = 'sqlite' | 'mysql';
 
 export type NewSiteFix =
@@ -431,7 +431,7 @@ export interface NewSiteCheck {
   label: string;
   level: 'ok' | 'warn' | 'fail';
   detail: string;
-  /** 'all' | 'laravel' | 'kit' | 'assets' | 'sqlite' | 'mysql' */
+  /** 'all' | 'php' | 'php82' | 'composer' | 'kit' | 'assets' | 'sqlite' | 'mysql' | 'wp' | 'wpdb' */
   gates: string[];
   fix: NewSiteFix | null;
 }
@@ -449,6 +449,8 @@ export interface NewSiteRequest {
   template: NewSiteTemplate;
   database: NewSiteDatabase;
   buildAssets: boolean;
+  /** For 'composer': vendor/package or vendor/package:constraint. */
+  package: string | null;
 }
 
 export interface NewSiteProgress {
@@ -461,6 +463,7 @@ export interface NewSiteReport {
   domain: string;
   path: string;
   warnings: string[];
+  note: string | null;
   millis: number;
 }
 

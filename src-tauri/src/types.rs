@@ -434,8 +434,8 @@ pub struct NewSiteCheck {
     /// "ok", "warn" or "fail".
     pub level: String,
     pub detail: String,
-    /// What it gates: "all", "laravel" (every Laravel template), "kit" (starter kits), "assets"
-    /// (npm build), "sqlite", "mysql".
+    /// What it gates: "all", "php", "php82", "composer", "kit" (starter kits), "assets" (npm
+    /// build), "sqlite", "mysql", "wp" (WordPress's PHP needs), "wpdb" (WordPress's MySQL).
     pub gates: Vec<String>,
     /// A one-click fix the UI can offer.
     pub fix: Option<NewSiteFix>,
@@ -606,12 +606,15 @@ pub struct NewSiteEnv {
 #[serde(rename_all = "camelCase")]
 pub struct NewSiteRequest {
     pub name: String,
-    /// "blank", "laravel", "react", "vue" or "livewire".
+    /// "blank", "laravel", "react", "vue", "livewire", "wordpress", "symfony" or "composer".
     pub template: String,
     /// "sqlite" or "mysql" (Laravel only).
     pub database: String,
     /// npm install + build for plain Laravel (the starter kits always build).
     pub build_assets: bool,
+    /// For "composer": `vendor/package` or `vendor/package:constraint`.
+    #[serde(default)]
+    pub package: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -628,6 +631,8 @@ pub struct NewSiteReport {
     pub domain: String,
     pub path: String,
     pub warnings: Vec<String>,
+    /// What to do next, when the site needs a step in the browser (WordPress's install).
+    pub note: Option<String>,
     pub millis: u64,
 }
 // ---- actions ------------------------------------------------------------------------------

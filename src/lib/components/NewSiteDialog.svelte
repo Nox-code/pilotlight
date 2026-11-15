@@ -21,7 +21,23 @@
     { id: 'react', label: 'Laravel + React', blurb: 'Starter kit with Inertia, auth and Tailwind' },
     { id: 'vue', label: 'Laravel + Vue', blurb: 'Starter kit with Inertia, auth and Tailwind' },
     { id: 'livewire', label: 'Laravel + Livewire', blurb: 'Starter kit with Livewire, auth and Tailwind' },
+    { id: 'wordpress', label: 'WordPress', blurb: 'Latest from wordpress.org, with a MySQL database' },
+    { id: 'symfony', label: 'Symfony', blurb: 'composer create-project symfony/skeleton' },
+    { id: 'composer', label: 'Composer package', blurb: 'create-project any package, e.g. cakephp/app' },
   ];
+  /** Suggestions for the Composer package field. */
+  const PACKAGES = [
+    'cakephp/app',
+    'codeigniter4/appstarter',
+    'craftcms/craft',
+    'drupal/recommended-project',
+    'laminas/laminas-mvc-skeleton',
+    'slim/slim-skeleton',
+    'statamic/statamic',
+    'yiisoft/yii2-app-basic',
+  ];
+  /** Mirrors parse_package in new_site.rs (the backend has the last word). */
+  const PACKAGE_RE = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?\/[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[A-Za-z0-9 .*^~<>=|,@_][A-Za-z0-9 .*^~<>=|,@_-]*)?$/;
 
   let env = $state<NewSiteEnv | null>(null);
   let envError = $state<string | null>(null);
@@ -33,6 +49,7 @@
   let template = $state<NewSiteTemplate>('laravel');
   let database = $state<NewSiteDatabase>('sqlite');
   let buildAssets = $state(false);
+  let pkg = $state('');
   // the MySQL login fix
   let loginUser = $state('root');
   let loginPassword = $state('');
@@ -85,23 +102,29 @@
     return () => clearTimeout(t);
   });
 
-  const isLaravel = $derived(template !== 'blank');
+  const LARAVEL: NewSiteTemplate[] = ['laravel', 'react', 'vue', 'livewire'];
+  const isLaravel = $derived(LARAVEL.includes(template));
   const isKit = $derived(isLaravel && template !== 'laravel');
+  const pkgOk = $derived(PACKAGE_RE.test(pkg.trim()));
 
+  /** Mirrors gates_for in new_site.rs. */
   function gatesFor(t: NewSiteTemplate, db: NewSiteDatabase, assets: boolean): string[] {
     const g = ['all'];
-    if (t !== 'blank') {
-      g.push('laravel', db);
-      if (t !== 'laravel') g.push('kit');
-      if (assets || t !== 'laravel') g.push('assets');
-    }
+    if (t === 'blank') return g;
+    if (t === 'wordpress') return [...g, 'php', 'wp', 'wpdb'];
+    if (t === 'symfony') return [...g, 'php', 'php82', 'composer'];
+    if (t === 'composer') return [...g, 'php', 'composer'];
+    g.push('php', 'php82', 'composer', db);
+    if (t !== 'laravel') g.push('kit');
+    if (assets || t !== 'laravel') g.push('assets');
     return g;
   }
   const failing = (gates: string[]) =>
     (env?.checks ?? []).filter((c) => c.level === 'fail' && c.gates.some((g) => gates.includes(g)));
   const reasonFor = (gates: string[]) => failing(gates)[0];
 
-  const templateBlock = (t: NewSiteTemplate) => reasonFor(gatesFor(t, 'sqlite', false).filter((g) => g !== 'sqlite'));
+  // the database is not the template's fault: its fix shows once the template is picked
+  const templateBlock = (t: NewSiteTemplate) => reasonFor(gatesFor(t, 'sqlite', false).filter((g) => g !== 'sqlite' && g !== 'wpdb'));
   const dbBlock = (db: NewSiteDatabase) => reasonFor([db]);
   const assetsBlock = $derived(reasonFor(['assets']));
 
@@ -123,7 +146,9 @@
     ),
   );
   const okChecks = $derived((env?.checks ?? []).filter((c) => c.level === 'ok' && c.gates.some((g) => gates.includes(g))));
-  const canCreate = $derived(!!env && !checking && nameCheck?.level === 'ok' && blockers.length === 0 && !fixing);
+  const canCreate = $derived(
+    !!env && !checking && nameCheck?.level === 'ok' && blockers.length === 0 && !fixing && (template !== 'composer' || pkgOk),
+  );
 
   async function applyFix(c: NewSiteCheck, fix: NewSiteFix) {
     fixing = c.id;
@@ -165,7 +190,13 @@
       }
     });
     try {
-      report = await api.createSite({ name: name.trim(), template, database, buildAssets });
+      report = await api.createSite({
+        name: name.trim(),
+        template,
+        database,
+        buildAssets,
+        package: template === 'composer' ? pkg.trim() : null,
+      });
       phase = 'done';
       await sites.refresh();
       // vhost + hosts entry (Windows asks for permission when hosts changes)
@@ -242,6 +273,35 @@
         </div>
       </fieldset>
 
+      {#if template === 'composer'}
+        <div class="flex flex-col gap-1.5">
+          <label for="new-site-package" class="text-sm text-muted">Package</label>
+          <div class="flex items-center gap-2">
+            <input
+              id="new-site-package"
+              class="mono h-9 w-80 rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
+              placeholder="vendor/package or vendor/package:^2.0"
+              spellcheck="false"
+              autocomplete="off"
+              list="new-site-packages"
+              bind:value={pkg}
+            />
+            {#if pkg.trim() && !pkgOk}
+              <span class="text-sm text-danger">use vendor/name in lowercase</span>
+            {/if}
+          </div>
+          <datalist id="new-site-packages">
+            {#each PACKAGES as p (p)}<option value={p}></option>{/each}
+          </datalist>
+          <span class="text-xs text-faint">Runs composer create-project with it. Kiln serves public\ or web\ when the project has one.</span>
+        </div>
+      {:else if template === 'wordpress'}
+        <p class="text-sm text-muted">
+          Creates the MySQL database {name.trim() ? name.trim().replace(/-/g, '_') : '<name>'} and writes wp-config.php; you pick the
+          site title and admin user in the browser.
+        </p>
+      {/if}
+
       {#if isLaravel}
         <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
           <span class="text-sm text-muted">Database</span>
@@ -274,7 +334,7 @@
             {:else if blockers.length}
               {blockers.length} problem{blockers.length === 1 ? '' : 's'} to fix first
             {:else}
-              Ready{env?.php && isLaravel ? `, using PHP ${env.php}` : ''}
+              Ready{env?.php && template !== 'blank' ? `, using PHP ${env.php}` : ''}
             {/if}
           </span>
           <Button size="sm" variant="ghost" icon="restart" disabled={checking} onclick={loadEnv}>Check again</Button>
@@ -345,6 +405,9 @@
         <p class="flex items-center gap-2" role="status"><span class="size-2 animate-pulse rounded-full bg-accent"></span> {step}...</p>
       {:else if report}
         <p class="flex items-center gap-2 text-ok"><Icon name="check" size={16} /> Created {report.domain} in {Math.round(report.millis / 1000)} s</p>
+        {#if report.note}
+          <p class="text-sm text-muted">{report.note}</p>
+        {/if}
         {#each report.warnings as w (w)}
           <p class="flex items-start gap-2 text-sm text-accent"><Icon name="alert" size={14} class="mt-0.5" /> {w}</p>
         {/each}

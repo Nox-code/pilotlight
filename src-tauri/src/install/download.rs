@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
+use sha1::Sha1;
 
 use crate::error::CmdError;
 
@@ -39,11 +40,14 @@ pub fn get_text(url: &str) -> Result<String, CmdError> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Expect {
     Sha256(String),
+    /// Only for upstreams that publish nothing stronger (wordpress.org).
+    Sha1(String),
     Unchecked,
 }
 
 enum Hasher {
     Sha256(Sha256),
+    Sha1(Sha1),
     None,
 }
 
@@ -51,18 +55,21 @@ impl Hasher {
     fn new(e: &Expect) -> Self {
         match e {
             Expect::Sha256(_) => Hasher::Sha256(Sha256::new()),
+            Expect::Sha1(_) => Hasher::Sha1(Sha1::new()),
             Expect::Unchecked => Hasher::None,
         }
     }
     fn update(&mut self, b: &[u8]) {
         match self {
             Hasher::Sha256(h) => h.update(b),
+            Hasher::Sha1(h) => h.update(b),
             Hasher::None => {}
         }
     }
     fn hex(self) -> Option<String> {
         let bytes: Vec<u8> = match self {
             Hasher::Sha256(h) => h.finalize().to_vec(),
+            Hasher::Sha1(h) => h.finalize().to_vec(),
             Hasher::None => return None,
         };
         Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
@@ -80,6 +87,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 pub fn verify(expect: &Expect, got: Option<&str>, what: &str) -> Result<(), CmdError> {
     let (want, kind) = match expect {
         Expect::Sha256(w) => (w, "SHA-256"),
+        Expect::Sha1(w) => (w, "SHA-1"),
         Expect::Unchecked => return Ok(()),
     };
     match got {
@@ -156,5 +164,8 @@ mod tests {
         assert!(verify(&Expect::Sha256(h.to_uppercase()), Some(&h), "x").is_ok());
         assert!(matches!(verify(&Expect::Sha256("00".into()), Some(&h), "x"), Err(CmdError::Invalid(_))));
         assert!(verify(&Expect::Unchecked, None, "x").is_ok());
+        let mut s1 = Hasher::new(&Expect::Sha1(String::new()));
+        s1.update(b"abc");
+        assert_eq!(s1.hex().as_deref(), Some("a9993e364706816aba3e25717850c26c9cd0d89d"));
     }
 }

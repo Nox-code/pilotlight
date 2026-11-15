@@ -199,6 +199,7 @@ fn fetch_pkg(run: &Run, p: &Pkg, downloads: &Path) -> CmdResult<PathBuf> {
     run.phase("verify", Some(match expect {
         Expect::Unchecked => "No checksum is published for this file; downloaded over HTTPS.".into(),
         Expect::Sha256(_) => "SHA-256 matches.".into(),
+        Expect::Sha1(_) => "SHA-1 matches.".into(),
     }));
     Ok(file)
 }

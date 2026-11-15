@@ -25,6 +25,8 @@ rcgen = { version = "0.14.10", default-features = false, features = ["ring", "pe
 ureq = { version = "3.5.2", default-features = false, features = ["rustls", "gzip"] }
 zip = { version = "9.5.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 sha2 = "0.11.1"
+sha1 = "0.11"
+getrandom = "0.3"
 
 [dev-dependencies]
 pem = "3"
