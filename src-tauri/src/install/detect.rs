@@ -179,7 +179,16 @@ pub fn tools(c: &Ctx) -> Vec<ToolStatus> {
         (true, true) => ToolHealth::Missing,
         (true, false) => ToolHealth::Optional,
     };
-    s.note = Some(if nginx_serves { "Serves your sites (switch on the Sites page)." } else { "Install it, then switch to it on the Sites page." }.into());
+    s.note = Some(
+        if nginx_serves {
+            "Serves your sites (switch on the Sites page)."
+        } else if s.installed.is_empty() {
+            "Install it, then switch to it on the Sites page."
+        } else {
+            "Installed. Switch to it on the Sites page."
+        }
+        .into(),
+    );
     out.push(s);
 
     // MySQL / MariaDB share bin\mysql
