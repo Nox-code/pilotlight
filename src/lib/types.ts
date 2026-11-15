@@ -72,6 +72,8 @@ export interface Prefs {
   nodeSource: NodeSource;
   /** Which web server serves the sites; changed through setWebServer. */
   webServer: WebServer;
+  /** How many past notifications the history panel keeps; 0 = none (max 5000). */
+  notifyHistory: number;
 }
 
 export type WebServer = 'apache' | 'nginx';

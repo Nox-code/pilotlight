@@ -281,6 +281,29 @@
             <span class="block text-xs text-faint">A Windows notification while Kiln is hidden; inside Kiln you always get a message.</span>
           </span>
         </label>
+        <div class="my-1 border-t border-line"></div>
+        <label class="flex flex-wrap items-center gap-2.5 py-1">
+          <span>Keep the last</span>
+          <input
+            type="number"
+            min="0"
+            max="5000"
+            step="10"
+            class="mono h-8 w-24 rounded-ctl border border-line bg-surface px-2 text-fg"
+            value={config.prefs.notifyHistory}
+            onchange={(e) => {
+              const n = Math.min(5000, Math.max(0, Math.floor(Number(e.currentTarget.value) || 0)));
+              e.currentTarget.value = String(n);
+              toasts.setLimit(n);
+              void savePrefs({ notifyHistory: n });
+            }}
+          />
+          <span>notifications</span>
+          <Button size="sm" variant="ghost" icon="bell" onclick={() => toasts.open()}>Show them</Button>
+          <span class="block w-full text-xs text-faint">
+            Every message Kiln shows is kept for the bell in the top bar, so errors can be read and copied later. 0 keeps none.
+          </span>
+        </label>
       </fieldset>
     </section>
 

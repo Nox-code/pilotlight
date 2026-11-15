@@ -3,6 +3,7 @@
   import ActionRunDialog from './lib/components/ActionRunDialog.svelte';
   import Button from './lib/components/Button.svelte';
   import Icon, { type IconName } from './lib/components/Icon.svelte';
+  import NotificationsPanel from './lib/components/NotificationsPanel.svelte';
   import NukeDialog from './lib/components/NukeDialog.svelte';
   import PhpSwitchDialog from './lib/components/PhpSwitchDialog.svelte';
   import Toasts from './lib/components/Toasts.svelte';
@@ -49,6 +50,7 @@
     api.getConfig().then(
       (c) => {
         applyTheme(c.prefs.theme);
+        toasts.setLimit(c.prefs.notifyHistory);
         if (!c.rootValid) nav.go('setup');
       },
       () => {},
@@ -130,6 +132,27 @@
           Terminal
         </Button>
         <Button variant="ghost" icon="search" onclick={() => nav.togglePalette()}>Commands</Button>
+        <button
+          type="button"
+          class="relative flex size-9 items-center justify-center rounded-ctl text-muted transition-colors duration-150 hover:bg-card-hi hover:text-fg {toasts.panelOpen
+            ? 'bg-card-hi text-fg'
+            : ''}"
+          title="Notifications"
+          aria-label={toasts.unseen.length ? `Notifications, ${toasts.unseen.length} new` : 'Notifications'}
+          aria-expanded={toasts.panelOpen}
+          onclick={() => toasts.toggle()}
+        >
+          <Icon name="bell" size={17} />
+          {#if toasts.unseen.length}
+            <span
+              class="absolute -top-0.5 -right-0.5 min-w-4 rounded-full px-1 text-center text-[10px] leading-4 font-semibold text-surface {toasts.unseenErrors
+                ? 'bg-danger'
+                : 'bg-accent'}"
+            >
+              {toasts.unseen.length > 99 ? '99+' : toasts.unseen.length}
+            </span>
+          {/if}
+        </button>
       </div>
     </header>
 
@@ -163,4 +186,5 @@
 <ActionRunDialog />
 <NukeDialog />
 <PhpSwitchDialog />
+<NotificationsPanel />
 <Toasts />

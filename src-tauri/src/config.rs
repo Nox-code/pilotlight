@@ -156,7 +156,13 @@ pub struct Prefs {
     /// service with it. Changed only through `set_web_server` (it stops, rewrites and restarts);
     /// `set_prefs` keeps the stored value.
     pub web_server: String,
+    /// How many past notifications (toasts) the UI keeps for its history panel; 0 = none.
+    /// The history itself lives in the webview's storage.
+    pub notify_history: u32,
 }
+
+/// Upper bound for [`Prefs::notify_history`].
+pub const MAX_NOTIFY_HISTORY: u32 = 5000;
 
 impl Default for Prefs {
     fn default() -> Self {
@@ -174,6 +180,7 @@ impl Default for Prefs {
             mysql_password: String::new(),
             node_source: "auto".to_string(),
             web_server: "apache".to_string(),
+            notify_history: 200,
         }
     }
 }

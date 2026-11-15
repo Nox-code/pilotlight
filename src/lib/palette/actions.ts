@@ -56,6 +56,7 @@ export function buildActions(ctx: ActionContext = { config: null, scripts: [] })
   for (const v of VIEWS) {
     out.push({ id: `view:${v.view}`, label: `Go to ${v.label}`, group: 'Navigate', run: () => nav.go(v.view) });
   }
+  out.push({ id: 'notifications', label: 'Show notifications', group: 'Navigate', run: () => toasts.open() });
 
   const busy = stack.busy;
   const laragonRunning = monitor.latest?.laragonRunning ?? false;

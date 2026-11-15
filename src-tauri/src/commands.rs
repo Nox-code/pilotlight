@@ -70,6 +70,7 @@ pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::
     if !crate::install::NODE_SOURCES.contains(&prefs.node_source.as_str()) {
         return Err(CmdError::invalid(format!("unknown Node source: {}", prefs.node_source)));
     }
+    prefs.notify_history = prefs.notify_history.min(config::MAX_NOTIFY_HISTORY);
     prefs.mysql_user = prefs.mysql_user.trim().to_string();
     if prefs.mysql_user.is_empty() {
         prefs.mysql_user = "root".to_string();
