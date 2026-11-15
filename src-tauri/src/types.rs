@@ -518,6 +518,72 @@ pub struct DatabasesState {
     pub backups_dir: String,
 }
 
+/// The Mail page: Mailpit, where each PHP's mail() goes, and each site's MAIL_* settings.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MailState {
+    pub mailpit: MailpitInfo,
+    pub php: Vec<PhpMail>,
+    pub sites: Vec<SiteMail>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MailpitInfo {
+    /// bin\mailpit\mailpit.exe exists and the service is configured.
+    pub installed: bool,
+    pub state: ServiceState,
+    pub smtp_port: u16,
+    pub inbox_url: String,
+    /// From Mailpit's API; `None` when it did not answer.
+    pub unread: Option<u32>,
+    pub total: Option<u32>,
+    pub recent: Vec<MailMessage>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MailMessage {
+    pub id: String,
+    pub from: String,
+    pub to: String,
+    pub subject: String,
+    /// RFC 3339, as Mailpit reports it.
+    pub created: String,
+    pub read: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhpMail {
+    pub folder: String,
+    pub version: String,
+    /// The stack's selected PHP.
+    pub stack: bool,
+    pub has_ini: bool,
+    /// Where mail() goes, in words.
+    pub route: String,
+    pub ok: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteMail {
+    pub site: String,
+    pub domain: String,
+    /// MAIL_MAILER (empty when unset).
+    pub mailer: String,
+    pub detail: String,
+    pub ok: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MailFixReport {
+    pub state: MailState,
+    pub notes: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DbBackup {

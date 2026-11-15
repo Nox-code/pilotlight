@@ -9,6 +9,7 @@
   import { api } from './lib/api';
   import { applyTheme } from './lib/themes';
   import CommandPalette from './lib/palette/CommandPalette.svelte';
+  import { mail } from './lib/stores/mail.svelte';
   import { monitor } from './lib/stores/monitor.svelte';
   import { nav, type View } from './lib/stores/nav.svelte';
   import { services } from './lib/stores/services.svelte';
@@ -16,6 +17,7 @@
   import Dashboard from './views/Dashboard.svelte';
   import Databases from './views/Databases.svelte';
   import Logs from './views/Logs.svelte';
+  import Mail from './views/Mail.svelte';
   import Monitor from './views/Monitor.svelte';
   import Php from './views/Php.svelte';
   import Settings from './views/Settings.svelte';
@@ -28,6 +30,7 @@
     { view: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
     { view: 'sites', label: 'Sites', icon: 'globe' },
     { view: 'databases', label: 'Databases', icon: 'database' },
+    { view: 'mail', label: 'Mail', icon: 'mail' },
     { view: 'actions', label: 'Actions', icon: 'bolt' },
     { view: 'monitor', label: 'Monitor', icon: 'monitor' },
     { view: 'logs', label: 'Logs', icon: 'logs' },
@@ -40,6 +43,7 @@
 
   onMount(() => {
     void monitor.init(); // app-lifetime listener: palette and PHP view need laragonRunning
+    const stopMail = mail.start();
     const ready = services.init();
     // first run / broken root: land on Setup, which can create a stack folder or install into one
     api.getConfig().then(
@@ -50,6 +54,7 @@
       () => {},
     );
     return () => {
+      stopMail();
       void ready.then((unlisten) => unlisten());
     };
   });
@@ -97,6 +102,11 @@
         >
           <Icon name={item.icon} size={17} />
           {item.label}
+          {#if item.view === 'mail' && mail.unread}
+            <span class="ml-auto min-w-5 rounded-full bg-accent px-1.5 text-center text-xs font-semibold text-surface" title="{mail.unread} unread in Mailpit">
+              {mail.unread > 99 ? '99+' : mail.unread}
+            </span>
+          {/if}
         </button>
       {/each}
     </nav>
@@ -130,6 +140,8 @@
         <Sites />
       {:else if nav.view === 'databases'}
         <Databases />
+      {:else if nav.view === 'mail'}
+        <Mail />
       {:else if nav.view === 'actions'}
         <Actions />
       {:else if nav.view === 'monitor'}

@@ -486,6 +486,10 @@ pub fn create(state: &AppState, req: &NewSiteRequest, emit: &dyn Fn(NewSiteProgr
         Some(mut text) => {
             run.step("Setting APP_URL");
             text = crate::ops::artisan::set_env_value(&text, "APP_URL", &url);
+            if let Some(t) = crate::ops::mail::new_site_env(state, &text) {
+                run.step("Sending mail to Mailpit");
+                text = t;
+            }
             if req.database == "mysql" {
                 if let Some((client, port)) = mysql::client(state) {
                     let login = mysql::login(state);

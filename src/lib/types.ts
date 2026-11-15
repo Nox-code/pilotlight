@@ -372,6 +372,53 @@ export interface DatabasesState {
   backupsDir: string;
 }
 
+export interface MailMessage {
+  id: string;
+  from: string;
+  to: string;
+  subject: string;
+  created: string;
+  read: boolean;
+}
+
+export interface MailpitInfo {
+  installed: boolean;
+  state: ServiceState;
+  smtpPort: number;
+  inboxUrl: string;
+  unread: number | null;
+  total: number | null;
+  recent: MailMessage[];
+}
+
+export interface PhpMail {
+  folder: string;
+  version: string;
+  stack: boolean;
+  hasIni: boolean;
+  route: string;
+  ok: boolean;
+}
+
+export interface SiteMail {
+  site: string;
+  domain: string;
+  mailer: string;
+  detail: string;
+  ok: boolean;
+}
+
+export interface MailState {
+  mailpit: MailpitInfo;
+  php: PhpMail[];
+  sites: SiteMail[];
+}
+
+export interface MailFixReport {
+  state: MailState;
+  notes: string[];
+}
+
 export interface DbBackup {
   path: string;
   bytes: number;
