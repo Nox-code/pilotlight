@@ -32,6 +32,7 @@ export interface ActionContext {
 const VIEWS: { view: View; label: string }[] = [
   { view: 'dashboard', label: 'Dashboard' },
   { view: 'sites', label: 'Sites' },
+  { view: 'databases', label: 'Databases' },
   { view: 'actions', label: 'Actions' },
   { view: 'monitor', label: 'Monitor' },
   { view: 'logs', label: 'Logs' },

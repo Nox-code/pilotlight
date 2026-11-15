@@ -778,6 +778,66 @@ Version=php-8.4.0-nts
 
 // ---- new site -----------------------------------------------------------------------------
 
+/// The Databases page: server status, databases with sizes, and which sites use which.
+#[tauri::command]
+pub async fn list_databases(app: AppHandle) -> CmdResult<DatabasesState> {
+    blocking(app, |s| Ok(crate::ops::databases::status(s))).await
+}
+
+#[tauri::command]
+pub async fn create_database(app: AppHandle, name: String) -> CmdResult<DatabasesState> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        crate::ops::databases::create(s, &name)?;
+        Ok(crate::ops::databases::status(s))
+    })
+    .await
+}
+
+/// Creates the database a site's .env names. Returns the database's name.
+#[tauri::command]
+pub async fn create_site_database(app: AppHandle, site: String) -> CmdResult<String> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        crate::ops::databases::create_for_site(s, &site)
+    })
+    .await
+}
+
+/// Drops a database; `confirm` is its name typed again. Optionally backs it up first.
+#[tauri::command]
+pub async fn drop_database(app: AppHandle, name: String, confirm: String, backup_first: bool) -> CmdResult<Option<DbBackup>> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        crate::ops::databases::drop_db(s, &name, &confirm, backup_first)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn backup_database(app: AppHandle, name: String) -> CmdResult<DbBackup> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        crate::ops::databases::backup(s, &name)
+    })
+    .await
+}
+
+/// Starts Kiln's MySQL and waits until it answers.
+#[tauri::command]
+pub async fn start_database_server(app: AppHandle) -> CmdResult<()> {
+    blocking(app, |s| {
+        let _op = s.try_op()?;
+        crate::ops::databases::start_server(s)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn open_heidisql(app: AppHandle, database: Option<String>) -> CmdResult<()> {
+    blocking(app, move |s| crate::ops::databases::open_heidisql(s, database.as_deref())).await
+}
+
 /// What the new site wizard can offer here (PHP, extensions, Composer, Node, MySQL, network).
 #[tauri::command]
 pub async fn new_site_preflight(app: AppHandle) -> CmdResult<NewSiteEnv> {

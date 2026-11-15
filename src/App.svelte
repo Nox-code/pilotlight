@@ -14,6 +14,7 @@
   import { services } from './lib/stores/services.svelte';
   import Actions from './views/Actions.svelte';
   import Dashboard from './views/Dashboard.svelte';
+  import Databases from './views/Databases.svelte';
   import Logs from './views/Logs.svelte';
   import Monitor from './views/Monitor.svelte';
   import Php from './views/Php.svelte';
@@ -26,6 +27,7 @@
   const items: { view: View; label: string; icon: IconName }[] = [
     { view: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
     { view: 'sites', label: 'Sites', icon: 'globe' },
+    { view: 'databases', label: 'Databases', icon: 'database' },
     { view: 'actions', label: 'Actions', icon: 'bolt' },
     { view: 'monitor', label: 'Monitor', icon: 'monitor' },
     { view: 'logs', label: 'Logs', icon: 'logs' },
@@ -126,6 +128,8 @@
         <Dashboard />
       {:else if nav.view === 'sites'}
         <Sites />
+      {:else if nav.view === 'databases'}
+        <Databases />
       {:else if nav.view === 'actions'}
         <Actions />
       {:else if nav.view === 'monitor'}

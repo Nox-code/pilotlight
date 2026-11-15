@@ -115,9 +115,12 @@
 
   const gates = $derived(gatesFor(template, database, buildAssets));
   const blockers = $derived(failing(gates));
-  /** Problems and warnings that matter for what is picked. */
+  /** Problems and warnings that matter for what is picked, plus MySQL's for any Laravel template
+   * (so its fix shows even while the MySQL option is greyed out). */
   const relevant = $derived(
-    (env?.checks ?? []).filter((c) => c.level !== 'ok' && c.gates.some((g) => gates.includes(g))),
+    (env?.checks ?? []).filter(
+      (c) => c.level !== 'ok' && (c.gates.some((g) => gates.includes(g)) || (isLaravel && c.gates.includes('mysql'))),
+    ),
   );
   const okChecks = $derived((env?.checks ?? []).filter((c) => c.level === 'ok' && c.gates.some((g) => gates.includes(g))));
   const canCreate = $derived(!!env && !checking && nameCheck?.level === 'ok' && blockers.length === 0 && !fixing);
@@ -129,6 +132,8 @@
         const cfg = await api.getConfig();
         await api.setPrefs({ ...cfg.prefs, mysqlUser: loginUser.trim() || 'root', mysqlPassword: loginPassword });
         loginPassword = '';
+      } else if (fix.kind === 'startMysql') {
+        await api.startDatabaseServer();
       } else if (fix.kind === 'enableExtension') {
         await api.setPhpExtension(fix.folder, fix.name, true);
         toasts.push('success', `Enabled ${fix.name} in php.ini`);
@@ -275,13 +280,24 @@
           <Button size="sm" variant="ghost" icon="restart" disabled={checking} onclick={loadEnv}>Check again</Button>
         </div>
         {#each relevant as c (c.id)}
+          {@const blocking = blockers.includes(c)}
           <div class="flex items-start gap-2 text-sm">
-            <span class="mt-0.5 {levelClass[c.level]}"><Icon name={c.level === 'fail' ? 'x' : 'alert'} size={14} /></span>
+            <span class="mt-0.5 {blocking ? levelClass.fail : levelClass[c.level === 'fail' ? 'warn' : c.level]}">
+              <Icon name={blocking ? 'x' : 'alert'} size={14} />
+            </span>
             <span class="min-w-0 flex-1"><span class="font-medium">{c.label}</span> <span class="text-muted">{c.detail}</span></span>
             {#if c.fix && c.fix.kind !== 'mysqlLogin'}
               {@const fix = c.fix}
               <Button size="sm" disabled={fixing !== null} onclick={() => applyFix(c, fix)}>
-                {fixing === c.id ? 'Fixing...' : fix.kind === 'enableExtension' ? `Enable ${fix.name}` : 'Create php.ini'}
+                {fixing === c.id
+                  ? fix.kind === 'startMysql'
+                    ? 'Starting...'
+                    : 'Fixing...'
+                  : fix.kind === 'enableExtension'
+                    ? `Enable ${fix.name}`
+                    : fix.kind === 'startMysql'
+                      ? 'Start MySQL'
+                      : 'Create php.ini'}
               </Button>
             {/if}
           </div>

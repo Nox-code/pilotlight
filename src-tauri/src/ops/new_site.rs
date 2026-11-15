@@ -20,7 +20,7 @@ use crate::error::{CmdError, CmdResult};
 use crate::ops::{mysql, sites as site_ops, win_path};
 use crate::util::stream;
 use crate::state::AppState;
-use crate::types::{NewSiteCheck, NewSiteEnv, NewSiteFix, NewSiteProgress, NewSiteReport, NewSiteRequest};
+use crate::types::{DbServerState, NewSiteCheck, NewSiteEnv, NewSiteFix, NewSiteProgress, NewSiteReport, NewSiteRequest};
 use crate::{php, sites};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -115,6 +115,14 @@ pub fn check_name(state: &AppState, name: &str) -> NewSiteCheck {
 /// Runs a short command and returns (success, stdout + stderr), or `None` if it did not start
 /// or ran past `timeout` (it is killed).
 pub(crate) fn capture(cmd: &mut Command, timeout: Duration) -> Option<(bool, String)> {
+    capture_split(cmd, timeout).map(|(ok, mut out, err)| {
+        out.push_str(&err);
+        (ok, out)
+    })
+}
+
+/// [`capture`] with stdout and stderr kept apart: (success, stdout, stderr).
+pub(crate) fn capture_split(cmd: &mut Command, timeout: Duration) -> Option<(bool, String, String)> {
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(CREATE_NO_WINDOW);
     let (mut child, job) = crate::services::job::spawn_in_job(cmd).ok()?;
     let (mut out, mut err) = (child.stdout.take()?, child.stderr.take()?);
@@ -138,9 +146,9 @@ pub(crate) fn capture(cmd: &mut Command, timeout: Duration) -> Option<(bool, Str
         }
     };
     job.terminate();
-    let mut text = String::from_utf8_lossy(&r.join().unwrap_or_default()).into_owned();
-    text.push_str(&String::from_utf8_lossy(&e.join().unwrap_or_default()));
-    status.map(|s| (s.success(), text))
+    let out = String::from_utf8_lossy(&r.join().unwrap_or_default()).into_owned();
+    let err = String::from_utf8_lossy(&e.join().unwrap_or_default()).into_owned();
+    status.map(|s| (s.success(), out, err))
 }
 
 /// Loaded PHP modules from `php -m`, lowercased.
@@ -266,26 +274,18 @@ pub fn preflight(state: &AppState) -> NewSiteEnv {
     }
 
     // MySQL
-    match mysql::client(state) {
-        None => checks.push(check("mysql", "MySQL", "fail", "no MySQL service with a mysql.exe client is configured", &["mysql"])),
-        Some((client, port)) => {
-            let login = mysql::login(state);
-            match capture(&mut mysql::cmd(&client, port, &login, "SELECT 1"), Duration::from_secs(8)) {
-            Some((true, _)) => checks.push(check("mysql", "MySQL", "ok", format!("{} on port {port}", login.0), &["mysql"])),
-            Some((false, out)) if out.contains("Access denied") => {
-                let why = if login.1.is_empty() {
-                    format!("{} needs a password; enter the MySQL login", login.0)
-                } else {
-                    format!("the password for {} was refused; check the MySQL login", login.0)
-                };
-                let mut c = check("mysql", "MySQL", "fail", why, &["mysql"]);
-                c.fix = Some(NewSiteFix::MysqlLogin { user: login.0.clone() });
-                checks.push(c);
-            }
-            _ => checks.push(check("mysql", "MySQL", "fail", format!("MySQL is not answering on port {port}; start it first"), &["mysql"])),
-            }
-        }
-    }
+    let (db, _) = crate::ops::databases::probe(state);
+    let mut c = match db.state {
+        DbServerState::Ok if db.external => check("mysql", "MySQL", "warn", db.detail, &["mysql"]),
+        DbServerState::Ok => check("mysql", "MySQL", "ok", format!("{} on port {}", db.user, db.port), &["mysql"]),
+        _ => check("mysql", "MySQL", "fail", db.detail, &["mysql"]),
+    };
+    c.fix = match db.state {
+        DbServerState::Login => Some(NewSiteFix::MysqlLogin { user: db.user }),
+        DbServerState::Stopped => Some(NewSiteFix::StartMysql),
+        _ => None,
+    };
+    checks.push(c);
 
     NewSiteEnv {
         checks,

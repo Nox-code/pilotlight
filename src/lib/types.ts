@@ -330,7 +330,52 @@ export type NewSiteDatabase = 'sqlite' | 'mysql';
 export type NewSiteFix =
   | { kind: 'enableExtension'; folder: string; name: string }
   | { kind: 'createPhpIni'; folder: string }
-  | { kind: 'mysqlLogin'; user: string };
+  | { kind: 'mysqlLogin'; user: string }
+  | { kind: 'startMysql' };
+
+export type DbServerState = 'noServer' | 'stopped' | 'unreachable' | 'login' | 'ok';
+
+export interface DbServer {
+  state: DbServerState;
+  detail: string;
+  port: number;
+  user: string;
+  /** "MariaDB 12.3.3" or "MySQL 8.3.0" once it answered. */
+  version: string | null;
+  /** It answers, but Kiln's own service is not running: another server owns the port. */
+  external: boolean;
+  heidisql: boolean;
+  canDump: boolean;
+}
+
+export interface DbInfo {
+  name: string;
+  tables: number;
+  bytes: number;
+  system: boolean;
+  /** Domains of the sites whose .env names this database. */
+  sites: string[];
+}
+
+export interface SiteDb {
+  site: string;
+  domain: string;
+  database: string;
+  exists: boolean;
+  problem: string | null;
+}
+
+export interface DatabasesState {
+  server: DbServer;
+  databases: DbInfo[];
+  sites: SiteDb[];
+  backupsDir: string;
+}
+
+export interface DbBackup {
+  path: string;
+  bytes: number;
+}
 
 export interface NewSiteCheck {
   id: string;

@@ -1,5 +1,6 @@
 //! Orchestration of the pure/IO layers.
 pub mod artisan;
+pub mod databases;
 pub mod lifecycle;
 pub mod monitor_loop;
 pub mod mysql;

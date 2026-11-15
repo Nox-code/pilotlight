@@ -50,7 +50,7 @@ pub struct Ctx<'a> {
     time: String,
 }
 
-fn local_now() -> (String, String) {
+pub(crate) fn local_now() -> (String, String) {
     use windows_sys::Win32::System::SystemInformation::GetLocalTime;
     // SAFETY: GetLocalTime fills the struct it is given.
     let t = unsafe {

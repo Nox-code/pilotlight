@@ -117,7 +117,7 @@ pub fn reset_root_password(state: &AppState, password: &str) -> CmdResult<()> {
     Ok(())
 }
 
-fn wait_running(state: &AppState, timeout: Duration) -> CmdResult<()> {
+pub(crate) fn wait_running(state: &AppState, timeout: Duration) -> CmdResult<()> {
     let started = Instant::now();
     loop {
         let s = state.supervisor.status(SERVICE);

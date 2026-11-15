@@ -448,6 +448,81 @@ pub enum NewSiteFix {
     CreatePhpIni { folder: String },
     /// Ask for the MySQL login (saved in Settings) and check again.
     MysqlLogin { user: String },
+    /// Kiln's MySQL service is stopped: start it and check again.
+    StartMysql,
+}
+
+/// Whether Kiln can talk to the MySQL/MariaDB server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DbServerState {
+    /// No MySQL service with a mysql.exe client is configured.
+    NoServer,
+    /// Kiln's service is stopped and nothing answers on its port.
+    Stopped,
+    /// It should be up (starting or running) but does not answer.
+    Unreachable,
+    /// It answers but refuses the login from Settings.
+    Login,
+    Ok,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DbServer {
+    pub state: DbServerState,
+    pub detail: String,
+    pub port: u16,
+    pub user: String,
+    /// "MariaDB 12.3.3" or "MySQL 8.3.0" once it answered.
+    pub version: Option<String>,
+    /// It answers, but Kiln's own service is not running: some other server owns the port.
+    pub external: bool,
+    /// HeidiSQL is in `{root}\bin\heidisql`.
+    pub heidisql: bool,
+    /// mysqldump.exe sits next to the client, so backups work.
+    pub can_dump: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DbInfo {
+    pub name: String,
+    pub tables: u32,
+    /// Data plus indexes, as information_schema reports it.
+    pub bytes: u64,
+    /// mysql, sys, information_schema, performance_schema: shown, never dropped.
+    pub system: bool,
+    /// Sites whose .env names this database.
+    pub sites: Vec<String>,
+}
+
+/// A site whose .env uses a MySQL/MariaDB database.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteDb {
+    pub site: String,
+    pub domain: String,
+    pub database: String,
+    pub exists: bool,
+    /// Why Kiln's server is not the one it uses (another host or port), if so.
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabasesState {
+    pub server: DbServer,
+    pub databases: Vec<DbInfo>,
+    pub sites: Vec<SiteDb>,
+    pub backups_dir: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DbBackup {
+    pub path: String,
+    pub bytes: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
