@@ -1,0 +1,22 @@
+{
+  "name": "Solarized light",
+  "description": "Light: Ethan Schoonover's cream with blue and orange",
+  "author": "Kiln",
+  "colors": {
+    "surface": "#fdf6e3",
+    "sidebar": "#eee8d5",
+    "card": "#fffcf3",
+    "card-hi": "#f2ecd9",
+    "line": "#ddd6c1",
+    "fg": "#073642",
+    "muted": "#4f646b",
+    "faint": "#6c7f84",
+    "accent": "#1f6fae",
+    "accent-dim": "#d5ded9",
+    "ok": "#5a6b00",
+    "ok-dim": "#e0ddba",
+    "danger": "#c0302b",
+    "danger-dim": "#f2d2c2",
+    "info": "#6c3fb0"
+  }
+}

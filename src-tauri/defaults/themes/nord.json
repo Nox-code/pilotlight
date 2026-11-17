@@ -1,0 +1,22 @@
+{
+  "name": "Nord",
+  "description": "Arctic slate with frost blue and aurora green",
+  "author": "Kiln",
+  "colors": {
+    "surface": "#2e3440",
+    "sidebar": "#272c36",
+    "card": "#3b4252",
+    "card-hi": "#434c5e",
+    "line": "#4c566a",
+    "fg": "#eceff4",
+    "muted": "#d8dee9",
+    "faint": "#a3acbd",
+    "accent": "#88c0d0",
+    "accent-dim": "#3e4d5a",
+    "ok": "#a3be8c",
+    "ok-dim": "#434d4e",
+    "danger": "#ea9aa0",
+    "danger-dim": "#504651",
+    "info": "#c5a7bf"
+  }
+}

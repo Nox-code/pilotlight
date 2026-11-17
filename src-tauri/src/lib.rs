@@ -19,6 +19,7 @@ pub mod seed;
 pub mod services;
 pub mod sites;
 pub mod state;
+pub mod themes;
 pub mod tray;
 pub mod types;
 pub mod util;
@@ -34,8 +35,8 @@ use crate::config::{AppPaths, Prefs};
 use crate::state::AppState;
 
 /// Applies a theme's light/dark title bar and background to a window.
-pub fn apply_window_theme(window: &tauri::WebviewWindow, prefs: &Prefs) {
-    let (light, (r, g, b)) = prefs.theme_look();
+pub fn apply_window_theme(window: &tauri::WebviewWindow, paths: &AppPaths, prefs: &Prefs) {
+    let (light, (r, g, b)) = themes::look(&paths.themes, &prefs.theme);
     let _ = window.set_theme(Some(if light { tauri::Theme::Light } else { tauri::Theme::Dark }));
     let _ = window.set_background_color(Some(Color(r, g, b, 0xff)));
 }
@@ -177,7 +178,7 @@ pub fn run() {
                 eprintln!("kiln: cannot seed defaults: {e}");
             }
             let webview_dir = paths.webview.clone();
-            let (light, (r, g, b)) = cfg.prefs.theme_look();
+            let (light, (r, g, b)) = themes::look(&paths.themes, &cfg.prefs.theme);
             let state = AppState::new(paths, cfg);
             let handle = app.handle().clone();
             state.supervisor.set_on_change(move |statuses| {
@@ -284,6 +285,9 @@ pub fn run() {
             commands::list_shares,
             commands::share_checks,
             commands::enable_service,
+            commands::list_themes,
+            commands::import_theme,
+            commands::copy_theme,
             commands::site_redis,
             commands::fix_site_redis,
             commands::list_profiles,

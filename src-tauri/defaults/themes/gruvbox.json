@@ -1,0 +1,22 @@
+{
+  "name": "Gruvbox dark",
+  "description": "Retro warm browns with orange and olive",
+  "author": "Kiln",
+  "colors": {
+    "surface": "#282828",
+    "sidebar": "#1d2021",
+    "card": "#32302f",
+    "card-hi": "#3c3836",
+    "line": "#504945",
+    "fg": "#ebdbb2",
+    "muted": "#d5c4a1",
+    "faint": "#a89984",
+    "accent": "#fe8019",
+    "accent-dim": "#4f3825",
+    "ok": "#b8bb26",
+    "ok-dim": "#424228",
+    "danger": "#fb6a59",
+    "danger-dim": "#4e3431",
+    "info": "#83a598"
+  }
+}

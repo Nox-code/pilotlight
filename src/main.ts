@@ -2,9 +2,9 @@ import { mount } from 'svelte';
 import './app.css';
 import App from './App.svelte';
 import { api } from './lib/api';
-import { applyTheme, cachedTheme } from './lib/themes';
+import { applyCached } from './lib/themes.svelte';
 
-applyTheme(cachedTheme());
+applyCached();
 
 const target = document.getElementById('app');
 if (!target) throw new Error('Missing #app mount point');

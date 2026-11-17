@@ -23,6 +23,8 @@ pub struct AppPaths {
     pub backups: PathBuf,
     pub logs: PathBuf,
     pub webview: PathBuf,
+    /// The user's theme files (`*.json`, see `themes`).
+    pub themes: PathBuf,
 }
 
 impl AppPaths {
@@ -36,6 +38,7 @@ impl AppPaths {
             backups: home.join("backups"),
             logs: home.join("logs"),
             webview: home.join("webview"),
+            themes: home.join("themes"),
             home,
             home_fallback,
         }
@@ -126,16 +129,6 @@ pub struct SiteProcDef {
     pub with_start_all: bool,
 }
 
-/// Themes Kiln ships: `(id, is_light, window background)`. Mirrors src/lib/themes.ts and the
-/// `[data-theme]` blocks in src/app.css. The first one is the default.
-pub const THEMES: &[(&str, bool, (u8, u8, u8))] = &[
-    ("soot", false, (0x13, 0x11, 0x10)),
-    ("porcelain", true, (0xf4, 0xef, 0xe8)),
-    ("raku", false, (0x11, 0x12, 0x13)),
-    ("cobalt-night", false, (0x0e, 0x12, 0x20)),
-    ("blue-and-white", true, (0xf3, 0xf6, 0xfb)),
-    ("contrast", false, (0x00, 0x00, 0x00)),
-];
 
 /// User preferences persisted under `prefs` in kiln.json. Missing fields take the defaults.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,7 +139,7 @@ pub struct Prefs {
     /// On quit, also kill orphan stack processes under the root (like Nuke, PATH untouched).
     /// Services Kiln started always stop with it.
     pub kill_stack_on_quit: bool,
-    /// One of [`THEMES`]; unknown ids fall back to the default.
+    /// A theme id (see `themes`); unknown ids fall back to the default.
     pub theme: String,
     /// The one-time "still running in the tray" notification has been shown. Set by the
     /// backend only; `set_prefs` keeps the stored value.
@@ -195,7 +188,7 @@ pub const MAX_DB_BACKUP_KEEP: u32 = 500;
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { close_to_tray: true, kill_stack_on_quit: false, theme: THEMES[0].0.to_string(),
+        Self { close_to_tray: true, kill_stack_on_quit: false, theme: crate::themes::DEFAULT.to_string(),
             tray_hint_shown: false,
             sites_tld: crate::sites::DEFAULT_TLD.to_string(),
             sites_dir: String::new(),
@@ -216,13 +209,6 @@ impl Default for Prefs {
     }
 }
 
-impl Prefs {
-    /// `(is_light, background)` of the chosen theme, falling back to the default theme.
-    pub fn theme_look(&self) -> (bool, (u8, u8, u8)) {
-        let t = THEMES.iter().find(|t| t.0 == self.theme).unwrap_or(&THEMES[0]);
-        (t.1, t.2)
-    }
-}
 
 impl KilnJson {
     pub fn root_path(&self) -> PathBuf {
@@ -403,9 +389,6 @@ mod tests {
         let c = parse("{\"prefs\":{\"closeToTray\":false}}").unwrap();
         assert!(!c.prefs.close_to_tray);
         assert_eq!(c.prefs.theme, "soot");
-        let unknown = Prefs { theme: "nope".into(), ..Prefs::default() };
-        assert_eq!(unknown.theme_look(), (false, (0x13, 0x11, 0x10)));
-        assert!(Prefs { theme: "porcelain".into(), ..Prefs::default() }.theme_look().0);
     }
 
     #[test]

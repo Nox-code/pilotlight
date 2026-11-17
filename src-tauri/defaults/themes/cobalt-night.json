@@ -1,0 +1,22 @@
+{
+  "name": "Cobalt night",
+  "description": "Deep ink blue with cobalt and mint",
+  "author": "Kiln",
+  "colors": {
+    "surface": "#0e1220",
+    "sidebar": "#131829",
+    "card": "#191f33",
+    "card-hi": "#21283f",
+    "line": "#2c344d",
+    "fg": "#e3e8f5",
+    "muted": "#9aa4bf",
+    "faint": "#69728c",
+    "accent": "#86a8ff",
+    "accent-dim": "#1d2850",
+    "ok": "#72d6a4",
+    "ok-dim": "#14302a",
+    "danger": "#ff7d70",
+    "danger-dim": "#3d1e24",
+    "info": "#c4a7ff"
+  }
+}

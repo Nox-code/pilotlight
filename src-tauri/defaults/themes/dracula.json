@@ -1,0 +1,22 @@
+{
+  "name": "Dracula",
+  "description": "Night purple with pink, green and cyan",
+  "author": "Kiln",
+  "colors": {
+    "surface": "#282a36",
+    "sidebar": "#21222c",
+    "card": "#303341",
+    "card-hi": "#3a3d4e",
+    "line": "#44475a",
+    "fg": "#f8f8f2",
+    "muted": "#c3c5d6",
+    "faint": "#9497b0",
+    "accent": "#ff79c6",
+    "accent-dim": "#4f3850",
+    "ok": "#50fa7b",
+    "ok-dim": "#2f4f42",
+    "danger": "#ff6f6f",
+    "danger-dim": "#4f3640",
+    "info": "#8be9fd"
+  }
+}

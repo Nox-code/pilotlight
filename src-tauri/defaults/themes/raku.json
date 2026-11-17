@@ -1,0 +1,22 @@
+{
+  "name": "Raku",
+  "description": "Smoky charcoal, copper and turquoise crackle",
+  "author": "Kiln",
+  "colors": {
+    "surface": "#111213",
+    "sidebar": "#17191a",
+    "card": "#1e2022",
+    "card-hi": "#272a2c",
+    "line": "#33373a",
+    "fg": "#e6e8e6",
+    "muted": "#9ba19f",
+    "faint": "#757c79",
+    "accent": "#e2925f",
+    "accent-dim": "#3a261b",
+    "ok": "#5fd0c2",
+    "ok-dim": "#15302d",
+    "danger": "#f06c5c",
+    "danger-dim": "#3b1d1a",
+    "info": "#9db3e8"
+  }
+}

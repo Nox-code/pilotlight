@@ -8,7 +8,7 @@
   import { services } from '../lib/stores/services.svelte';
   import { sites } from '../lib/stores/sites.svelte';
   import { toasts } from '../lib/stores/toasts.svelte';
-  import { applyTheme, themes } from '../lib/themes';
+  import { applyTheme, themes, themeStyle } from '../lib/themes.svelte';
   import type { AppConfig, Prefs } from '../lib/types';
 
   let config = $state<AppConfig | null>(null);
@@ -33,6 +33,7 @@
   );
 
   onMount(async () => {
+    void themes.refresh().catch(() => {});
     try {
       config = await api.getConfig();
       rootInput = config.root;
@@ -75,16 +76,51 @@
     const before = config.prefs;
     const next = { ...before, ...patch };
     config.prefs = next;
-    if (patch.theme) applyTheme(patch.theme);
+    if (patch.theme) applyTheme(themes.find(patch.theme));
     savingPrefs = true;
     try {
       config = await api.setPrefs(next);
     } catch (e) {
       if (config) config.prefs = before;
-      applyTheme(before.theme);
+      applyTheme(themes.find(before.theme));
       toasts.push('error', `Save settings: ${errorMessage(e)}`);
     } finally {
       savingPrefs = false;
+    }
+  }
+
+  const current = $derived(config ? themes.find(config.prefs.theme) : null);
+
+  async function reloadThemes() {
+    try {
+      await themes.apply(config?.prefs.theme);
+      const n = themes.state?.errors.length ?? 0;
+      toasts.push(n ? 'error' : 'success', n ? `${n} theme file${n === 1 ? '' : 's'} could not be read (see Settings)` : 'Themes reloaded');
+    } catch (e) {
+      toasts.push('error', `Themes: ${errorMessage(e)}`);
+    }
+  }
+  async function openThemesFolder() {
+    if (themes.state) await open(themes.state.dir);
+  }
+  async function importTheme() {
+    try {
+      const id = await api.importTheme();
+      if (!id) return;
+      await themes.refresh();
+      toasts.push('success', `Imported ${themes.find(id)?.name ?? id}. Pick it below.`);
+    } catch (e) {
+      toasts.push('error', `Import theme: ${errorMessage(e)}`);
+    }
+  }
+  async function copyTheme(id: string) {
+    try {
+      const path = await api.copyTheme(id);
+      await themes.refresh();
+      toasts.push('success', `Copied to ${path}. Edit it, then press Reload.`);
+      await api.openPath(path);
+    } catch (e) {
+      toasts.push('error', `Copy theme: ${errorMessage(e)}`);
     }
   }
 
@@ -403,16 +439,26 @@
     </section>
 
     <section aria-labelledby="theme-h">
-      <h2 id="theme-h" class="mb-2 text-lg">Theme</h2>
+      <div class="mb-2 flex flex-wrap items-center gap-2">
+        <h2 id="theme-h" class="text-lg">Theme</h2>
+        <span class="flex-1"></span>
+        <Button size="sm" variant="ghost" icon="folder" onclick={openThemesFolder}>Themes folder</Button>
+        <Button size="sm" variant="ghost" icon="download" onclick={importTheme}>Import theme...</Button>
+        <Button size="sm" variant="ghost" icon="restart" onclick={reloadThemes}>Reload</Button>
+      </div>
+      <p class="mb-3 text-sm text-muted">
+        Themes are JSON files. Put your own (or one someone shared) in the themes folder; a file named like a built-in one replaces it.
+        "Make an editable copy" writes the current theme there with every colour spelled out.
+      </p>
       <div class="grid grid-cols-3 gap-3" role="radiogroup" aria-labelledby="theme-h">
-        {#each themes as t (t.id)}
+        {#each themes.state?.themes ?? [] as t (t.id)}
           {@const active = config.prefs.theme === t.id}
           <button
             type="button"
             role="radio"
             aria-checked={active}
             disabled={savingPrefs}
-            data-theme={t.id}
+            style={themeStyle(t)}
             class="flex flex-col gap-2 rounded-panel border bg-surface p-3 text-left transition-colors {active
               ? 'border-accent'
               : 'border-line hover:border-faint'}"
@@ -425,11 +471,25 @@
               <span class="size-5 rounded-full bg-ok"></span>
               <span class="size-5 rounded-full bg-danger"></span>
             </span>
-            <span class="font-medium text-fg">{t.label}</span>
-            <span class="text-xs text-muted">{t.description}</span>
+            <span class="flex items-center gap-2 font-medium text-fg">
+              {t.name}
+              {#if !t.builtin}<span class="rounded-full bg-card-hi px-1.5 text-xs font-normal text-muted">{t.replacesBuiltin ? 'edited' : 'yours'}</span>{/if}
+            </span>
+            {#if t.description}<span class="text-xs text-muted">{t.description}</span>{/if}
+            {#if t.author && t.author !== 'Kiln'}<span class="text-xs text-faint">by {t.author}</span>{/if}
           </button>
         {/each}
       </div>
+      {#if current}
+        <p class="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+          <span>{current.name}{current.path ? ` comes from ${current.path}` : ' is built in'}.</span>
+          {#if current.path}<Button size="sm" variant="ghost" onclick={() => open(current.path!)}>Show file</Button>{/if}
+          <Button size="sm" variant="ghost" icon="copy" onclick={() => copyTheme(current.id)}>Make an editable copy</Button>
+        </p>
+      {/if}
+      {#each themes.state?.errors ?? [] as e (e.file)}
+        <p class="mt-2 flex items-start gap-2 text-sm text-danger"><Icon name="alert" size={14} class="mt-0.5 shrink-0" /><span><span class="mono">{e.file}</span>: {e.error}</span></p>
+      {/each}
     </section>
 
     <section aria-labelledby="folders-h">

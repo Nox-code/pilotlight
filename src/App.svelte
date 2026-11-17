@@ -10,7 +10,7 @@
   import ScheduleEditor from './lib/components/ScheduleEditor.svelte';
   import Toasts from './lib/components/Toasts.svelte';
   import { api } from './lib/api';
-  import { applyTheme } from './lib/themes';
+  import { themes } from './lib/themes.svelte';
   import CommandPalette from './lib/palette/CommandPalette.svelte';
   import { mail } from './lib/stores/mail.svelte';
   import { monitor } from './lib/stores/monitor.svelte';
@@ -57,7 +57,7 @@
     // first run / broken root: land on Setup, which can create a stack folder or install into one
     api.getConfig().then(
       (c) => {
-        applyTheme(c.prefs.theme);
+        void themes.apply(c.prefs.theme).catch(() => {});
         toasts.setLimit(c.prefs.notifyHistory);
         if (!c.rootValid) nav.go('setup');
       },

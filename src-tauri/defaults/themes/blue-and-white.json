@@ -1,0 +1,22 @@
+{
+  "name": "Blue and white",
+  "description": "Light: cobalt on white porcelain",
+  "author": "Kiln",
+  "colors": {
+    "surface": "#f3f6fb",
+    "sidebar": "#e8edf6",
+    "card": "#fbfcfe",
+    "card-hi": "#e9eef7",
+    "line": "#d3dbe9",
+    "fg": "#18213a",
+    "muted": "#4f5a75",
+    "faint": "#7c869d",
+    "accent": "#1f45a8",
+    "accent-dim": "#dde6fb",
+    "ok": "#1f7146",
+    "ok-dim": "#dbefe3",
+    "danger": "#b3261e",
+    "danger-dim": "#f8dedb",
+    "info": "#7a3fa8"
+  }
+}

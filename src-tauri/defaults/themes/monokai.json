@@ -1,0 +1,22 @@
+{
+  "name": "Monokai",
+  "description": "The classic editor scheme: orange, lime and hot pink on olive-black",
+  "author": "Kiln",
+  "colors": {
+    "surface": "#272822",
+    "sidebar": "#1e1f1c",
+    "card": "#2f302a",
+    "card-hi": "#3a3b32",
+    "line": "#49483e",
+    "fg": "#f8f8f2",
+    "muted": "#cfcfc2",
+    "faint": "#90908a",
+    "accent": "#fd971f",
+    "accent-dim": "#4e3c21",
+    "ok": "#a6e22e",
+    "ok-dim": "#3e4924",
+    "danger": "#f96399",
+    "danger-dim": "#4d3337",
+    "info": "#66d9ef"
+  }
+}

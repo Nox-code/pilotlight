@@ -412,6 +412,34 @@ export interface SharesState {
   shares: ShareInfo[];
 }
 
+/** One theme: every colour role filled in (see src-tauri/src/themes.rs for the file format). */
+export interface ThemeInfo {
+  id: string;
+  name: string;
+  description: string;
+  author: string;
+  light: boolean;
+  /** Role (`surface`, `card-hi`...) -> `#rrggbb`. */
+  colors: Record<string, string>;
+  /** Shipped with Kiln (not from the themes folder). */
+  builtin: boolean;
+  /** The file it came from, for the user's own. */
+  path: string | null;
+  /** A file in the themes folder that takes a built-in's place. */
+  replacesBuiltin: boolean;
+}
+
+export interface ThemeError {
+  file: string;
+  error: string;
+}
+
+export interface ThemesState {
+  themes: ThemeInfo[];
+  errors: ThemeError[];
+  dir: string;
+}
+
 /** What a Laravel site's .env says about Redis, and whether it can use Kiln's. */
 export interface SiteRedis {
   installed: boolean;

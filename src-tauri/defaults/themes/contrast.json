@@ -1,0 +1,22 @@
+{
+  "name": "High contrast",
+  "description": "Black and white with yellow, for maximum legibility",
+  "author": "Kiln",
+  "colors": {
+    "surface": "#000000",
+    "sidebar": "#0a0a0a",
+    "card": "#111111",
+    "card-hi": "#1f1f1f",
+    "line": "#8a8a8a",
+    "fg": "#ffffff",
+    "muted": "#d6d6d6",
+    "faint": "#a8a8a8",
+    "accent": "#ffd23f",
+    "accent-dim": "#3a3000",
+    "ok": "#5cf2a0",
+    "ok-dim": "#00331a",
+    "danger": "#ff7b7b",
+    "danger-dim": "#3d0000",
+    "info": "#7cc4ff"
+  }
+}

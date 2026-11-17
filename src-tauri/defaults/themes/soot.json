@@ -1,0 +1,22 @@
+{
+  "name": "Soot and glaze",
+  "description": "Warm soot-black, amber heat, celadon glaze",
+  "author": "Kiln",
+  "colors": {
+    "surface": "#131110",
+    "sidebar": "#1a1715",
+    "card": "#221e1b",
+    "card-hi": "#2b2622",
+    "line": "#342d28",
+    "fg": "#ece5dc",
+    "muted": "#a29789",
+    "faint": "#7d736a",
+    "accent": "#f2a14b",
+    "accent-dim": "#3a2a18",
+    "ok": "#86cfae",
+    "ok-dim": "#1c2d26",
+    "danger": "#ec6b55",
+    "danger-dim": "#38201b",
+    "info": "#7fb0d6"
+  }
+}

@@ -55,7 +55,7 @@ pub async fn reset_mysql_root_password(app: AppHandle, password: String) -> CmdR
 /// Saves the Settings preferences and applies the theme to the window. Takes no op lock.
 #[tauri::command]
 pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::Prefs) -> CmdResult<AppConfig> {
-    if !config::THEMES.iter().any(|t| t.0 == prefs.theme) {
+    if !crate::themes::list(&state.paths.themes).themes.iter().any(|t| t.id == prefs.theme) {
         return Err(CmdError::invalid(format!("unknown theme: {}", prefs.theme)));
     }
     prefs.sites_tld = prefs.sites_tld.trim().trim_start_matches('.').to_ascii_lowercase();
@@ -92,7 +92,7 @@ pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::
         }
     }
     if let Some(w) = app.get_webview_window("main") {
-        crate::apply_window_theme(&w, &state.cfg().prefs);
+        crate::apply_window_theme(&w, &state.paths, &state.cfg().prefs);
     }
     Ok(config::to_wire(&state.paths, &state.cfg()))
 }
@@ -1231,4 +1231,33 @@ pub async fn enable_service(app: AppHandle, name: String) -> CmdResult<()> {
         Ok(())
     })
     .await
+}
+
+// ---- themes ---------------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn list_themes(app: AppHandle) -> CmdResult<ThemesState> {
+    blocking(app, |s| {
+        // so "Themes folder" has something to open
+        let _ = std::fs::create_dir_all(&s.paths.themes);
+        Ok(crate::themes::list(&s.paths.themes))
+    })
+    .await
+}
+
+/// Asks for a theme file (.json) and copies it into the themes folder after checking it.
+/// `None` when the user cancelled; else the new theme's id.
+#[tauri::command]
+pub async fn import_theme(app: AppHandle) -> CmdResult<Option<String>> {
+    blocking(app, |s| match crate::util::win::pick_file("Import a Kiln theme", "Kiln themes (*.json)", "*.json") {
+        Some(p) => crate::themes::import(&s.paths.themes, &p).map(Some),
+        None => Ok(None),
+    })
+    .await
+}
+
+/// Writes a copy of theme `id` into the themes folder, to edit or share; returns its path.
+#[tauri::command]
+pub async fn copy_theme(app: AppHandle, id: String) -> CmdResult<String> {
+    blocking(app, move |s| crate::themes::copy(&s.paths.themes, &id).map(|p| p.to_string_lossy().into_owned())).await
 }

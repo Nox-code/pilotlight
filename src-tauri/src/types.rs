@@ -566,6 +566,42 @@ pub struct SharesState {
     pub shares: Vec<ShareInfo>,
 }
 
+/// One theme (see `themes`): every colour role filled in.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThemeInfo {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub author: String,
+    pub light: bool,
+    /// Role (`surface`, `card-hi`...) -> `#rrggbb`.
+    pub colors: std::collections::BTreeMap<String, String>,
+    /// Shipped with Kiln (not from the themes folder).
+    pub builtin: bool,
+    /// The file it came from, for the user's own.
+    pub path: Option<String>,
+    /// A file in the themes folder that takes a built-in's place.
+    pub replaces_builtin: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThemeError {
+    pub file: String,
+    pub error: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThemesState {
+    pub themes: Vec<ThemeInfo>,
+    /// Files in the themes folder that are not valid themes.
+    pub errors: Vec<ThemeError>,
+    /// The themes folder (may not exist yet).
+    pub dir: String,
+}
+
 /// What a Laravel site's .env says about Redis, and whether it can use Kiln's.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

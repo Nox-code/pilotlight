@@ -1,0 +1,22 @@
+{
+  "name": "Porcelain",
+  "description": "Light: unglazed bisque with iron-oxide accents",
+  "author": "Kiln",
+  "colors": {
+    "surface": "#f4efe8",
+    "sidebar": "#ebe4da",
+    "card": "#fbf8f4",
+    "card-hi": "#efe8de",
+    "line": "#ddd3c6",
+    "fg": "#2a2420",
+    "muted": "#665b52",
+    "faint": "#857a70",
+    "accent": "#9a510c",
+    "accent-dim": "#f5e2cb",
+    "ok": "#286b4e",
+    "ok-dim": "#dbede3",
+    "danger": "#ad3523",
+    "danger-dim": "#f6dcd4",
+    "info": "#2f6b96"
+  }
+}
