@@ -412,6 +412,102 @@ export interface SharesState {
   shares: ShareInfo[];
 }
 
+/** What a Laravel site's .env says about Redis, and whether it can use Kiln's. */
+export interface SiteRedis {
+  installed: boolean;
+  running: boolean;
+  port: number;
+  hasEnv: boolean;
+  /** The site's PHP loads the redis extension. */
+  phpredis: boolean;
+  /** The predis package is in the site's vendor folder. */
+  predis: boolean;
+  /** REDIS_CLIENT as the app uses it (phpredis when unset). */
+  client: string;
+  cache: string | null;
+  session: string | null;
+  queue: string | null;
+  /** REDIS_HOST and REDIS_PORT point at Kiln's Redis. */
+  pointsHere: boolean;
+}
+
+export interface SiteRedisFix {
+  state: SiteRedis;
+  notes: string[];
+}
+
+/** A service's version was switched. */
+export interface ServiceVersionReport {
+  service: ServiceInfo;
+  /** What happened to the user PATH (the user had put this tool on it), if anything. */
+  path: string | null;
+}
+
+/** Kiln's Node version was switched. */
+export interface NodeVersionReport {
+  setup: SetupState;
+  path: string | null;
+}
+
+/** A saved stack setup (kiln.json `profiles`). */
+export interface Profile {
+  id: string;
+  name: string;
+  /** `php`, `node` and service names -> version folder. */
+  versions: Record<string, string>;
+  webServer: WebServer;
+  /** Services and site processes (`site:<site>:<id>`) started after the switch. */
+  start: string[];
+}
+
+export interface ProfileChange {
+  /** `php`, `node`, `webServer` or a service name. */
+  key: string;
+  label: string;
+  from: string | null;
+  to: string;
+}
+
+export interface ProfileInfo {
+  profile: Profile;
+  active: boolean;
+  changes: ProfileChange[];
+  problems: string[];
+  notes: string[];
+}
+
+export interface ProfileStartable {
+  key: string;
+  label: string;
+  running: boolean;
+}
+
+export interface ProfilesState {
+  profiles: ProfileInfo[];
+  current: Profile;
+  labels: Record<string, string>;
+  startable: ProfileStartable[];
+}
+
+export interface ProfileReport {
+  id: string;
+  name: string;
+  changes: ProfileChange[];
+  stopped: string[];
+  started: string[];
+  backups: string[];
+  /** User PATH changes (PHP always; MySQL and Node when the user had put them on PATH). */
+  path: string[];
+  warnings: string[];
+}
+
+export interface ProfileDone {
+  ok: boolean;
+  name: string;
+  report: ProfileReport | null;
+  error: CmdError | null;
+}
+
 export type DbBackupKind = 'manual' | 'auto' | 'beforeRestore' | 'beforeDrop';
 
 export interface DbBackupFile {
@@ -630,7 +726,7 @@ export interface ActionTarget {
 
 // ---- setup / installs ---------------------------------------------------------------------
 
-export type Tool = 'php' | 'apache' | 'nginx' | 'mysql' | 'mariadb' | 'mailpit' | 'cloudflared' | 'composer' | 'node' | 'nvm' | 'git' | 'vcredist';
+export type Tool = 'php' | 'apache' | 'nginx' | 'mysql' | 'mariadb' | 'mailpit' | 'cloudflared' | 'redis' | 'memcached' | 'composer' | 'node' | 'nvm' | 'git' | 'vcredist';
 
 export interface PathTool {
   path: string;

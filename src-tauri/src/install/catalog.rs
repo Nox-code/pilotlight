@@ -58,6 +58,8 @@ pub fn bin_dir(tool: Tool) -> &'static str {
         Tool::Mysql | Tool::Mariadb => "mysql",
         Tool::Mailpit => "mailpit",
         Tool::Cloudflared => "cloudflared",
+        Tool::Redis => "redis",
+        Tool::Memcached => "memcached",
         Tool::Composer => "composer",
         Tool::Node => "nodejs",
         Tool::Nvm | Tool::Git | Tool::Vcredist => "",
@@ -254,6 +256,95 @@ pub fn cloudflared_release(json: &str) -> Result<Vec<Pkg>, String> {
         recommended: true,
         layout: Layout::File("cloudflared.exe".into()),
         note: None,
+        extra: None,
+    }])
+}
+
+/// GitHub's own SHA-256 of a release asset (`digest: "sha256:..."`), if it has one.
+fn asset_digest(asset: &Value) -> Option<String> {
+    asset["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).filter(|h| is_hex(h, 64)).map(str::to_ascii_lowercase)
+}
+
+// ---- Redis: redis-windows/redis-windows (MSYS2 builds of upstream Redis) -----------------
+
+pub const REDIS_INDEX: &str = "https://api.github.com/repos/redis-windows/redis-windows/releases/latest";
+
+/// The `Hash : X` line before a `Path : ...\<asset>` line in redis-windows' release notes (pure).
+fn redis_listed_hash(body: &str, asset: &str) -> Option<String> {
+    let mut last = None;
+    for l in body.lines() {
+        let Some((key, val)) = l.split_once(':') else { continue };
+        match key.trim() {
+            "Hash" => last = Some(val.trim().to_ascii_lowercase()).filter(|h| is_hex(h, 64)),
+            "Path" if val.trim().rsplit(['\\', '/']).next() == Some(asset) => return last,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The plain MSYS2 zip (not the Windows-service one), checked against GitHub's digest and the
+/// hash list in the release notes (they must agree).
+pub fn redis_release(json: &str) -> Result<Vec<Pkg>, String> {
+    let v: Value = serde_json::from_str(json).map_err(|e| format!("Redis release: {e}"))?;
+    let tag = v["tag_name"].as_str().ok_or("Redis release has no tag")?;
+    let asset = v["assets"]
+        .as_array()
+        .and_then(|a| a.iter().find(|x| x["name"].as_str().is_some_and(|n| n.starts_with("Redis-") && n.ends_with("-Windows-x64-msys2.zip"))))
+        .ok_or("Redis release has no Windows x64 MSYS2 zip")?;
+    let name = asset["name"].as_str().unwrap_or_default();
+    let url = asset["browser_download_url"].as_str().ok_or("Redis asset has no URL")?;
+    let checksum = match (asset_digest(asset), redis_listed_hash(v["body"].as_str().unwrap_or(""), name)) {
+        (Some(a), Some(b)) if a != b => return Err("the Redis release notes and GitHub disagree on the zip's SHA-256".into()),
+        (Some(h), _) | (None, Some(h)) => Checksum::Sha256(h),
+        (None, None) => Checksum::None,
+    };
+    let version = tag.trim_start_matches('v').to_string();
+    Ok(vec![Pkg {
+        tool: Tool::Redis,
+        label: format!("Redis {version}"),
+        folder: format!("redis-{version}"),
+        version,
+        url: url.to_string(),
+        checksum,
+        size: asset["size"].as_u64(),
+        recommended: true,
+        layout: Layout::StripTop,
+        note: Some("Windows build from redis-windows/redis-windows".into()),
+        extra: None,
+    }])
+}
+
+// ---- Memcached: jefyt/memcached-windows ---------------------------------------------------
+
+pub const MEMCACHED_INDEX: &str = "https://api.github.com/repos/jefyt/memcached-windows/releases/latest";
+
+/// `memcached-<v>-win64-mingw.zip` (statically linked; only its `bin` folder is kept), checked
+/// against GitHub's digest.
+pub fn memcached_release(json: &str) -> Result<Vec<Pkg>, String> {
+    let v: Value = serde_json::from_str(json).map_err(|e| format!("Memcached release: {e}"))?;
+    let (asset, version) = v["assets"]
+        .as_array()
+        .and_then(|a| {
+            a.iter().find_map(|x| {
+                let ver = x["name"].as_str()?.strip_prefix("memcached-")?.strip_suffix("-win64-mingw.zip")?;
+                ver.chars().all(|c| c.is_ascii_digit() || c == '.').then(|| (x, ver.to_string()))
+            })
+        })
+        .ok_or("Memcached release has no win64 zip")?;
+    let url = asset["browser_download_url"].as_str().ok_or("Memcached asset has no URL")?;
+    let checksum = asset_digest(asset).map_or(Checksum::None, Checksum::Sha256);
+    Ok(vec![Pkg {
+        tool: Tool::Memcached,
+        label: format!("Memcached {version}"),
+        folder: format!("memcached-{version}"),
+        layout: Layout::Subdir(format!("memcached-{version}-win64-mingw/bin")),
+        version,
+        url: url.to_string(),
+        checksum,
+        size: asset["size"].as_u64(),
+        recommended: true,
+        note: Some("Windows build from jefyt/memcached-windows".into()),
         extra: None,
     }])
 }
@@ -492,6 +583,33 @@ mod tests {
         assert!(matches!(&first.checksum, Checksum::Sha256List { file: Some(f), .. } if f == &format!("{}.zip", first.folder)));
         let majors: std::collections::BTreeSet<_> = p.iter().map(|x| x.version.split('.').next().unwrap().to_string()).collect();
         assert_eq!(majors.len(), p.len(), "one per major");
+    }
+
+    #[test]
+    fn redis_msys2_zip_with_both_checksums() {
+        let json = include_str!("testdata/redis-latest.json");
+        let p = redis_release(json).unwrap();
+        assert_eq!(p.len(), 1);
+        assert_eq!((p[0].version.as_str(), p[0].folder.as_str()), ("8.10.3", "redis-8.10.3"));
+        assert!(p[0].url.ends_with("/Redis-8.10.3-Windows-x64-msys2.zip"), "{}", p[0].url);
+        assert_eq!(p[0].checksum, Checksum::Sha256("af16df340525b431e9ec8dabfd625d5e7a233f82805b5418819904ea909c447f".into()));
+        assert_eq!(p[0].layout, Layout::StripTop);
+        // the notes' hash list alone is enough; a disagreement refuses
+        let notes_only = json.replace("\"sha256:af16df", "\"sha1:af16df");
+        assert!(matches!(redis_release(&notes_only).unwrap()[0].checksum, Checksum::Sha256(_)));
+        let tampered = json.replace("Hash      : AF16DF", "Hash      : 0016DF");
+        assert!(redis_release(&tampered).is_err());
+        // the with-Service zip's hash is not taken for the plain one
+        assert_eq!(redis_listed_hash("Hash : AA\nPath : x\\a.zip\n", "a.zip"), None, "not a SHA-256");
+    }
+
+    #[test]
+    fn memcached_zip_keeps_only_its_bin_folder() {
+        let p = memcached_release(include_str!("testdata/memcached-latest.json")).unwrap();
+        assert_eq!((p[0].version.as_str(), p[0].folder.as_str()), ("1.6.8", "memcached-1.6.8"));
+        assert!(p[0].url.ends_with("/memcached-1.6.8-win64-mingw.zip"), "{}", p[0].url);
+        assert_eq!(p[0].checksum, Checksum::Sha256("48ec62cef718f0d73698414b783c0e4a69821013553ca00afe0eed324eb5994b".into()));
+        assert_eq!(p[0].layout, Layout::Subdir("memcached-1.6.8-win64-mingw/bin".into()));
     }
 
     #[test]

@@ -1,0 +1,31 @@
+{
+ "tag_name": "1.6.8_mingw_libressl",
+ "published_at": "2026-02-28T19:48:30Z",
+ "body": "Base: https://github.com/memcached/memcached/releases/tag/1.6.8\r\nBuild: https://ci.appveyor.com/project/jefty/memcached-windows/builds/53617011\r\nLinked statically:\r\n| OSS | Version Number | Version Da",
+ "assets": [
+  {
+   "name": "hashes.txt",
+   "size": 1160,
+   "digest": "sha256:67689c94f5f60036dda541d1400044e4cbd28b936855830e0e70b6d52be424c3",
+   "browser_download_url": "https://github.com/jefyt/memcached-windows/releases/download/1.6.8_mingw_libressl/hashes.txt"
+  },
+  {
+   "name": "libevent-2.1.12-stable-win64-mingw.zip",
+   "size": 496981,
+   "digest": "sha256:617fe0e90c788720be9000ba0c30132f37ada5c6682ef95992ece7172a75f0f2",
+   "browser_download_url": "https://github.com/jefyt/memcached-windows/releases/download/1.6.8_mingw_libressl/libevent-2.1.12-stable-win64-mingw.zip"
+  },
+  {
+   "name": "libressl-4.2.1-win64-mingw.zip",
+   "size": 1706353,
+   "digest": "sha256:d573a221c0c9d48d53b5e2b3c73d6806e0f3fa02d42eb38b157635bc3cdd4796",
+   "browser_download_url": "https://github.com/jefyt/memcached-windows/releases/download/1.6.8_mingw_libressl/libressl-4.2.1-win64-mingw.zip"
+  },
+  {
+   "name": "memcached-1.6.8-win64-mingw.zip",
+   "size": 3540169,
+   "digest": "sha256:48ec62cef718f0d73698414b783c0e4a69821013553ca00afe0eed324eb5994b",
+   "browser_download_url": "https://github.com/jefyt/memcached-windows/releases/download/1.6.8_mingw_libressl/memcached-1.6.8-win64-mingw.zip"
+  }
+ ]
+}

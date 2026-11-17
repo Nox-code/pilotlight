@@ -29,7 +29,8 @@
 
   async function changeVersion(e: Event & { currentTarget: HTMLSelectElement }) {
     try {
-      await api.setServiceVersion(info.name, e.currentTarget.value);
+      const r = await api.setServiceVersion(info.name, e.currentTarget.value);
+      if (r.path) toasts.push('info', `${info.label}: ${r.path}. Open a new terminal to use it.`);
     } catch (err) {
       toasts.push('error', errorMessage(err));
     }

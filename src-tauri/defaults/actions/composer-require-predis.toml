@@ -1,0 +1,10 @@
+label = "Install predis (Redis client)"
+description = "Adds the predis/predis package, so Laravel can talk to Redis without the phpredis extension (which PHP for Windows does not ship)."
+group = "Packages"
+scope = "site"
+when = ["laravel", "file:composer.json", "tool:composer"]
+
+[[steps]]
+run = "composer require predis/predis --no-interaction"
+timeout = 600
+expect = { files = ["vendor/predis/predis/composer.json"] }

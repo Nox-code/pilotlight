@@ -223,6 +223,18 @@ pub fn tools(c: &Ctx) -> Vec<ToolStatus> {
     }
     out.push(s);
 
+    // Redis and Memcached (optional caches; installing turns their service on)
+    for (tool, label, purpose, key, exe) in [
+        (Tool::Redis, "Redis", "Cache, queue and session store", "redis", "redis-server.exe"),
+        (Tool::Memcached, "Memcached", "Cache server", "memcached", "memcached.exe"),
+    ] {
+        let mut s = status(tool, label, purpose, dl);
+        s.installed = version_folders(&bin.join(key), exe);
+        s.selected = sel(key).filter(|f| s.installed.contains(f));
+        s.health = if s.installed.is_empty() { ToolHealth::Optional } else { ToolHealth::Ok };
+        out.push(s);
+    }
+
     // Composer
     let mut s = status(Tool::Composer, "Composer", "PHP package manager", dl);
     let phar = bin.join("composer").join("composer.phar");

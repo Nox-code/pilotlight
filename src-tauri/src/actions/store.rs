@@ -29,6 +29,7 @@ pub const BUILTINS: &[(&str, &str)] = builtin!(
     "apache-test-config",
     "mysql-backup",
     "composer-self-update",
+    "composer-require-predis",
 );
 
 pub fn builtin(id: &str) -> Option<ActionDef> {

@@ -9,6 +9,7 @@
   import ActionButtons from './ActionButtons.svelte';
   import ArtisanPanel from './ArtisanPanel.svelte';
   import ScheduleRow from './ScheduleRow.svelte';
+  import SiteRedis from './SiteRedis.svelte';
   import SiteShare from './SiteShare.svelte';
   import { blankSchedule, schedules } from '../stores/schedules.svelte';
   import type { SchedulePreset } from '../types';
@@ -80,6 +81,7 @@
   <ActionButtons target={{ site: site.name }} where={site.domain} />
   <div class="border-t border-line"></div>
   {#if site.laravel}
+    <SiteRedis {site} />
     <ArtisanPanel {site} />
     <div class="border-t border-line"></div>
   {/if}

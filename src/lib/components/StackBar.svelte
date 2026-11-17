@@ -3,6 +3,7 @@
   import { monitor } from '../stores/monitor.svelte';
   import { nav } from '../stores/nav.svelte';
   import { php } from '../stores/php.svelte';
+  import { profiles } from '../stores/profiles.svelte';
   import { services } from '../stores/services.svelte';
   import { stack } from '../stores/stack.svelte';
   import type { ServiceInfo } from '../types';
@@ -44,6 +45,13 @@
     if (php.state === null && !php.loading) void php.refresh();
   });
 
+  // "active profile" follows a switch made anywhere (PHP page, Setup, Sites' web server)
+  const stackKey = $derived(`${php.state?.selected}|${services.list.map((s) => `${s.name}=${s.enabled ? s.version : '-'}`).join(',')}`);
+  $effect(() => {
+    void stackKey;
+    if (!profiles.switching) void profiles.refresh();
+  });
+
   const startBlocked = $derived(laragonRunning || stack.busy);
 </script>
 
@@ -57,6 +65,16 @@
     <span class="text-muted">PHP</span>
     <code class="text-fg">{phpLabel ?? '-'}</code>
     <Button size="sm" variant="ghost" disabled={php.switching} onclick={() => nav.go('php')}>Switch</Button>
+  </div>
+
+  <div class="flex items-center gap-2 text-sm">
+    <span class="text-muted">Profile</span>
+    {#if profiles.switching}
+      <span class="text-accent">switching to {profiles.switching}...</span>
+    {:else}
+      <span class={profiles.active ? 'text-fg' : 'text-muted'}>{profiles.active ?? (profiles.state?.profiles.length ? 'custom' : 'none')}</span>
+    {/if}
+    <Button size="sm" variant="ghost" onclick={() => profiles.open()}>{profiles.state?.profiles.length ? 'Switch' : 'Save'}</Button>
   </div>
 
   {#if conflicts > 0}

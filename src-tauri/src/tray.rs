@@ -1,5 +1,5 @@
-//! Tray icon and menu: Open Kiln, Start all, Stop all, Switch PHP submenu (check items,
-//! rebuilt after every switch), Quit (see [`crate::quit_app`]).
+//! Tray icon and menu: Open Kiln, Start all, Stop all, Switch PHP and Switch profile submenus
+//! (check items, rebuilt after every switch), Quit (see [`crate::quit_app`]).
 
 use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -11,6 +11,7 @@ use crate::state::AppState;
 
 const TRAY_ID: &str = "main";
 const PHP_PREFIX: &str = "php:";
+const PROFILE_PREFIX: &str = "profile:";
 
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let state = app.state::<AppState>();
@@ -28,7 +29,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         php_menu.append(&CheckMenuItem::with_id(app, format!("{PHP_PREFIX}{}", v.folder), label, enabled, checked, None::<&str>)?)?;
     }
 
-    Menu::with_items(
+    let menu = Menu::with_items(
         app,
         &[
             &MenuItem::with_id(app, "open", "Open Kiln", true, None::<&str>)?,
@@ -36,10 +37,22 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(app, "start-all", "Start all", true, None::<&str>)?,
             &MenuItem::with_id(app, "stop-all", "Stop all", true, None::<&str>)?,
             &php_menu,
-            &PredefinedMenuItem::separator(app)?,
-            &MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?,
         ],
-    )
+    )?;
+    // profiles only when there are some
+    let profiles = crate::ops::profiles::list(&state).profiles;
+    if !profiles.is_empty() {
+        let profile_menu = Submenu::with_id(app, "profile-menu", "Switch profile", true)?;
+        for p in &profiles {
+            let usable = p.problems.is_empty();
+            let label = if usable { p.profile.name.clone() } else { format!("{} (needs a missing version)", p.profile.name) };
+            profile_menu.append(&CheckMenuItem::with_id(app, format!("{PROFILE_PREFIX}{}", p.profile.id), label, usable, p.active, None::<&str>)?)?;
+        }
+        menu.append(&profile_menu)?;
+    }
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?)?;
+    Ok(menu)
 }
 
 /// Shows and focuses the main window.
@@ -79,7 +92,13 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         }),
         "quit" => crate::quit_app(&app),
         other => {
-            if let Some(folder) = other.strip_prefix(PHP_PREFIX) {
+            if let Some(id) = other.strip_prefix(PROFILE_PREFIX) {
+                let id = id.to_string();
+                spawn(move || {
+                    // the outcome reaches the UI through profiles://switched
+                    let _ = crate::commands::apply_profile_with_events(&app, &id);
+                });
+            } else if let Some(folder) = other.strip_prefix(PHP_PREFIX) {
                 let folder = folder.to_string();
                 spawn(move || {
                     // errors reach the UI through php://done; a failed pick must still reset the check marks

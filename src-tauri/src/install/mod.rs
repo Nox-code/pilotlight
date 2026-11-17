@@ -82,6 +82,8 @@ fn fetch(tool: Tool) -> CmdResult<Vec<Pkg>> {
         Tool::Node => catalog::node_releases(&get(catalog::NODE_INDEX)?),
         Tool::Mailpit => catalog::mailpit_release(&get(catalog::MAILPIT_INDEX)?),
         Tool::Cloudflared => catalog::cloudflared_release(&get(catalog::CLOUDFLARED_INDEX)?),
+        Tool::Redis => catalog::redis_release(&get(catalog::REDIS_INDEX)?),
+        Tool::Memcached => catalog::memcached_release(&get(catalog::MEMCACHED_INDEX)?),
         Tool::Composer => catalog::composer_release(&get(catalog::COMPOSER_INDEX)?),
         Tool::Nginx => catalog::nginx_releases(&get(catalog::NGINX_PAGE)?),
         Tool::Apache => catalog::apache_release(&get(catalog::APACHE_PAGE)?).map(|p| p.into_iter().collect()),
@@ -361,6 +363,18 @@ fn configure(state: &AppState, run: &Run, tool: Tool, dest: &Path, folder: &str,
             let _ = select_if_unset(state, "nginx", folder);
             o
         }
+        Tool::Redis | Tool::Memcached => {
+            let name = catalog::bin_dir(tool);
+            let mut o = if tool == Tool::Redis { post::setup_redis(dest) } else { post::setup_memcached(dest) };
+            let _ = select_if_unset(state, name, folder);
+            let manifest = state.paths.services.join(format!("{name}.toml"));
+            match post::enable_service(&manifest, &state.paths.backups) {
+                Ok(true) => o.notes.push(format!("Turned the {} service on: it shows on the Dashboard and starts with Start all.", if tool == Tool::Redis { "Redis" } else { "Memcached" })),
+                Ok(false) => {}
+                Err(e) => o.warnings.push(format!("Could not turn the service on in {}: {e}", manifest.display())),
+            }
+            o
+        }
         _ => post::Outcome::default(),
     };
     let mut notes = o.notes;
@@ -395,6 +409,8 @@ fn proof_exe(tool: Tool) -> Option<&'static str> {
         Tool::Mysql | Tool::Mariadb => Some("bin\\mysqld.exe"),
         Tool::Node => Some("node.exe"),
         Tool::Nginx => Some("nginx.exe"),
+        Tool::Redis => Some("redis-server.exe"),
+        Tool::Memcached => Some("memcached.exe"),
         _ => None,
     }
 }
@@ -576,8 +592,8 @@ pub fn node_dir(state: &AppState) -> Option<PathBuf> {
     detect::node_effective(&root, cfg.versions.get("node").map(String::as_str), &cfg.prefs.node_source, system)
 }
 
-/// Selects a Kiln-managed Node version.
-pub fn set_node_version(state: &AppState, folder: &str) -> CmdResult<()> {
+/// Selects a Kiln-managed Node version. Returns a note when the user PATH was re-pointed.
+pub fn set_node_version(state: &AppState, folder: &str, edit_path: crate::ops::PathEditFn) -> CmdResult<Option<String>> {
     let root = state.root();
     if !detect::version_folders(&root.join("bin").join("nodejs"), "node.exe").iter().any(|f| f == folder) {
         return Err(CmdError::not_found(format!("{folder} is not installed in bin\\nodejs")));
@@ -587,13 +603,27 @@ pub fn set_node_version(state: &AppState, folder: &str) -> CmdResult<()> {
     config::save(&state.paths, &cfg).map_err(|e| CmdError::Io(format!("cannot save kiln.json: {e}")))?;
     drop(cfg);
     // keep a Kiln Node PATH entry in step with the selection
-    let family = crate::ops::win_path(&root.join("bin").join("nodejs"));
-    let user = crate::env::read_user_path_value().unwrap_or_default();
-    if !crate::env::path_edit::php_entries(&user, &family).is_empty() {
-        let dir = crate::ops::win_path(&root.join("bin").join("nodejs").join(folder));
-        crate::ops::real_path_edit(&state.paths.backups, &|p| crate::env::path_edit::set_php_entry(p, &family, &dir).value)?;
+    Ok(follow_path(state, Tool::Node, edit_path))
+}
+
+/// After a version switch: when the user PATH has an entry for `tool` (they chose Add to
+/// PATH), points it at the selected version (backup first). Returns what to tell the user:
+/// `None` when PATH was left alone (no entry, or already right). A failed edit is reported in
+/// the text, not as an error: the switch itself is done.
+pub fn follow_path(state: &AppState, tool: Tool, edit_path: crate::ops::PathEditFn) -> Option<String> {
+    let (dir, family) = path_entry(state, tool).ok()?;
+    if !dir.is_dir() {
+        return None;
     }
-    Ok(())
+    let (dir_s, fam_s) = (crate::ops::win_path(&dir), crate::ops::win_path(&family));
+    match edit_path(&state.paths.backups, &|p| crate::env::path_edit::follow_entry(p, &fam_s, &dir_s).map_or_else(|| p.to_string(), |e| e.value)) {
+        Ok(o) if o.changed => Some(match o.backup {
+            Some(b) => format!("PATH now has {dir_s} (backup: {})", b.display()),
+            None => format!("PATH now has {dir_s}"),
+        }),
+        Ok(_) => None,
+        Err(e) => Some(format!("could not update PATH to {dir_s}: {e}")),
+    }
 }
 
 /// Creates a new stack folder (`bin`, `www`, `data`, `etc`, `tmp`) and returns its path.

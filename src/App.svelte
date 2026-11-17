@@ -5,6 +5,7 @@
   import Icon, { type IconName } from './lib/components/Icon.svelte';
   import NotificationsPanel from './lib/components/NotificationsPanel.svelte';
   import NukeDialog from './lib/components/NukeDialog.svelte';
+  import ProfilesDialog from './lib/components/ProfilesDialog.svelte';
   import PhpSwitchDialog from './lib/components/PhpSwitchDialog.svelte';
   import ScheduleEditor from './lib/components/ScheduleEditor.svelte';
   import Toasts from './lib/components/Toasts.svelte';
@@ -15,6 +16,7 @@
   import { monitor } from './lib/stores/monitor.svelte';
   import { nav, type View } from './lib/stores/nav.svelte';
   import { schedules } from './lib/stores/schedules.svelte';
+  import { profiles } from './lib/stores/profiles.svelte';
   import { services } from './lib/stores/services.svelte';
   import Actions from './views/Actions.svelte';
   import Dashboard from './views/Dashboard.svelte';
@@ -51,6 +53,7 @@
     const stopMail = mail.start();
     const ready = services.init();
     const schedReady = schedules.init(); // app-lifetime: failure alerts arrive on any page
+    const profReady = profiles.init(); // app-lifetime: tray switches report on any page
     // first run / broken root: land on Setup, which can create a stack folder or install into one
     api.getConfig().then(
       (c) => {
@@ -64,6 +67,7 @@
       stopMail();
       void ready.then((unlisten) => unlisten());
       void schedReady.then((unlisten) => unlisten());
+      void profReady.then((unlisten) => unlisten());
     };
   });
 
@@ -196,6 +200,7 @@
 <CommandPalette />
 <ActionRunDialog />
 <NukeDialog />
+<ProfilesDialog />
 <PhpSwitchDialog />
 <ScheduleEditor />
 <NotificationsPanel />

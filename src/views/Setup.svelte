@@ -29,7 +29,7 @@
   let queue = $state<Tool[]>([]);
   let busyRow = $state<Tool | null>(null);
 
-  const STACK: Tool[] = ['php', 'apache', 'nginx', 'mysql', 'mailpit', 'composer', 'node', 'cloudflared'];
+  const STACK: Tool[] = ['php', 'apache', 'nginx', 'mysql', 'mailpit', 'redis', 'memcached', 'composer', 'node', 'cloudflared'];
   const SYSTEM: Tool[] = ['vcredist', 'git', 'nvm'];
   /** Rows that also take a zip you downloaded yourself. */
   const FROM_ZIP: Tool[] = ['php', 'apache', 'nginx', 'mysql', 'node'];
@@ -174,9 +174,21 @@
     }
   }
 
+  async function turnOn(name: string, label: string) {
+    try {
+      await api.enableService(name);
+      await services.refresh();
+      toasts.push('success', `The ${label} service is on: it shows on the Dashboard and starts with Start all`);
+    } catch (e) {
+      toasts.push('error', `${label}: ${errorMessage(e)}`);
+    }
+  }
+
   async function setNodeVersion(folder: string) {
     try {
-      st = await api.setNodeVersion(folder);
+      const r = await api.setNodeVersion(folder);
+      st = r.setup;
+      if (r.path) toasts.push('info', `Node: ${r.path}. Open a new terminal to use it.`);
     } catch (e) {
       toasts.push('error', `Node version: ${errorMessage(e)}`);
     }
@@ -282,6 +294,13 @@
           {/if}
           {#if t.tool === 'php' && t.installed.length}
             <Button variant="ghost" size="sm" onclick={() => nav.go('php')}>PHP page</Button>
+          {/if}
+          {#if (t.tool === 'redis' || t.tool === 'memcached') && t.installed.length && services.list.find((s) => s.name === t.tool)?.enabled === false}
+            <Button
+              size="sm"
+              title="Its service is off, so it is not on the Dashboard and Start all skips it"
+              onclick={() => turnOn(t.tool, t.label)}>Turn the service on</Button
+            >
           {/if}
           {#if t.install === 'download' && !(SINGLE.includes(t.tool) && t.installed.length)}
             <Button

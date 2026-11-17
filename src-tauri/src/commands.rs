@@ -196,10 +196,10 @@ pub async fn add_tool_to_path(app: AppHandle, tool: Tool) -> CmdResult<SetupStat
 }
 
 #[tauri::command]
-pub async fn set_node_version(app: AppHandle, folder: String) -> CmdResult<SetupState> {
+pub async fn set_node_version(app: AppHandle, folder: String) -> CmdResult<NodeVersionReport> {
     blocking(app, move |s| {
-        crate::install::set_node_version(s, &folder)?;
-        Ok(crate::install::setup_state(s))
+        let path = crate::install::set_node_version(s, &folder, &crate::ops::real_path_edit)?;
+        Ok(NodeVersionReport { setup: crate::install::setup_state(s), path })
     })
     .await
 }
@@ -271,43 +271,10 @@ pub async fn restart_all(app: AppHandle) -> CmdResult<ActionReport> {
 }
 
 #[tauri::command]
-pub async fn set_service_version(app: AppHandle, name: String, folder: String) -> CmdResult<ServiceInfo> {
+pub async fn set_service_version(app: AppHandle, name: String, folder: String) -> CmdResult<ServiceVersionReport> {
     blocking(app, move |state| {
         let _op = state.try_op()?;
-        let entry = state
-            .entries()
-            .into_iter()
-            .find(|e| e.info.name == name)
-            .ok_or_else(|| CmdError::not_found(format!("unknown service: {name}")))?;
-        if !entry.info.versions.contains(&folder) {
-            return Err(CmdError::invalid(format!("{folder} is not an installed version of {name}")));
-        }
-        if !matches!(state.supervisor.status(&name).state, ServiceState::Stopped) {
-            return Err(CmdError::invalid(format!("stop {name} before changing its version")));
-        }
-        let root = state.root();
-        {
-            let mut cfg = state.cfg_mut();
-            let previous = cfg.versions.insert(name.clone(), folder.clone());
-            if let Err(e) = config::save(&state.paths, &cfg) {
-                match previous {
-                    Some(p) => cfg.versions.insert(name.clone(), p),
-                    None => cfg.versions.remove(&name),
-                };
-                return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
-            }
-        }
-        if config::detect_mode(&root) == Mode::Laragon {
-            let section = entry.resolved.as_ref().map_or(name.as_str(), |r| r.laragon_section.as_str());
-            compat::laragon::mirror_version(&root, section, &folder, &state.paths.backups)
-                .map_err(|e| CmdError::Io(format!("saved, but could not update laragon.ini: {e}")))?;
-        }
-        state
-            .reload()
-            .into_iter()
-            .find(|e| e.info.name == name)
-            .map(|e| e.info)
-            .ok_or_else(|| CmdError::not_found(format!("unknown service: {name}")))
+        lifecycle::set_service_version(state, &name, &folder, &crate::ops::real_path_edit)
     })
     .await
 }
@@ -728,7 +695,7 @@ Version=php-8.4.0-nts
         }
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default() });
+        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() });
         (root, home, state)
     }
 
@@ -1176,6 +1143,92 @@ pub async fn stop_cronical(app: AppHandle) -> CmdResult<crate::types::SchedulesS
     blocking(app, |s| {
         crate::schedule::cronical::stop(s)?;
         Ok(crate::schedule::list(s))
+    })
+    .await
+}
+
+// ---- profiles -------------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn list_profiles(app: AppHandle) -> CmdResult<ProfilesState> {
+    blocking(app, |s| Ok(crate::ops::profiles::list(s))).await
+}
+
+/// Saves the stack as it is now: a new profile, or over `id`.
+#[tauri::command]
+pub async fn save_profile(app: AppHandle, id: Option<String>, name: String, start: Vec<String>) -> CmdResult<ProfilesState> {
+    let handle = app.clone();
+    let r = blocking(app, move |s| crate::ops::profiles::save(s, id.as_deref(), &name, &start)).await;
+    crate::tray::refresh(&handle);
+    r
+}
+
+#[tauri::command]
+pub async fn rename_profile(app: AppHandle, id: String, name: String) -> CmdResult<ProfilesState> {
+    let handle = app.clone();
+    let r = blocking(app, move |s| crate::ops::profiles::rename(s, &id, &name)).await;
+    crate::tray::refresh(&handle);
+    r
+}
+
+#[tauri::command]
+pub async fn delete_profile(app: AppHandle, id: String) -> CmdResult<ProfilesState> {
+    let handle = app.clone();
+    let r = blocking(app, move |s| crate::ops::profiles::delete(s, &id)).await;
+    crate::tray::refresh(&handle);
+    r
+}
+
+/// Switches to a profile, emitting `profiles://switched`, and refreshes the tray. Shared by the
+/// `apply_profile` command and the tray menu.
+pub fn apply_profile_with_events(app: &AppHandle, id: &str) -> CmdResult<ProfileReport> {
+    let state = app.state::<AppState>();
+    let name = state.cfg().profiles.iter().find(|p| p.id == id).map_or_else(|| id.to_string(), |p| p.name.clone());
+    let result = state.try_op().and_then(|_op| crate::ops::profiles::apply(&state, id));
+    let done = match &result {
+        Ok(report) => ProfileDone { ok: true, name, report: Some(report.clone()), error: None },
+        Err(e) => ProfileDone { ok: false, name, report: None, error: Some(e.clone()) },
+    };
+    let _ = app.emit("profiles://switched", done);
+    crate::tray::refresh(app);
+    result
+}
+
+#[tauri::command]
+pub async fn apply_profile(app: AppHandle, id: String) -> CmdResult<ProfileReport> {
+    tauri::async_runtime::spawn_blocking(move || apply_profile_with_events(&app, &id))
+        .await
+        .map_err(|e| CmdError::Io(format!("background task failed: {e}")))?
+}
+
+// ---- Redis for sites ------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn site_redis(app: AppHandle, site: String) -> CmdResult<SiteRedis> {
+    blocking(app, move |s| crate::ops::redis::site_status(s, &site)).await
+}
+
+/// Points a site's .env at Kiln's Redis (and its cache, when `cache`), backup first.
+#[tauri::command]
+pub async fn fix_site_redis(app: AppHandle, site: String, cache: bool) -> CmdResult<SiteRedisFix> {
+    blocking(app, move |s| {
+        let (state, notes) = crate::ops::redis::fix_site(s, &site, cache)?;
+        Ok(SiteRedisFix { state, notes })
+    })
+    .await
+}
+
+/// Turns a cache service (Redis, Memcached) on in its manifest (backup first). The web-server
+/// services follow the Sites page's choice instead.
+#[tauri::command]
+pub async fn enable_service(app: AppHandle, name: String) -> CmdResult<()> {
+    blocking(app, move |s| {
+        if !["redis", "memcached"].contains(&name.as_str()) {
+            return Err(CmdError::invalid(format!("{name} is not turned on this way")));
+        }
+        crate::install::post::enable_service(&s.paths.services.join(format!("{name}.toml")), &s.paths.backups)?;
+        s.reload();
+        Ok(())
     })
     .await
 }

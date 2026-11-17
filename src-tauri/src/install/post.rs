@@ -348,9 +348,92 @@ pub fn setup_node(dir: &Path) -> Outcome {
     o
 }
 
+// ---- Redis / Memcached --------------------------------------------------------------------
+
+/// The config the Redis manifest starts it with (Laragon's file name). Only this computer can
+/// connect; the log goes to stdout, so Kiln's console log is the log; data (dump.rdb) stays in
+/// the version folder.
+pub const REDIS_CONF: &str = "# Written by Kiln: Redis for local development. Edit freely; Kiln does not rewrite it.\r\n\
+# The full list of settings, with their defaults, is in redis.conf next to this file.\r\n\
+bind 127.0.0.1 -::1\r\n\
+protected-mode yes\r\n\
+port 6379\r\n\
+logfile \"\"\r\n\
+dir ./\r\n";
+
+pub fn setup_redis(dir: &Path) -> Outcome {
+    let mut o = Outcome::default();
+    let conf = dir.join("redis.windows.conf");
+    if !conf.exists() {
+        match write_atomic(&conf, REDIS_CONF.as_bytes()) {
+            Ok(()) => o.notes.push("Wrote redis.windows.conf: listens on 127.0.0.1:6379 only.".into()),
+            Err(e) => o.warnings.push(format!("Could not write redis.windows.conf, so Redis will not start: {e}")),
+        }
+    }
+    match probe(&dir.join("redis-server.exe"), &["--version"], Duration::from_secs(20)) {
+        Some((0, line)) => o.notes.push(format!("Runs: {line}")),
+        Some((code, line)) => o.warnings.push(format!("redis-server --version failed (exit {code}) {line}")),
+        None => o.warnings.push("Could not run redis-server.exe.".into()),
+    }
+    o
+}
+
+pub fn setup_memcached(dir: &Path) -> Outcome {
+    let mut o = Outcome::default();
+    match probe(&dir.join("memcached.exe"), &["-V"], Duration::from_secs(20)) {
+        Some((0, line)) => o.notes.push(format!("Runs: {line}")),
+        Some((code, line)) => o.warnings.push(format!("memcached -V failed (exit {code}) {line}")),
+        None => o.warnings.push("Could not run memcached.exe.".into()),
+    }
+    o
+}
+
+/// `enabled = false` -> `enabled = true` in a manifest's text, keeping everything else (pure).
+/// `None` when there is nothing to change.
+pub fn turn_on(manifest: &str) -> Option<String> {
+    let mut changed = false;
+    let out: String = manifest
+        .split_inclusive('\n')
+        .map(|l| {
+            let body = l.trim_end_matches(['\r', '\n']);
+            if !changed && body.split('#').next().unwrap_or("").replace(' ', "") == "enabled=false" {
+                changed = true;
+                l.replacen("false", "true", 1)
+            } else {
+                l.to_string()
+            }
+        })
+        .collect();
+    changed.then_some(out)
+}
+
+/// Turns a service on in its manifest file (backup first). `Ok(false)` when it already was.
+pub fn enable_service(manifest: &Path, backups: &Path) -> std::io::Result<bool> {
+    let text = std::fs::read_to_string(manifest)?;
+    let Some(new) = turn_on(&text) else { return Ok(false) };
+    backup_file(manifest, backups)?;
+    write_atomic(manifest, new.as_bytes())?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_service_is_turned_on_once() {
+        let m = "name = \"redis\"\r\n# enabled = false is the default\r\nenabled = false\r\norder = 40\r\n";
+        let on = turn_on(m).unwrap();
+        assert_eq!(on, "name = \"redis\"\r\n# enabled = false is the default\r\nenabled = true\r\norder = 40\r\n");
+        assert!(turn_on(&on).is_none());
+        assert!(turn_on("name = \"x\"\n").is_none(), "no line: the default (on) applies");
+        assert_eq!(turn_on("enabled=false # off\n").unwrap(), "enabled=true # off\n");
+    }
+
+    #[test]
+    fn redis_conf_is_local_only() {
+        assert!(REDIS_CONF.contains("bind 127.0.0.1") && REDIS_CONF.contains("protected-mode yes") && REDIS_CONF.contains("port 6379"));
+    }
 
     const STOCK: &str = "Define SRVROOT \"c:/Apache24\"\r\nServerRoot \"${SRVROOT}\"\r\nListen 80\r\n#LoadModule rewrite_module modules/mod_rewrite.so\r\n#LoadModule ssl_module modules/mod_ssl.so\r\n#LoadModule speling_module modules/mod_speling.so\r\n#ServerName www.example.com:80\r\n<Directory />\r\n    AllowOverride none\r\n</Directory>\r\nDocumentRoot \"${SRVROOT}/htdocs\"\r\n<Directory \"${SRVROOT}/htdocs\">\r\n    Options Indexes FollowSymLinks\r\n    AllowOverride None\r\n    Require all granted\r\n</Directory>\r\n<IfModule dir_module>\r\n    DirectoryIndex index.html\r\n</IfModule>\r\n<Directory \"${SRVROOT}/cgi-bin\">\r\n    AllowOverride None\r\n</Directory>\r\n";
 

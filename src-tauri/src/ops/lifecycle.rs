@@ -243,6 +243,48 @@ pub fn stop_os_service(state: &AppState, name: &str) -> CmdResult<()> {
     winsvc::stop_elevated(name, Duration::from_secs(15))
 }
 
+/// Selects an installed version folder of a stopped service (kiln.json, and laragon.ini in
+/// Laragon mode), reloads the manifests, and re-points the user PATH when the user put that
+/// service's tools on it (MySQL). Returns a note when PATH changed.
+pub fn set_service_version(state: &AppState, name: &str, folder: &str, edit_path: crate::ops::PathEditFn) -> CmdResult<crate::types::ServiceVersionReport> {
+    let entry = state
+        .entries()
+        .into_iter()
+        .find(|e| e.info.name == name)
+        .ok_or_else(|| CmdError::not_found(format!("unknown service: {name}")))?;
+    if !entry.info.versions.iter().any(|v| v == folder) {
+        return Err(CmdError::invalid(format!("{folder} is not an installed version of {name}")));
+    }
+    if !matches!(state.supervisor.status(name).state, ServiceState::Stopped) {
+        return Err(CmdError::invalid(format!("stop {name} before changing its version")));
+    }
+    let root = state.root();
+    {
+        let mut cfg = state.cfg_mut();
+        let previous = cfg.versions.insert(name.to_string(), folder.to_string());
+        if let Err(e) = config::save(&state.paths, &cfg) {
+            match previous {
+                Some(p) => cfg.versions.insert(name.to_string(), p),
+                None => cfg.versions.remove(name),
+            };
+            return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+        }
+    }
+    if config::detect_mode(&root) == crate::types::Mode::Laragon {
+        let section = entry.resolved.as_ref().map_or(name, |r| r.laragon_section.as_str());
+        crate::compat::laragon::mirror_version(&root, section, folder, &state.paths.backups)
+            .map_err(|e| CmdError::Io(format!("saved, but could not update laragon.ini: {e}")))?;
+    }
+    let service = state
+        .reload()
+        .into_iter()
+        .find(|e| e.info.name == name)
+        .map(|e| e.info)
+        .ok_or_else(|| CmdError::not_found(format!("unknown service: {name}")))?;
+    let path = if name == "mysql" { crate::install::follow_path(state, crate::types::Tool::Mysql, edit_path) } else { None };
+    Ok(crate::types::ServiceVersionReport { service, path })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,7 +297,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default() });
+        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() });
 
         // not managed and unknown: still an error
         assert!(stop(&state, "ghost").is_err());
@@ -276,6 +318,42 @@ mod tests {
         let report = stop_all(&state);
         assert!(report.results.iter().any(|r| r.name == "ghost" && r.ok), "{:?}", report.results);
         assert!(state.supervisor.statuses().is_empty());
+    }
+
+    #[test]
+    fn a_mysql_switch_moves_its_path_entry_only_when_there_is_one() {
+        use std::cell::RefCell;
+        let root = tempfile::tempdir().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        for v in ["mysql-8.4.0-winx64", "mariadb-12.3.3-winx64"] {
+            let bin = root.path().join("bin").join("mysql").join(v).join("bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            std::fs::write(bin.join("mysqld.exe"), "").unwrap();
+        }
+        let paths = AppPaths::from_home(home.path().to_path_buf(), false);
+        crate::seed::seed_defaults(&paths).unwrap();
+        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), ..Default::default() });
+        let mysql_bin = |v: &str| crate::ops::win_path(&root.path().join("bin").join("mysql").join(v).join("bin"));
+
+        let path = RefCell::new(format!(r"C:\a;{};C:\b", mysql_bin("mysql-8.4.0-winx64")));
+        let edit = |_: &std::path::Path, f: &dyn Fn(&str) -> String| {
+            let before = path.borrow().clone();
+            let after = f(&before);
+            *path.borrow_mut() = after.clone();
+            Ok(crate::env::PathEditOutcome { changed: before != after, before, after, backup: None })
+        };
+        let r = set_service_version(&state, "mysql", "mariadb-12.3.3-winx64", &edit).unwrap();
+        assert_eq!(r.service.version.as_deref(), Some("mariadb-12.3.3-winx64"));
+        let want = mysql_bin("mariadb-12.3.3-winx64");
+        assert_eq!(*path.borrow(), format!(r"C:\a;{want};C:\b"));
+        assert_eq!(r.path, Some(format!("PATH now has {want}")));
+        // switching to the version PATH already has: nothing to say
+        assert_eq!(set_service_version(&state, "mysql", "mariadb-12.3.3-winx64", &edit).unwrap().path, None);
+
+        // MySQL never added to PATH: PATH is left alone
+        *path.borrow_mut() = r"C:\a;C:\b".to_string();
+        assert_eq!(set_service_version(&state, "mysql", "mysql-8.4.0-winx64", &edit).unwrap().path, None);
+        assert_eq!(*path.borrow(), r"C:\a;C:\b");
     }
 
     #[test]

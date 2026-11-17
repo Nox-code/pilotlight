@@ -566,6 +566,123 @@ pub struct SharesState {
     pub shares: Vec<ShareInfo>,
 }
 
+/// What a Laravel site's .env says about Redis, and whether it can use Kiln's.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteRedis {
+    /// Kiln's Redis is installed (in the stack's bin folder).
+    pub installed: bool,
+    pub running: bool,
+    pub port: u16,
+    pub has_env: bool,
+    /// The site's PHP loads the redis extension.
+    pub phpredis: bool,
+    /// The predis package is in the site's vendor folder.
+    pub predis: bool,
+    /// REDIS_CLIENT as the app uses it (phpredis when unset).
+    pub client: String,
+    /// CACHE_STORE (or CACHE_DRIVER), SESSION_DRIVER, QUEUE_CONNECTION.
+    pub cache: Option<String>,
+    pub session: Option<String>,
+    pub queue: Option<String>,
+    /// REDIS_HOST and REDIS_PORT point at Kiln's Redis.
+    pub points_here: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteRedisFix {
+    pub state: SiteRedis,
+    pub notes: Vec<String>,
+}
+
+/// A service's version was switched.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceVersionReport {
+    pub service: ServiceInfo,
+    /// What happened to the user PATH (the user had put this tool on it), if anything.
+    pub path: Option<String>,
+}
+
+/// Kiln's Node version was switched.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NodeVersionReport {
+    pub setup: SetupState,
+    pub path: Option<String>,
+}
+
+/// One thing a profile switch changes (or would change).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileChange {
+    /// `php`, `node`, `webServer` or a service name.
+    pub key: String,
+    pub label: String,
+    pub from: Option<String>,
+    pub to: String,
+}
+
+/// A saved profile with what switching to it would do now.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileInfo {
+    pub profile: crate::config::Profile,
+    /// The stack is set up as this profile says (versions and web server).
+    pub active: bool,
+    pub changes: Vec<ProfileChange>,
+    /// Why it cannot be switched to (a version is no longer installed...).
+    pub problems: Vec<String>,
+    /// Parts that are left out (a site process that was removed...).
+    pub notes: Vec<String>,
+}
+
+/// Something a profile can start: a service or a site process.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileStartable {
+    pub key: String,
+    pub label: String,
+    pub running: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfilesState {
+    pub profiles: Vec<ProfileInfo>,
+    /// The stack as it is now, as a profile would save it (id and name empty).
+    pub current: crate::config::Profile,
+    /// Display names for the version keys (`php` -> `PHP`...).
+    pub labels: std::collections::BTreeMap<String, String>,
+    /// What "Save current" can tick to start.
+    pub startable: Vec<ProfileStartable>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileReport {
+    pub id: String,
+    pub name: String,
+    pub changes: Vec<ProfileChange>,
+    pub stopped: Vec<String>,
+    pub started: Vec<String>,
+    pub backups: Vec<String>,
+    /// User PATH changes (PHP always; MySQL and Node when the user had put them on PATH).
+    pub path: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+/// `profiles://switched`: a switch finished (from the UI or the tray).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileDone {
+    pub ok: bool,
+    pub name: String,
+    pub report: Option<ProfileReport>,
+    pub error: Option<CmdError>,
+}
+
 /// One dump in the backups folder.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -789,6 +906,8 @@ pub enum Tool {
     Mariadb,
     Mailpit,
     Cloudflared,
+    Redis,
+    Memcached,
     Composer,
     Node,
     Nvm,

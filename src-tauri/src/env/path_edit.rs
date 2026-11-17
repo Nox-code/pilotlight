@@ -42,6 +42,16 @@ pub fn set_php_entry(path: &str, php_root: &str, new_dir: &str) -> PathEdit {
     PathEdit { value: out.join(";"), removed }
 }
 
+/// After a version switch: re-points the entries under `family` at `new_dir`, but only when
+/// PATH has one (the user chose Add to PATH) and it is not already right. `None` = leave PATH alone.
+pub fn follow_entry(path: &str, family: &str, new_dir: &str) -> Option<PathEdit> {
+    if php_entries(path, family).is_empty() {
+        return None;
+    }
+    let e = set_php_entry(path, family, new_dir);
+    (e.value != path).then_some(e)
+}
+
 /// Removes every entry under (or equal to) any of `dirs`.
 pub fn remove_under(path: &str, dirs: &[PathBuf]) -> PathEdit {
     let dirs: Vec<String> = dirs.iter().map(|d| d.to_string_lossy().into_owned()).collect();
@@ -171,5 +181,15 @@ pub(crate) mod tests {
         let r = remove_under("C:\\a;;C:\\b;", &[PathBuf::from("C:\\zzz")]);
         assert_eq!(r.value, "C:\\a;;C:\\b;");
         assert!(r.removed.is_empty());
+    }
+
+    #[test]
+    fn follow_only_touches_a_path_that_has_the_tool() {
+        let fam = r"C:\k\bin\mysql";
+        let new = r"C:\k\bin\mysql\mariadb-12\bin";
+        assert!(follow_entry(r"C:\a;C:\b", fam, new).is_none(), "not added to PATH: left alone");
+        let r = follow_entry(r"C:\a;C:\k\bin\mysql\mysql-8\bin;C:\b", fam, new).unwrap();
+        assert_eq!(r.value, format!(r"C:\a;{new};C:\b"));
+        assert!(follow_entry(&r.value, fam, new).is_none(), "already right: nothing to do");
     }
 }

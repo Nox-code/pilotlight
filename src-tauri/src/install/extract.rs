@@ -38,7 +38,8 @@ pub fn map_entry(name: &Path, layout: &Layout, top: Option<&str>) -> Option<Path
             Some(t) => strip(name, t),
             None => Some(name.to_path_buf()),
         },
-        Layout::Subdir(d) => strip(name, d),
+        // `a/b` keeps only what is under a/b (Memcached's zip: `<top>/bin`)
+        Layout::Subdir(d) => d.split('/').filter(|p| !p.is_empty()).try_fold(name.to_path_buf(), |p, part| strip(&p, part)),
     }
 }
 
@@ -160,6 +161,10 @@ mod tests {
         assert_eq!(map_entry(p, &Layout::Flat, None), Some(p.to_path_buf()));
         assert_eq!(map_entry(p, &Layout::StripTop, Some("Apache24")), Some(PathBuf::from("bin/httpd.exe")));
         assert_eq!(map_entry(Path::new("Apache24"), &Layout::StripTop, Some("Apache24")), None);
+        let mc = Layout::Subdir("memcached-1.6.8-win64-mingw/bin".into());
+        assert_eq!(map_entry(Path::new("memcached-1.6.8-win64-mingw/bin/memcached.exe"), &mc, None), Some(PathBuf::from("memcached.exe")));
+        assert_eq!(map_entry(Path::new("memcached-1.6.8-win64-mingw/include/config.h"), &mc, None), None);
+        assert_eq!(map_entry(Path::new("memcached-1.6.8-win64-mingw/bin"), &mc, None), None);
     }
 
     #[test]

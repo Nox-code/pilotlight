@@ -2,6 +2,7 @@ import { api, errorMessage } from '../api';
 import { nav, type View } from '../stores/nav.svelte';
 import { monitor } from '../stores/monitor.svelte';
 import { php } from '../stores/php.svelte';
+import { profiles } from '../stores/profiles.svelte';
 import { scripts as scriptRunner } from '../stores/scripts.svelte';
 import { services } from '../stores/services.svelte';
 import { sites } from '../stores/sites.svelte';
@@ -110,6 +111,19 @@ export function buildActions(ctx: ActionContext = { config: null, scripts: [] })
       run: () => php.requestSwitch(v.folder),
     });
   }
+
+  for (const p of profiles.state?.profiles ?? []) {
+    const why = busy ? BUSY : p.problems.length ? p.problems[0] : laragonRunning ? 'close Laragon first' : undefined;
+    out.push({
+      id: `profile:${p.profile.id}`,
+      label: `Switch to profile ${p.profile.name}`,
+      group: 'Profiles',
+      hint: why ?? (p.active ? 'active' : `${p.changes.length} change${p.changes.length === 1 ? '' : 's'}`),
+      disabled: why !== undefined || p.active,
+      run: () => profiles.apply(p.profile.id),
+    });
+  }
+  out.push({ id: 'profiles', label: 'Profiles: save the current stack, manage', group: 'Profiles', run: () => profiles.open() });
 
   out.push({
     id: 'nuke',
