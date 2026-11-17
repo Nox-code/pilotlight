@@ -4,6 +4,8 @@
   import Button from '../lib/components/Button.svelte';
   import EmptyState from '../lib/components/EmptyState.svelte';
   import { nav } from '../lib/stores/nav.svelte';
+  import { schedules } from '../lib/stores/schedules.svelte';
+  import { shares } from '../lib/stores/shares.svelte';
   import { services } from '../lib/stores/services.svelte';
   import { sites } from '../lib/stores/sites.svelte';
   import { toasts } from '../lib/stores/toasts.svelte';
@@ -24,6 +26,8 @@
     ...(sites.state?.sites ?? [])
       .filter((s) => s.logs.length > 0)
       .map((s) => ({ name: `site:${s.name}`, label: s.laravel ? `${s.domain} (Laravel)` : s.domain, sources: s.logs })),
+    ...(schedules.state?.schedules.length ? [{ name: 'schedules', label: 'Schedules', sources: schedules.state.schedules.map((s) => s.log) }] : []),
+    ...(shares.state?.shares.length ? [{ name: 'share', label: 'Sharing', sources: shares.state.shares.map((s) => s.log) }] : []),
   ]);
 
   onMount(() => {

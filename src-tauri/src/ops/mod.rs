@@ -7,6 +7,7 @@ pub mod monitor_loop;
 pub mod mysql;
 pub mod new_site;
 pub mod nuke;
+pub mod share;
 pub mod site_procs;
 pub mod sites;
 pub mod switch_php;

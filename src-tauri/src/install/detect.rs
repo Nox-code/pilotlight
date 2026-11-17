@@ -210,6 +210,19 @@ pub fn tools(c: &Ctx) -> Vec<ToolStatus> {
     }
     out.push(s);
 
+    // cloudflared (optional: sharing sites)
+    let mut s = status(Tool::Cloudflared, "cloudflared", "Shares a site on the internet (Cloudflare quick tunnel, no account)", dl);
+    s.health = ToolHealth::Optional;
+    if bin.join("cloudflared").join("cloudflared.exe").is_file() {
+        s.installed = vec!["cloudflared.exe".into()];
+        s.health = ToolHealth::Ok;
+    } else if let Some(p) = crate::env::fresh::which("cloudflared.exe") {
+        s.health = ToolHealth::Ok;
+        s.on_path = Some(PathTool { version: run_version(&p, "--version"), source: "system".into(), path: p.to_string_lossy().into_owned() });
+        s.note = Some("Found on PATH; Kiln uses that one.".into());
+    }
+    out.push(s);
+
     // Composer
     let mut s = status(Tool::Composer, "Composer", "PHP package manager", dl);
     let phar = bin.join("composer").join("composer.phar");

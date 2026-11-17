@@ -2,6 +2,7 @@
   import { describeGuard, passesText, STEP_KIND_INFO, stepKind, stepTitle } from '../../actionsMeta';
   import { api, errorMessage } from '../../api';
   import { actions } from '../../stores/actions.svelte';
+  import { blankSchedule, schedules } from '../../stores/schedules.svelte';
   import { services } from '../../stores/services.svelte';
   import { sites } from '../../stores/sites.svelte';
   import { toasts } from '../../stores/toasts.svelte';
@@ -68,6 +69,17 @@
   function run() {
     if (!offer) toasts.push('info', info.hidden ? 'It is hidden; show it again to run it' : 'It is not offered there');
     else actions.request(offer, target, where);
+  }
+
+  /** Opens the schedule editor on this action, for the picked site or service. */
+  function schedule() {
+    schedules.edit({
+      ...blankSchedule(def.scope === 'site' ? trySite || null : null),
+      label: def.label,
+      service: def.scope === 'service' ? (target.service ?? null) : null,
+      run: { kind: 'action', action: info.id, inputs: {} },
+      when: { kind: 'cron', expr: '0 * * * *' },
+    });
   }
 
   // ---- the ⋯ menu ----
@@ -172,6 +184,12 @@
     <Button variant="primary" icon="play" disabled={!offer || !offer.available || (def.scope === 'site' && !trySite)} onclick={run}>
       Run{where && !(def.scope === 'site' || (def.scope === 'service' && !def.service)) ? ` on ${where}` : ''}
     </Button>
+    <Button
+      icon="clock"
+      disabled={info.hidden || info.problems.length > 0 || (def.scope === 'site' && !trySite)}
+      title={info.hidden ? 'Show it again to schedule it' : 'Run it every hour, daily, weekly...'}
+      onclick={schedule}>Run on a schedule…</Button
+    >
     <span class="min-w-0 flex-1 text-sm text-pretty {offer && !offer.available ? 'text-danger' : 'text-muted'}" role="status">
       {#if def.scope === 'site' && !siteList.length}
         There are no sites to run it on yet.

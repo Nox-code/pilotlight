@@ -185,7 +185,12 @@ pub(crate) fn capture(cmd: &mut Command, timeout: Duration) -> Option<(bool, Str
 
 /// [`capture`] with stdout and stderr kept apart: (success, stdout, stderr).
 pub(crate) fn capture_split(cmd: &mut Command, timeout: Duration) -> Option<(bool, String, String)> {
-    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(CREATE_NO_WINDOW);
+    capture_split_input(cmd, Stdio::null(), timeout)
+}
+
+/// [`capture_split`] with `stdin` as the child's input (a file to feed `mysql.exe`).
+pub(crate) fn capture_split_input(cmd: &mut Command, stdin: Stdio, timeout: Duration) -> Option<(bool, String, String)> {
+    cmd.stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(CREATE_NO_WINDOW);
     let (mut child, job) = crate::services::job::spawn_in_job(cmd).ok()?;
     let (mut out, mut err) = (child.stdout.take()?, child.stderr.take()?);
     let r = std::thread::spawn(move || {

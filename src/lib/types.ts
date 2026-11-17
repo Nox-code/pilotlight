@@ -74,6 +74,10 @@ export interface Prefs {
   webServer: WebServer;
   /** How many past notifications the history panel keeps; 0 = none (max 5000). */
   notifyHistory: number;
+  /** Automatic database backups keep this many per database. */
+  dbBackupKeep: number;
+  /** ngrok's authtoken for sharing (empty: ngrok's own ngrok.yml). */
+  ngrokAuthtoken: string;
 }
 
 export type WebServer = 'apache' | 'nginx';
@@ -372,6 +376,57 @@ export interface DatabasesState {
   databases: DbInfo[];
   sites: SiteDb[];
   backupsDir: string;
+  /** Newest first. */
+  backups: DbBackupFile[];
+  backupKeep: number;
+}
+
+export type ShareProvider = 'cloudflared' | 'ngrok';
+
+export interface ShareCheck {
+  id: string;
+  level: 'ok' | 'warn' | 'fail';
+  label: string;
+  detail: string;
+  fix: 'trustProxies' | null;
+}
+
+export interface ShareInfo {
+  site: string;
+  domain: string;
+  provider: ShareProvider;
+  label: string;
+  state: ServiceState;
+  url: string | null;
+  /** Connected, so the address answers (DNS may still take a moment). */
+  ready: boolean;
+  error: string | null;
+  startedAt: number | null;
+  log: LogSource;
+}
+
+export interface SharesState {
+  cloudflared: string | null;
+  ngrok: string | null;
+  ngrokToken: boolean;
+  shares: ShareInfo[];
+}
+
+export type DbBackupKind = 'manual' | 'auto' | 'beforeRestore' | 'beforeDrop';
+
+export interface DbBackupFile {
+  file: string;
+  path: string;
+  database: string;
+  kind: DbBackupKind;
+  /** `YYYY-MM-DD HH:MM:SS`, local. */
+  taken: string;
+  bytes: number;
+}
+
+export interface RestoreResult {
+  database: string;
+  backup: DbBackup | null;
 }
 
 export interface MailMessage {
@@ -575,7 +630,7 @@ export interface ActionTarget {
 
 // ---- setup / installs ---------------------------------------------------------------------
 
-export type Tool = 'php' | 'apache' | 'nginx' | 'mysql' | 'mariadb' | 'mailpit' | 'composer' | 'node' | 'nvm' | 'git' | 'vcredist';
+export type Tool = 'php' | 'apache' | 'nginx' | 'mysql' | 'mariadb' | 'mailpit' | 'cloudflared' | 'composer' | 'node' | 'nvm' | 'git' | 'vcredist';
 
 export interface PathTool {
   path: string;
@@ -641,4 +696,90 @@ export interface InstallReport {
 export interface WebServerReport {
   state: SitesState;
   warnings: string[];
+}
+
+// ---- schedules --------------------------------------------------------------------------------
+
+export type ScheduleRun =
+  | { kind: 'command'; command: string }
+  | { kind: 'action'; action: string; inputs?: Record<string, string> }
+  /** Kiln's automatic database backups (id `db-backups`, turned on from the Databases page). */
+  | { kind: 'dbBackups' };
+export type ScheduleWhen = { kind: 'every'; seconds: number } | { kind: 'cron'; expr: string };
+/** As kept in kiln.json; `id` is empty for a new one. */
+export interface ScheduleDef {
+  id: string;
+  label: string;
+  site?: string | null;
+  service?: string | null;
+  run: ScheduleRun;
+  when: ScheduleWhen;
+  paused: boolean;
+  /** null: the interval, at least a minute, at most an hour. */
+  timeoutSecs?: number | null;
+  /** Run once as soon as Kiln can when a run was missed. */
+  catchUp: boolean;
+}
+export type RunOutcome = 'ok' | 'failed' | 'timeout' | 'cancelled';
+export interface RunRecord {
+  /** Unix ms. */
+  started: number;
+  millis: number;
+  outcome: RunOutcome;
+  code: number | null;
+  error: string | null;
+  trigger: 'schedule' | 'manual' | 'catch-up';
+}
+export interface ScheduleInfo {
+  def: ScheduleDef;
+  description: string;
+  place: string;
+  what: string;
+  /** Unix ms; empty when paused or broken. */
+  nextRuns: number[];
+  runningSince: number | null;
+  last: RunRecord | null;
+  failing: boolean;
+  skipped: number;
+  problem: string | null;
+  timeoutSecs: number;
+  log: LogSource;
+}
+export interface CronicalJob {
+  line: number;
+  expr: string;
+  command: string;
+  description: string;
+  error: string | null;
+  imported: boolean;
+}
+export interface CronicalState {
+  path: string;
+  jobs: CronicalJob[];
+  running: boolean;
+  service: string | null;
+}
+export interface SchedulesState {
+  schedules: ScheduleInfo[];
+  cronical: CronicalState | null;
+}
+export interface WhenPreview {
+  description: string;
+  nextRuns: number[];
+  error: string | null;
+  defaultTimeoutSecs: number;
+}
+export interface SchedulePreset {
+  id: string;
+  label: string;
+  explain: string;
+  def: ScheduleDef;
+  available: boolean;
+  reason: string | null;
+}
+export interface ScheduleAlert {
+  id: string;
+  label: string;
+  ok: boolean;
+  message: string;
 }

@@ -57,6 +57,7 @@ pub fn bin_dir(tool: Tool) -> &'static str {
         Tool::Nginx => "nginx",
         Tool::Mysql | Tool::Mariadb => "mysql",
         Tool::Mailpit => "mailpit",
+        Tool::Cloudflared => "cloudflared",
         Tool::Composer => "composer",
         Tool::Node => "nodejs",
         Tool::Nvm | Tool::Git | Tool::Vcredist => "",
@@ -211,6 +212,47 @@ pub fn mailpit_release(json: &str) -> Result<Vec<Pkg>, String> {
         size: asset["size"].as_u64(),
         recommended: true,
         layout: Layout::Flat,
+        note: None,
+        extra: None,
+    }])
+}
+
+// ---- cloudflared: GitHub latest release ---------------------------------------------------
+
+pub const CLOUDFLARED_INDEX: &str = "https://api.github.com/repos/cloudflare/cloudflared/releases/latest";
+const CLOUDFLARED_ASSET: &str = "cloudflared-windows-amd64.exe";
+
+/// The Windows x64 exe, checked against GitHub's asset digest and the SHA-256 list in the
+/// release notes (both when both are there, and they must agree).
+pub fn cloudflared_release(json: &str) -> Result<Vec<Pkg>, String> {
+    let v: Value = serde_json::from_str(json).map_err(|e| format!("cloudflared release: {e}"))?;
+    let tag = v["tag_name"].as_str().ok_or("cloudflared release has no tag")?;
+    let asset = v["assets"]
+        .as_array()
+        .and_then(|a| a.iter().find(|x| x["name"] == CLOUDFLARED_ASSET))
+        .ok_or("cloudflared release has no Windows x64 exe")?;
+    let url = asset["browser_download_url"].as_str().ok_or("cloudflared asset has no URL")?;
+    let digest = asset["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).filter(|h| is_hex(h, 64)).map(str::to_ascii_lowercase);
+    let listed = v["body"].as_str().unwrap_or("").lines().find_map(|l| {
+        let (name, hash) = l.trim().split_once(':')?;
+        (name.trim() == CLOUDFLARED_ASSET).then(|| hash.trim()).filter(|h| is_hex(h, 64)).map(str::to_ascii_lowercase)
+    });
+    let checksum = match (digest, listed) {
+        (Some(a), Some(b)) if a != b => return Err("cloudflared's release notes and GitHub disagree on the exe's SHA-256".into()),
+        (Some(h), _) | (None, Some(h)) => Checksum::Sha256(h),
+        (None, None) => Checksum::None,
+    };
+    let version = tag.trim_start_matches('v').to_string();
+    Ok(vec![Pkg {
+        tool: Tool::Cloudflared,
+        label: format!("cloudflared {version}"),
+        version,
+        folder: String::new(),
+        url: url.to_string(),
+        checksum,
+        size: asset["size"].as_u64(),
+        recommended: true,
+        layout: Layout::File("cloudflared.exe".into()),
         note: None,
         extra: None,
     }])
@@ -450,6 +492,21 @@ mod tests {
         assert!(matches!(&first.checksum, Checksum::Sha256List { file: Some(f), .. } if f == &format!("{}.zip", first.folder)));
         let majors: std::collections::BTreeSet<_> = p.iter().map(|x| x.version.split('.').next().unwrap().to_string()).collect();
         assert_eq!(majors.len(), p.len(), "one per major");
+    }
+
+    #[test]
+    fn cloudflared_exe_with_both_checksums() {
+        let json = include_str!("testdata/cloudflared-latest.json");
+        let p = cloudflared_release(json).unwrap();
+        assert_eq!(p[0].version, "2026.11.1");
+        assert!(p[0].url.ends_with("/2026.11.1/cloudflared-windows-amd64.exe"));
+        assert_eq!(p[0].checksum, Checksum::Sha256("341deda3db5ec498a0482254d6c38c0b7cf01a30c37bb5dd95d2216d08955e35".into()));
+        assert_eq!(p[0].layout, Layout::File("cloudflared.exe".into()));
+        // the notes alone are enough; a mismatch is refused
+        let notes_only = json.replace("sha256:341deda3", "md5:341deda3");
+        assert!(matches!(cloudflared_release(&notes_only).unwrap()[0].checksum, Checksum::Sha256(_)));
+        let tampered = json.replace("cloudflared-windows-amd64.exe: 341deda3", "cloudflared-windows-amd64.exe: 000deda3");
+        assert!(cloudflared_release(&tampered).is_err());
     }
 
     #[test]

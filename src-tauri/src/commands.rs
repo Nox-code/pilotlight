@@ -71,6 +71,7 @@ pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::
         return Err(CmdError::invalid(format!("unknown Node source: {}", prefs.node_source)));
     }
     prefs.notify_history = prefs.notify_history.min(config::MAX_NOTIFY_HISTORY);
+    prefs.db_backup_keep = prefs.db_backup_keep.clamp(1, config::MAX_DB_BACKUP_KEEP);
     prefs.mysql_user = prefs.mysql_user.trim().to_string();
     if prefs.mysql_user.is_empty() {
         prefs.mysql_user = "root".to_string();
@@ -503,6 +504,12 @@ pub async fn read_log(app: AppHandle, source_id: String, offset: Option<u64>, ma
         if source_id.starts_with("proc:") {
             sources.extend(crate::ops::site_procs::log_sources(state));
         }
+        if source_id.starts_with("sched:") {
+            sources.extend(crate::schedule::log_sources(state));
+        }
+        if source_id.starts_with("share:") {
+            sources.extend(crate::ops::share::log_sources(state));
+        }
         let src = logs::resolve_source(&sources, &source_id)?;
         logs::read_chunk(Path::new(&src.path), offset, max_bytes.map(|m| m.min(logs::MAX_CHUNK_BYTES)))
     })
@@ -721,7 +728,7 @@ Version=php-8.4.0-nts
         }
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default() });
+        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default() });
         (root, home, state)
     }
 
@@ -854,6 +861,83 @@ pub async fn backup_database(app: AppHandle, name: String) -> CmdResult<DbBackup
         crate::ops::databases::backup(s, &name)
     })
     .await
+}
+
+/// Restores a backup from `backups\db` (by file name), dumping the current database first
+/// unless `backup_first` is off.
+#[tauri::command]
+pub async fn restore_database_backup(app: AppHandle, file: String, backup_first: bool) -> CmdResult<crate::types::RestoreResult> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        crate::ops::databases::restore(s, &file, backup_first)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_database_backup(app: AppHandle, file: String) -> CmdResult<Vec<crate::types::DbBackupFile>> {
+    blocking(app, move |s| {
+        crate::ops::databases::delete_backup(s, &file)?;
+        Ok(crate::ops::databases::list_backups(s))
+    })
+    .await
+}
+
+/// Turns automatic database backups on (adds or resumes their schedule).
+#[tauri::command]
+pub async fn enable_database_backups(app: AppHandle) -> CmdResult<crate::types::SchedulesState> {
+    blocking(app, |s| {
+        crate::schedule::enable_db_backups(s)?;
+        Ok(crate::schedule::list(s))
+    })
+    .await
+}
+
+// ---- sharing ---------------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn list_shares(app: AppHandle) -> CmdResult<crate::types::SharesState> {
+    blocking(app, |s| Ok(crate::ops::share::list(s))).await
+}
+
+/// What is checked before `site` is shared through `provider`.
+#[tauri::command]
+pub async fn share_checks(app: AppHandle, site: String, provider: crate::ops::share::Provider) -> CmdResult<Vec<crate::types::ShareCheck>> {
+    blocking(app, move |s| crate::ops::share::checks(s, &site, provider)).await
+}
+
+#[tauri::command]
+pub async fn start_share(app: AppHandle, site: String, provider: crate::ops::share::Provider) -> CmdResult<crate::types::SharesState> {
+    blocking(app, move |s| {
+        crate::ops::share::start(s, &site, provider)?;
+        Ok(crate::ops::share::list(s))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn stop_share(app: AppHandle, site: String) -> CmdResult<crate::types::SharesState> {
+    blocking(app, move |s| {
+        crate::ops::share::stop(s, &site);
+        Ok(crate::ops::share::list(s))
+    })
+    .await
+}
+
+/// Makes a Laravel site trust the tunnel as a proxy (backup first). Returns what changed.
+#[tauri::command]
+pub async fn fix_share_trust_proxies(app: AppHandle, site: String) -> CmdResult<String> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        crate::ops::share::fix_trust_proxies(s, &site)
+    })
+    .await
+}
+
+/// A QR code of `text` as an SVG document.
+#[tauri::command]
+pub fn qr_svg(text: String) -> CmdResult<String> {
+    crate::util::qr::svg(&text).map_err(CmdError::invalid)
 }
 
 /// Starts Kiln's MySQL and waits until it answers.
@@ -1007,4 +1091,91 @@ pub async fn run_action(
 #[tauri::command]
 pub fn cancel_action(run_id: String) {
     crate::actions::run::cancel(&run_id);
+}
+// ---- schedules ----------------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn list_schedules(app: AppHandle) -> CmdResult<crate::types::SchedulesState> {
+    blocking(app, |s| Ok(crate::schedule::list(s))).await
+}
+
+#[tauri::command]
+pub fn preview_schedule_when(when: crate::schedule::When) -> crate::types::WhenPreview {
+    crate::schedule::preview(&when)
+}
+
+#[tauri::command]
+pub async fn save_schedule(app: AppHandle, def: crate::schedule::ScheduleDef) -> CmdResult<crate::types::SchedulesState> {
+    blocking(app, move |s| {
+        crate::schedule::save(s, def)?;
+        Ok(crate::schedule::list(s))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_schedule(app: AppHandle, id: String) -> CmdResult<crate::types::SchedulesState> {
+    blocking(app, move |s| {
+        crate::schedule::delete(s, &id)?;
+        Ok(crate::schedule::list(s))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_schedule_paused(app: AppHandle, id: String, paused: bool) -> CmdResult<crate::types::SchedulesState> {
+    blocking(app, move |s| {
+        crate::schedule::set_paused(s, &id, paused)?;
+        Ok(crate::schedule::list(s))
+    })
+    .await
+}
+
+/// Starts a run now (in the background; `schedules://changed` follows).
+#[tauri::command]
+pub async fn run_schedule_now(app: AppHandle, id: String) -> CmdResult<crate::types::SchedulesState> {
+    let handle = app.clone();
+    blocking(app, move |s| {
+        let def = crate::schedule::get(s, &id)?;
+        if let Some(p) = crate::schedule::problem(s, &def) {
+            return Err(CmdError::invalid(p));
+        }
+        let start = s.scheduler.begin_manual(&def, crate::util::fs::now_ms() as i64, &crate::schedule::dir(s))?;
+        crate::schedule::runner::launch(&handle, start);
+        Ok(crate::schedule::list(s))
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn cancel_schedule_run(state: State<'_, AppState>, id: String) -> bool {
+    state.scheduler.cancel(&id)
+}
+
+#[tauri::command]
+pub async fn schedule_history(app: AppHandle, id: String) -> CmdResult<Vec<crate::types::RunRecord>> {
+    blocking(app, move |s| Ok(s.scheduler.history(&crate::schedule::dir(s), &id))).await
+}
+
+#[tauri::command]
+pub async fn schedule_presets(app: AppHandle, site: String) -> CmdResult<Vec<crate::types::SchedulePreset>> {
+    blocking(app, move |s| crate::schedule::presets(s, &site)).await
+}
+
+#[tauri::command]
+pub async fn import_cronical(app: AppHandle, lines: Vec<u32>) -> CmdResult<crate::types::SchedulesState> {
+    blocking(app, move |s| {
+        crate::schedule::cronical::import(s, &lines)?;
+        Ok(crate::schedule::list(s))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn stop_cronical(app: AppHandle) -> CmdResult<crate::types::SchedulesState> {
+    blocking(app, |s| {
+        crate::schedule::cronical::stop(s)?;
+        Ok(crate::schedule::list(s))
+    })
+    .await
 }

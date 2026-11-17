@@ -1011,7 +1011,7 @@ timeout_ms = 5").unwrap_err().contains("exactly one"));
         let home = tempfile::tempdir().unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         seed::seed_defaults(&paths).unwrap();
-        let mut cfg = KilnJson { root: root.path().to_string_lossy().into_owned(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default() };
+        let mut cfg = KilnJson { root: root.path().to_string_lossy().into_owned(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default() };
 
         let out = load_all(&paths, &mut cfg);
         assert_eq!(out.mode, Mode::Standalone);
@@ -1041,7 +1041,7 @@ timeout_ms = 5").unwrap_err().contains("exactly one"));
         let home = tempfile::tempdir().unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         seed::seed_defaults(&paths).unwrap();
-        let mut cfg = KilnJson { root: root.path().to_string_lossy().into_owned(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default() };
+        let mut cfg = KilnJson { root: root.path().to_string_lossy().into_owned(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default() };
 
         let out = load_all(&paths, &mut cfg);
         assert_eq!(out.mode, Mode::Laragon);

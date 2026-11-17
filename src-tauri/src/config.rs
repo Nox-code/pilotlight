@@ -89,6 +89,9 @@ pub struct KilnJson {
     /// Built-in actions the user hid.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden_actions: Vec<String>,
+    /// Commands and actions Kiln runs on a schedule (see `schedule`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub schedules: Vec<crate::schedule::ScheduleDef>,
 }
 
 /// One site process as saved in kiln.json.
@@ -159,10 +162,17 @@ pub struct Prefs {
     /// How many past notifications (toasts) the UI keeps for its history panel; 0 = none.
     /// The history itself lives in the webview's storage.
     pub notify_history: u32,
+    /// Automatic database backups keep this many per database (the newest).
+    pub db_backup_keep: u32,
+    /// ngrok's authtoken for sharing sites (empty: ngrok's own ngrok.yml). Plain text in
+    /// kiln.json, like the MySQL password; handed to ngrok in its environment.
+    pub ngrok_authtoken: String,
 }
 
 /// Upper bound for [`Prefs::notify_history`].
 pub const MAX_NOTIFY_HISTORY: u32 = 5000;
+/// Upper bound for [`Prefs::db_backup_keep`].
+pub const MAX_DB_BACKUP_KEEP: u32 = 500;
 
 impl Default for Prefs {
     fn default() -> Self {
@@ -181,6 +191,8 @@ impl Default for Prefs {
             node_source: "auto".to_string(),
             web_server: "apache".to_string(),
             notify_history: 200,
+            db_backup_keep: 5,
+            ngrok_authtoken: String::new(),
         }
     }
 }
@@ -215,7 +227,7 @@ pub fn load_from(config_file: &Path, first_run: &Path) -> Result<KilnJson, CmdEr
     match std::fs::read_to_string(config_file) {
         Ok(text) => parse(&text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            Ok(KilnJson { root: first_run_root(first_run).unwrap_or_default(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default() })
+            Ok(KilnJson { root: first_run_root(first_run).unwrap_or_default(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default() })
         }
         Err(e) => Err(e.into()),
     }
@@ -355,7 +367,7 @@ mod tests {
     fn save_then_load_round_trips_and_existing_file_wins() {
         let dir = tempfile::tempdir().unwrap();
         let cfg_file = dir.path().join("sub").join("kiln.json");
-        let mut c = KilnJson { root: "C:\\kiln".into(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default() };
+        let mut c = KilnJson { root: "C:\\kiln".into(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default() };
         c.versions.insert("php".into(), "php-8.4.8".into());
         save_to(&cfg_file, &c).unwrap();
         let again = load_from(&cfg_file, dir.path()).unwrap();

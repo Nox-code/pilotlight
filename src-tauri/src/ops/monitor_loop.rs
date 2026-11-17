@@ -47,6 +47,7 @@ fn report_crashes(app: &AppHandle, state: &AppState, names: &[String]) {
                 .find(|e| &e.info.name == n)
                 .map(|e| e.info.label.clone())
                 .or_else(|| crate::ops::site_procs::label_of(state, n))
+                .or_else(|| crate::ops::share::label_of(n))
                 .unwrap_or_else(|| n.clone()),
             error: state.supervisor.status(n).last_error,
         })

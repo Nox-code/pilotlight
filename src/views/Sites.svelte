@@ -9,6 +9,7 @@
   import { nav } from '../lib/stores/nav.svelte';
   import { php } from '../lib/stores/php.svelte';
   import { services } from '../lib/stores/services.svelte';
+  import { shares } from '../lib/stores/shares.svelte';
   import { sites } from '../lib/stores/sites.svelte';
   import { stack } from '../lib/stores/stack.svelte';
   import { toasts } from '../lib/stores/toasts.svelte';
@@ -21,6 +22,7 @@
     s.procs.filter((p) => ['running', 'starting'].includes(services.statusOf(p.key)?.state ?? 'stopped')).length;
 
   onMount(() => {
+    void shares.refresh();
     void sites.refresh();
     if (php.state === null) void php.refresh();
   });
@@ -202,6 +204,15 @@
                   </button>
                   {#if s.laravel}
                     <span class="rounded-full bg-danger-dim px-2 py-0.5 text-xs text-danger">Laravel</span>
+                  {/if}
+                  {#if shares.live(s.name)}
+                    {@const sh = shares.live(s.name)!}
+                    <button
+                      type="button"
+                      class="rounded-full bg-ok/15 px-2 py-0.5 text-xs text-ok hover:underline"
+                      title={sh.url ? `Shared at ${sh.url}` : 'Opening the tunnel'}
+                      onclick={() => (openProcs = s.name)}>shared</button
+                    >
                   {/if}
                   {#if !s.vhost}
                     <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">no vhost</span>

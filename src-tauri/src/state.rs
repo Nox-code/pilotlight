@@ -16,6 +16,8 @@ pub struct AppState {
     pub supervisor: Supervisor,
     /// Held by switch_php, nuke, `*_all` and set_root; taken with `try_lock` (busy otherwise).
     pub op: Mutex<()>,
+    /// Schedule runs: what is due, running, and each schedule's history.
+    pub scheduler: crate::schedule::runner::Scheduler,
     /// Resolved manifests, reloaded on list_services / set_root / set_service_version / switch.
     entries: RwLock<Vec<ServiceEntry>>,
 }
@@ -30,7 +32,7 @@ fn write<T>(l: &RwLock<T>) -> RwLockWriteGuard<'_, T> {
 
 impl AppState {
     pub fn new(paths: AppPaths, cfg: KilnJson) -> Self {
-        let state = AppState { paths, config: RwLock::new(cfg), supervisor: Supervisor::new(), op: Mutex::new(()), entries: RwLock::new(Vec::new()) };
+        let state = AppState { paths, config: RwLock::new(cfg), supervisor: Supervisor::new(), op: Mutex::new(()), scheduler: Default::default(), entries: RwLock::new(Vec::new()) };
         state.reload();
         state
     }

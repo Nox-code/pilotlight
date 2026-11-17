@@ -6,6 +6,7 @@
   import NotificationsPanel from './lib/components/NotificationsPanel.svelte';
   import NukeDialog from './lib/components/NukeDialog.svelte';
   import PhpSwitchDialog from './lib/components/PhpSwitchDialog.svelte';
+  import ScheduleEditor from './lib/components/ScheduleEditor.svelte';
   import Toasts from './lib/components/Toasts.svelte';
   import { api } from './lib/api';
   import { applyTheme } from './lib/themes';
@@ -13,6 +14,7 @@
   import { mail } from './lib/stores/mail.svelte';
   import { monitor } from './lib/stores/monitor.svelte';
   import { nav, type View } from './lib/stores/nav.svelte';
+  import { schedules } from './lib/stores/schedules.svelte';
   import { services } from './lib/stores/services.svelte';
   import Actions from './views/Actions.svelte';
   import Dashboard from './views/Dashboard.svelte';
@@ -21,6 +23,7 @@
   import Mail from './views/Mail.svelte';
   import Monitor from './views/Monitor.svelte';
   import Php from './views/Php.svelte';
+  import Schedules from './views/Schedules.svelte';
   import Settings from './views/Settings.svelte';
   import Setup from './views/Setup.svelte';
   import Sites from './views/Sites.svelte';
@@ -33,6 +36,7 @@
     { view: 'databases', label: 'Databases', icon: 'database' },
     { view: 'mail', label: 'Mail', icon: 'mail' },
     { view: 'actions', label: 'Actions', icon: 'bolt' },
+    { view: 'schedules', label: 'Schedules', icon: 'clock' },
     { view: 'monitor', label: 'Monitor', icon: 'monitor' },
     { view: 'logs', label: 'Logs', icon: 'logs' },
     { view: 'php', label: 'PHP', icon: 'php' },
@@ -46,6 +50,7 @@
     void monitor.init(); // app-lifetime listener: palette and PHP view need laragonRunning
     const stopMail = mail.start();
     const ready = services.init();
+    const schedReady = schedules.init(); // app-lifetime: failure alerts arrive on any page
     // first run / broken root: land on Setup, which can create a stack folder or install into one
     api.getConfig().then(
       (c) => {
@@ -58,6 +63,7 @@
     return () => {
       stopMail();
       void ready.then((unlisten) => unlisten());
+      void schedReady.then((unlisten) => unlisten());
     };
   });
 
@@ -104,6 +110,9 @@
         >
           <Icon name={item.icon} size={17} />
           {item.label}
+          {#if item.view === 'schedules' && schedules.state?.schedules.some((x) => x.failing && !x.def.paused)}
+            <span class="ml-auto size-2 rounded-full bg-danger" title="A schedule is failing"></span>
+          {/if}
           {#if item.view === 'mail' && mail.unread}
             <span class="ml-auto min-w-5 rounded-full bg-accent px-1.5 text-center text-xs font-semibold text-surface" title="{mail.unread} unread in Mailpit">
               {mail.unread > 99 ? '99+' : mail.unread}
@@ -167,6 +176,8 @@
         <Mail />
       {:else if nav.view === 'actions'}
         <Actions />
+      {:else if nav.view === 'schedules'}
+        <Schedules />
       {:else if nav.view === 'monitor'}
         <Monitor />
       {:else if nav.view === 'logs'}
@@ -186,5 +197,6 @@
 <ActionRunDialog />
 <NukeDialog />
 <PhpSwitchDialog />
+<ScheduleEditor />
 <NotificationsPanel />
 <Toasts />

@@ -81,6 +81,7 @@ fn fetch(tool: Tool) -> CmdResult<Vec<Pkg>> {
         Tool::Php => catalog::php_releases(&get(catalog::PHP_INDEX)?),
         Tool::Node => catalog::node_releases(&get(catalog::NODE_INDEX)?),
         Tool::Mailpit => catalog::mailpit_release(&get(catalog::MAILPIT_INDEX)?),
+        Tool::Cloudflared => catalog::cloudflared_release(&get(catalog::CLOUDFLARED_INDEX)?),
         Tool::Composer => catalog::composer_release(&get(catalog::COMPOSER_INDEX)?),
         Tool::Nginx => catalog::nginx_releases(&get(catalog::NGINX_PAGE)?),
         Tool::Apache => catalog::apache_release(&get(catalog::APACHE_PAGE)?).map(|p| p.into_iter().collect()),

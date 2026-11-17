@@ -13,6 +13,7 @@ pub mod nuke;
 pub mod ops;
 pub mod php;
 pub mod ports;
+pub mod schedule;
 pub mod scripts;
 pub mod seed;
 pub mod services;
@@ -54,6 +55,8 @@ pub fn quit_app(app: &tauri::AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("kiln-quit".into()).spawn(move || {
         let state = app.state::<AppState>();
+        state.scheduler.shut_down(&schedule::dir(&state));
+        ops::share::stop_all(&state);
         let prefs = state.cfg().prefs;
         // with keepServicesOnExit the jobs no longer kill on close: services outlive Kiln and the
         // next Kiln adopts them, so there is nothing to stop here
@@ -211,6 +214,7 @@ pub fn run() {
 
             tray::init(app.handle())?;
             ops::monitor_loop::spawn(app.handle().clone());
+            schedule::runner::spawn(app.handle().clone());
             startup_tasks(app.handle());
             // fallback if the frontend never says it is ready (a script error must not leave Kiln invisible)
             let handle = app.handle().clone();
@@ -274,6 +278,15 @@ pub fn run() {
             commands::create_site_database,
             commands::drop_database,
             commands::backup_database,
+            commands::restore_database_backup,
+            commands::delete_database_backup,
+            commands::enable_database_backups,
+            commands::list_shares,
+            commands::share_checks,
+            commands::start_share,
+            commands::stop_share,
+            commands::fix_share_trust_proxies,
+            commands::qr_svg,
             commands::start_database_server,
             commands::open_heidisql,
             commands::new_site_preflight,
@@ -297,6 +310,17 @@ pub fn run() {
             commands::remove_site_proc,
             commands::set_site_proc_start_all,
             commands::open_terminal,
+            commands::list_schedules,
+            commands::preview_schedule_when,
+            commands::save_schedule,
+            commands::delete_schedule,
+            commands::set_schedule_paused,
+            commands::run_schedule_now,
+            commands::cancel_schedule_run,
+            commands::schedule_history,
+            commands::schedule_presets,
+            commands::import_cronical,
+            commands::stop_cronical,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kiln");

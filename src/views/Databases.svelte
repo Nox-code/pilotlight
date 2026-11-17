@@ -2,12 +2,14 @@
   import { onMount } from 'svelte';
   import { api, errorMessage } from '../lib/api';
   import Button from '../lib/components/Button.svelte';
+  import DbBackups from '../lib/components/DbBackups.svelte';
   import Dialog from '../lib/components/Dialog.svelte';
   import EmptyState from '../lib/components/EmptyState.svelte';
   import Icon from '../lib/components/Icon.svelte';
   import MysqlResetDialog from '../lib/components/MysqlResetDialog.svelte';
   import { bytes } from '../lib/format';
   import { nav } from '../lib/stores/nav.svelte';
+  import { schedules } from '../lib/stores/schedules.svelte';
   import { toasts } from '../lib/stores/toasts.svelte';
   import type { DatabasesState, DbInfo } from '../lib/types';
 
@@ -45,6 +47,16 @@
 
   onMount(() => {
     void refresh();
+    void schedules.refresh();
+  });
+  // an automatic backup run adds files: read them again when it ends
+  // (undefined: the schedules were not read yet, so there is nothing to compare with)
+  let lastAutoRun: number | null | undefined = undefined;
+  $effect(() => {
+    if (!schedules.state) return;
+    const started = schedules.state.schedules.find((s) => s.def.id === 'db-backups')?.last?.started ?? null;
+    if (lastAutoRun !== undefined && started !== null && started !== lastAutoRun) void refresh();
+    lastAutoRun = started;
   });
 
   async function run(id: string, label: string, fn: () => Promise<unknown>) {
@@ -93,6 +105,7 @@
     void run(`backup:${d.name}`, `Back up ${d.name}`, async () => {
       const b = await api.backupDatabase(d.name);
       toasts.push('success', `Backed up ${d.name} (${bytes(b.bytes)})`);
+      await refresh();
     });
   }
 
@@ -128,15 +141,6 @@
       loginPassword = '';
       await refresh();
     });
-  }
-
-  async function openBackups() {
-    if (!st) return;
-    try {
-      await api.openPath(st.backupsDir);
-    } catch {
-      toasts.push('info', 'No backups yet. They go to ' + st.backupsDir);
-    }
   }
 </script>
 
@@ -176,7 +180,6 @@
       {#if server.heidisql && up}
         <Button icon="external" onclick={() => run('heidi', 'HeidiSQL', () => api.openHeidisql())}>HeidiSQL</Button>
       {/if}
-      <Button variant="ghost" icon="folder" onclick={openBackups}>Backups</Button>
       <Button variant="ghost" icon="restart" disabled={loading} onclick={refresh}>Refresh</Button>
     </section>
 
@@ -316,6 +319,10 @@
           {#each otherSites as s, i (s.site)}{i ? ' · ' : ''}{s.domain} ({s.problem}){/each}
         </p>
       {/if}
+    {/if}
+
+    {#if server.state !== 'noServer'}
+      <DbBackups {st} {up} onchanged={refresh} />
     {/if}
   </div>
 {/if}

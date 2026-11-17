@@ -235,6 +235,24 @@
           <Button size="sm" variant="ghost" icon="restart" onclick={() => (resetOpen = true)}>Reset root password...</Button>
           <span id="mysql-hint" class="w-full text-xs text-faint">Used by New site and actions; kept in kiln.json as plain text.</span>
         </div>
+        <label for="ngrok-token" class="text-muted">ngrok authtoken</label>
+        <div class="flex flex-wrap items-center gap-2">
+          <input
+            id="ngrok-token"
+            type="password"
+            class="mono h-9 w-80 rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
+            value={config.prefs.ngrokAuthtoken}
+            placeholder="from ngrok's own config"
+            autocomplete="off"
+            spellcheck="false"
+            aria-describedby="ngrok-hint"
+            onchange={(e) => savePrefs({ ngrokAuthtoken: e.currentTarget.value.trim() })}
+          />
+          <span id="ngrok-hint" class="w-full text-xs text-faint">
+            Only for sharing a site through ngrok (the Cloudflare tunnel needs no account). From dashboard.ngrok.com; kept in kiln.json as
+            plain text and handed to ngrok in its environment.
+          </span>
+        </div>
       </fieldset>
       <p class="mt-2 text-xs text-faint">
         Changing the domain ending takes effect on the Sites page after Apply (Apache vhosts and the hosts file).

@@ -8,6 +8,10 @@
   import type { Site } from '../types';
   import ActionButtons from './ActionButtons.svelte';
   import ArtisanPanel from './ArtisanPanel.svelte';
+  import ScheduleRow from './ScheduleRow.svelte';
+  import SiteShare from './SiteShare.svelte';
+  import { blankSchedule, schedules } from '../stores/schedules.svelte';
+  import type { SchedulePreset } from '../types';
   import Button from './Button.svelte';
   import StatusDot from './StatusDot.svelte';
 
@@ -25,6 +29,25 @@
   const presets = $derived(
     PRESETS.filter((p) => (site.laravel || !p.laravel) && !site.procs.some((x) => x.command === p.command)),
   );
+
+  // ---- schedules ----
+  const siteSchedules = $derived(schedules.forSite(site.name));
+  let schedPresets = $state<SchedulePreset[]>([]);
+  $effect(() => {
+    void schedules.version; // "scheduled already" after a save
+    const name = site.name;
+    let stale = false;
+    api.schedulePresets(name).then(
+      (p) => {
+        if (!stale) schedPresets = p;
+      },
+      () => {
+        if (!stale) schedPresets = [];
+      },
+    );
+    return () => (stale = true);
+  });
+  const schedPresetsShown = $derived(schedPresets.filter((p) => p.reason !== 'it is scheduled already'));
 
   let customLabel = $state('');
   let customCommand = $state('');
@@ -52,6 +75,8 @@
 </script>
 
 <div class="flex flex-col gap-3 border-t border-line bg-surface/40 px-5 py-4">
+  <SiteShare {site} />
+  <div class="border-t border-line"></div>
   <ActionButtons target={{ site: site.name }} where={site.domain} />
   <div class="border-t border-line"></div>
   {#if site.laravel}
@@ -135,4 +160,31 @@
       <Button size="sm" type="submit" disabled={busy || !customCommand.trim()}>Add</Button>
     </form>
   </div>
+
+  <div class="border-t border-line"></div>
+  <span class="text-sm text-muted">Schedules</span>
+  {#if siteSchedules.length}
+    <ul class="flex flex-col divide-y divide-line" aria-label="Schedules for {site.domain}">
+      {#each siteSchedules as sch (sch.def.id)}
+        <ScheduleRow s={sch} showPlace={false} />
+      {/each}
+    </ul>
+  {:else}
+    <p class="text-sm text-muted">Run a command or an action on this site every few minutes, daily or weekly. Each run is kept with its output.</p>
+  {/if}
+  <div class="flex flex-wrap items-center gap-2">
+    {#each schedPresetsShown as p (p.id)}
+      <Button
+        size="sm"
+        disabled={!p.available}
+        title={p.available ? p.explain : `Not available: ${p.reason}`}
+        onclick={() => schedules.save(p.def)}>+ {p.label}</Button
+      >
+      {#if !p.available}<span class="text-xs text-danger">{p.label}: {p.reason}</span>{/if}
+    {/each}
+    <Button size="sm" variant="ghost" icon="plus" onclick={() => schedules.edit(blankSchedule(site.name))}>New schedule</Button>
+  </div>
+  {#if schedPresetsShown.some((p) => p.id === 'laravel-schedule-run' && p.available)}
+    <p class="text-xs text-faint">{schedPresetsShown.find((p) => p.id === 'laravel-schedule-run')?.explain}</p>
+  {/if}
 </div>

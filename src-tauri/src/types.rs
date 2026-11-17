@@ -516,6 +516,77 @@ pub struct DatabasesState {
     pub databases: Vec<DbInfo>,
     pub sites: Vec<SiteDb>,
     pub backups_dir: String,
+    /// The files in `backups_dir`, newest first.
+    pub backups: Vec<DbBackupFile>,
+    /// Automatic backups keep this many per database.
+    pub backup_keep: u32,
+}
+
+/// One thing checked before a site is shared.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareCheck {
+    pub id: String,
+    /// "ok", "warn" or "fail" (fail blocks sharing).
+    pub level: String,
+    pub label: String,
+    pub detail: String,
+    /// A one-click fix: "trustProxies".
+    pub fix: Option<String>,
+}
+
+/// A site shared through a tunnel.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareInfo {
+    pub site: String,
+    pub domain: String,
+    pub provider: crate::ops::share::Provider,
+    /// "Cloudflare tunnel", "ngrok".
+    pub label: String,
+    pub state: ServiceState,
+    /// The public address, once the tunnel printed it.
+    pub url: Option<String>,
+    /// The tunnel is connected, so the address answers (DNS may still take a moment).
+    pub ready: bool,
+    pub error: Option<String>,
+    pub started_at: Option<u64>,
+    pub log: LogSource,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharesState {
+    /// Where cloudflared.exe is, if anywhere.
+    pub cloudflared: Option<String>,
+    pub ngrok: Option<String>,
+    /// ngrok has an authtoken (Settings or its own config).
+    pub ngrok_token: bool,
+    /// Shares started since Kiln opened (running, starting or crashed).
+    pub shares: Vec<ShareInfo>,
+}
+
+/// One dump in the backups folder.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DbBackupFile {
+    pub file: String,
+    pub path: String,
+    /// The database it creates.
+    pub database: String,
+    /// `manual`, `auto`, `beforeRestore` or `beforeDrop`.
+    pub kind: String,
+    /// `YYYY-MM-DD HH:MM:SS` local, from the file name.
+    pub taken: String,
+    pub bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreResult {
+    pub database: String,
+    /// The dump of the database as it was before the restore.
+    pub backup: Option<DbBackup>,
 }
 
 /// The Mail page: Mailpit, where each PHP's mail() goes, and each site's MAIL_* settings.
@@ -717,6 +788,7 @@ pub enum Tool {
     Mysql,
     Mariadb,
     Mailpit,
+    Cloudflared,
     Composer,
     Node,
     Nvm,
@@ -827,4 +899,119 @@ pub struct InstallReport {
 pub struct WebServerReport {
     pub state: SitesState,
     pub warnings: Vec<String>,
+}
+
+// ---- schedules --------------------------------------------------------------------------------
+
+/// One finished run of a schedule (kept, the last 50, in `logs\schedules\<id>.runs.json`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunRecord {
+    /// Unix ms.
+    pub started: i64,
+    pub millis: u64,
+    /// `ok`, `failed`, `timeout` or `cancelled`.
+    pub outcome: String,
+    pub code: Option<i32>,
+    /// The first error line of the output (or why it could not run).
+    pub error: Option<String>,
+    /// `schedule`, `manual` or `catch-up`.
+    pub trigger: String,
+}
+
+impl RunRecord {
+    pub fn ok(&self) -> bool {
+        self.outcome == "ok"
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduleInfo {
+    pub def: crate::schedule::ScheduleDef,
+    /// "Every 5 minutes", "Daily at 03:00".
+    pub description: String,
+    /// Where it runs: a site's domain, a service's label, or "Kiln".
+    pub place: String,
+    /// The command line, or "Back up all databases (action)".
+    pub what: String,
+    /// The next few runs (Unix ms); empty when paused or broken.
+    pub next_runs: Vec<i64>,
+    /// Unix ms the current run started, if one is going.
+    pub running_since: Option<i64>,
+    pub last: Option<RunRecord>,
+    /// The last finished run failed.
+    pub failing: bool,
+    /// Runs skipped since Kiln started because the previous one was still going.
+    pub skipped: u64,
+    /// Why it cannot run now (site gone, action missing...).
+    pub problem: Option<String>,
+    /// The timeout that applies (the set one, or the default).
+    pub timeout_secs: u32,
+    pub log: LogSource,
+}
+
+/// A job line of Laragon's `cronical.dat`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CronicalJob {
+    pub line: u32,
+    pub expr: String,
+    pub command: String,
+    pub description: String,
+    /// Why it cannot be imported.
+    pub error: Option<String>,
+    /// A schedule with this expression and command exists already.
+    pub imported: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CronicalState {
+    pub path: String,
+    pub jobs: Vec<CronicalJob>,
+    /// Cronical.exe from this Laragon is running (jobs would run twice).
+    pub running: bool,
+    /// It runs as a Windows service (Kiln cannot stop that for you).
+    pub service: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SchedulesState {
+    pub schedules: Vec<ScheduleInfo>,
+    /// Laragon mode with a cronical.dat.
+    pub cronical: Option<CronicalState>,
+}
+
+/// What a `when` means, for the editor.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WhenPreview {
+    pub description: String,
+    pub next_runs: Vec<i64>,
+    pub error: Option<String>,
+    pub default_timeout_secs: u32,
+}
+
+/// A schedule offered for a site (Laravel scheduler), with its preflight.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SchedulePreset {
+    pub id: String,
+    pub label: String,
+    pub explain: String,
+    pub def: crate::schedule::ScheduleDef,
+    pub available: bool,
+    pub reason: Option<String>,
+}
+
+/// A schedule started or stopped failing (`schedules://alert`).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduleAlert {
+    pub id: String,
+    pub label: String,
+    pub ok: bool,
+    pub message: String,
 }

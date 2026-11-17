@@ -21,6 +21,11 @@ import type {
   MailFixReport,
   MailState,
   DbBackup,
+  DbBackupFile,
+  ShareCheck,
+  ShareProvider,
+  SharesState,
+  RestoreResult,
   AppConfig,
   CmdError,
   CmdErrorKind,
@@ -46,6 +51,13 @@ import type {
   ScriptResult,
   ServiceInfo,
   ServiceStatus,
+  RunRecord,
+  ScheduleAlert,
+  ScheduleDef,
+  SchedulePreset,
+  SchedulesState,
+  ScheduleWhen,
+  WhenPreview,
 } from './types';
 
 const KINDS: readonly string[] = [
@@ -112,6 +124,15 @@ export const api = {
   dropDatabase: (name: string, confirm: string, backupFirst: boolean) =>
     invoke<DbBackup | null>('drop_database', { name, confirm, backupFirst }),
   backupDatabase: (name: string) => invoke<DbBackup>('backup_database', { name }),
+  restoreDatabaseBackup: (file: string, backupFirst: boolean) => invoke<RestoreResult>('restore_database_backup', { file, backupFirst }),
+  deleteDatabaseBackup: (file: string) => invoke<DbBackupFile[]>('delete_database_backup', { file }),
+  enableDatabaseBackups: () => invoke<SchedulesState>('enable_database_backups'),
+  listShares: () => invoke<SharesState>('list_shares'),
+  shareChecks: (site: string, provider: ShareProvider) => invoke<ShareCheck[]>('share_checks', { site, provider }),
+  startShare: (site: string, provider: ShareProvider) => invoke<SharesState>('start_share', { site, provider }),
+  stopShare: (site: string) => invoke<SharesState>('stop_share', { site }),
+  fixShareTrustProxies: (site: string) => invoke<string>('fix_share_trust_proxies', { site }),
+  qrSvg: (text: string) => invoke<string>('qr_svg', { text }),
   startDatabaseServer: () => invoke<void>('start_database_server'),
   openHeidisql: (database: string | null = null) => invoke<void>('open_heidisql', { database }),
   newSitePreflight: () => invoke<NewSiteEnv>('new_site_preflight'),
@@ -162,6 +183,17 @@ export const api = {
   installFromZip: (tool: Tool, path: string) => invoke<InstallReport>('install_from_zip', { tool, path }),
   addToolToPath: (tool: Tool) => invoke<SetupState>('add_tool_to_path', { tool }),
   setNodeVersion: (folder: string) => invoke<SetupState>('set_node_version', { folder }),
+  listSchedules: () => invoke<SchedulesState>('list_schedules'),
+  previewScheduleWhen: (when: ScheduleWhen) => invoke<WhenPreview>('preview_schedule_when', { when }),
+  saveSchedule: (def: ScheduleDef) => invoke<SchedulesState>('save_schedule', { def }),
+  deleteSchedule: (id: string) => invoke<SchedulesState>('delete_schedule', { id }),
+  setSchedulePaused: (id: string, paused: boolean) => invoke<SchedulesState>('set_schedule_paused', { id, paused }),
+  runScheduleNow: (id: string) => invoke<SchedulesState>('run_schedule_now', { id }),
+  cancelScheduleRun: (id: string) => invoke<boolean>('cancel_schedule_run', { id }),
+  scheduleHistory: (id: string) => invoke<RunRecord[]>('schedule_history', { id }),
+  schedulePresets: (site: string) => invoke<SchedulePreset[]>('schedule_presets', { site }),
+  importCronical: (lines: number[]) => invoke<SchedulesState>('import_cronical', { lines }),
+  stopCronical: () => invoke<SchedulesState>('stop_cronical'),
 };
 
 export const on = {
@@ -179,5 +211,8 @@ export const on = {
     listen<NewSiteProgress>('sites://new-site', (e) => cb(e.payload)),
   installProgress: (cb: (p: InstallProgress) => void): Promise<UnlistenFn> =>
     listen<InstallProgress>('install://progress', (e) => cb(e.payload)),
+  schedulesChanged: (cb: () => void): Promise<UnlistenFn> => listen('schedules://changed', () => cb()),
+  scheduleAlert: (cb: (p: ScheduleAlert) => void): Promise<UnlistenFn> =>
+    listen<ScheduleAlert>('schedules://alert', (e) => cb(e.payload)),
   phpDone: (cb: (p: PhpDone) => void): Promise<UnlistenFn> => listen<PhpDone>('php://done', (e) => cb(e.payload)),
 };

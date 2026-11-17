@@ -29,12 +29,12 @@
   let queue = $state<Tool[]>([]);
   let busyRow = $state<Tool | null>(null);
 
-  const STACK: Tool[] = ['php', 'apache', 'nginx', 'mysql', 'mailpit', 'composer', 'node'];
+  const STACK: Tool[] = ['php', 'apache', 'nginx', 'mysql', 'mailpit', 'composer', 'node', 'cloudflared'];
   const SYSTEM: Tool[] = ['vcredist', 'git', 'nvm'];
   /** Rows that also take a zip you downloaded yourself. */
   const FROM_ZIP: Tool[] = ['php', 'apache', 'nginx', 'mysql', 'node'];
   /** One copy only (no version folders): nothing to add once installed. */
-  const SINGLE: Tool[] = ['mailpit', 'composer'];
+  const SINGLE: Tool[] = ['mailpit', 'composer', 'cloudflared'];
 
   const byTool = $derived(new Map((st?.tools ?? []).map((t) => [t.tool, t])));
   const required = $derived((st?.tools ?? []).filter((t) => t.health !== 'optional' && !(t.tool === 'nvm' || t.tool === 'git')));
