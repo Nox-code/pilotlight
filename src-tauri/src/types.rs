@@ -450,6 +450,8 @@ pub enum NewSiteFix {
     MysqlLogin { user: String },
     /// Kiln's MySQL service is stopped: start it and check again.
     StartMysql,
+    /// Kiln's PostgreSQL service is stopped: start it and check again.
+    StartPostgres,
 }
 
 /// Whether Kiln can talk to the MySQL/MariaDB server.
@@ -509,14 +511,28 @@ pub struct SiteDb {
     pub problem: Option<String>,
 }
 
+/// Which database server a Databases page request is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DbEngine {
+    /// MySQL or MariaDB (they share `bin\mysql` and the `mysql` service).
+    #[default]
+    Mysql,
+    Postgresql,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DatabasesState {
+    /// The server this state describes.
+    pub engine: DbEngine,
+    /// The servers the stack has (a configured service with its client), MySQL first.
+    pub engines: Vec<DbEngine>,
     pub server: DbServer,
     pub databases: Vec<DbInfo>,
     pub sites: Vec<SiteDb>,
     pub backups_dir: String,
-    /// The files in `backups_dir`, newest first.
+    /// This server's files in `backups_dir`, newest first.
     pub backups: Vec<DbBackupFile>,
     /// Automatic backups keep this many per database.
     pub backup_keep: u32,
@@ -725,6 +741,8 @@ pub struct ProfileDone {
 pub struct DbBackupFile {
     pub file: String,
     pub path: String,
+    /// The server it was dumped from (`.pg.sql` files are PostgreSQL's).
+    pub engine: DbEngine,
     /// The database it creates.
     pub database: String,
     /// `manual`, `auto`, `beforeRestore` or `beforeDrop`.
@@ -940,6 +958,7 @@ pub enum Tool {
     Nginx,
     Mysql,
     Mariadb,
+    Postgresql,
     Mailpit,
     Cloudflared,
     Redis,

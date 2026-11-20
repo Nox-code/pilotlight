@@ -320,6 +320,135 @@ pub fn setup_db(dir: &Path, data_root: &Path, mariadb: bool, version: &str, emit
     o
 }
 
+// ---- PostgreSQL ---------------------------------------------------------------------------
+
+/// The port Kiln's PostgreSQL listens on.
+pub const PG_PORT: u16 = 5432;
+/// The superuser `initdb` creates (EDB's and Laragon's name).
+pub const PG_SUPERUSER: &str = "postgres";
+/// The file in the version folder PostgreSQL starts with (`postgres --config-file`).
+pub const PG_CONF: &str = "postgresql.conf";
+
+/// Data folder for a new server: `data\postgresql-<major>`, or `-<major>.<minor>` when that
+/// one already exists, so an existing folder is never touched (pure).
+pub fn pick_pg_datadir(data: &Path, version: &str) -> PathBuf {
+    let major = version.split('.').next().unwrap_or(version);
+    let default = data.join(format!("postgresql-{major}"));
+    if !default.exists() {
+        return default;
+    }
+    data.join(format!("postgresql-{version}"))
+}
+
+/// The config file in the version folder (pure). It reads the data folder's own
+/// postgresql.conf first, then pins what Kiln relies on: where the data is, this computer
+/// only, the port, and the log on the console (Kiln's console log). Every file the data folder
+/// holds is named, since nothing else tells PostgreSQL where they are: `pg_hosts.conf` from 19
+/// on (older versions refuse that setting).
+pub fn render_pg_conf(datadir: &str, port: u16, major: u32) -> String {
+    let hosts = if major >= 19 { format!("hosts_file = '{datadir}/pg_hosts.conf'\r\n") } else { String::new() };
+    format!(
+        "# Written by Kiln. PostgreSQL starts with this file (postgres --config-file=...).\r\n\
+# Settings in the data folder's postgresql.conf apply, except the ones set again below.\r\n\
+data_directory = '{datadir}'\r\n\
+hba_file = '{datadir}/pg_hba.conf'\r\n\
+ident_file = '{datadir}/pg_ident.conf'\r\n\
+{hosts}\
+include_if_exists = '{datadir}/postgresql.conf'\r\n\
+\r\n\
+listen_addresses = 'localhost'\r\n\
+port = {port}\r\n\
+logging_collector = off\r\n"
+    )
+}
+
+/// The data folder a Kiln-written config points at (pure).
+pub fn pg_conf_datadir(conf: &str) -> Option<String> {
+    conf.lines().find_map(|l| {
+        let (k, v) = l.split('#').next()?.split_once('=')?;
+        (k.trim() == "data_directory").then(|| v.trim().trim_matches('\'').to_string()).filter(|v| !v.is_empty())
+    })
+}
+
+/// initdb's arguments (pure): UTF-8, the `postgres` superuser with no password from this PC
+/// (like MySQL's root; the server only listens on localhost). From PostgreSQL 17 the built-in
+/// C.UTF-8 locale (Unicode-aware upper/lower, no dependency on a Windows locale); older ones,
+/// or when that fails, plain C.
+pub fn initdb_args(datadir: &str, major: u32, builtin_locale: bool) -> Vec<String> {
+    let mut a = vec!["-D".to_string(), datadir.to_string(), "-U".into(), PG_SUPERUSER.into(), "-A".into(), "trust".into(), "-E".into(), "UTF8".into()];
+    if builtin_locale && major >= 17 {
+        a.extend(["--locale=C".into(), "--locale-provider=builtin".into(), "--builtin-locale=C.UTF-8".into()]);
+    } else {
+        a.push("--no-locale".into());
+    }
+    a
+}
+
+/// Writes the version folder's postgresql.conf and creates an empty data folder with initdb.
+/// Never runs initdb on a data folder that already has files.
+pub fn setup_postgres(dir: &Path, data_root: &Path, version: &str, emit: &mut dyn FnMut(String)) -> Outcome {
+    let mut o = Outcome::default();
+    let conf = dir.join(PG_CONF);
+    let major: u32 = version.split('.').next().and_then(|m| m.parse().ok()).unwrap_or(0);
+    let datadir = match std::fs::read_to_string(&conf).ok().as_deref().and_then(pg_conf_datadir) {
+        Some(d) => PathBuf::from(d),
+        None => {
+            let d = pick_pg_datadir(data_root, version);
+            if let Err(e) = write_atomic(&conf, render_pg_conf(&fwd(&d), PG_PORT, major).as_bytes()) {
+                o.warnings.push(format!("Could not write {}: {e}", conf.display()));
+                return o;
+            }
+            d
+        }
+    };
+    if dir_has_files(&datadir) {
+        o.warnings.push(format!("{} already has data, so it was left alone.", datadir.display()));
+        return o;
+    }
+    let _ = std::fs::create_dir_all(data_root);
+    let initdb = dir.join("bin").join("initdb.exe");
+    if !initdb.is_file() {
+        o.warnings.push("initdb.exe is missing, so the data folder was not created.".into());
+        return o;
+    }
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let mut last = None;
+    for builtin in [true, false] {
+        if !builtin && major < 17 {
+            break;
+        }
+        let mut cmd = Command::new(&initdb);
+        cmd.args(initdb_args(&fwd(&datadir), major, builtin)).current_dir(dir);
+        last = Some(crate::util::stream::run(&mut cmd, Duration::from_secs(600), &cancel, &mut |l| emit(l)));
+        match &last {
+            Some(Ok(out)) if out.success() => break,
+            // initdb removes a data folder it created when it fails; make sure before trying again
+            _ if !dir_has_files(&datadir) => {
+                let _ = std::fs::remove_dir_all(&datadir);
+            }
+            _ => break,
+        }
+    }
+    match last {
+        Some(Ok(out)) if out.success() => {
+            o.notes.push(format!("Created the data folder {} (user {PG_SUPERUSER}, no password, this PC only).", datadir.display()));
+            o.notes.push(format!("Listens on localhost:{PG_PORT}. Its settings are in {}.", conf.display()));
+        }
+        Some(Ok(out)) => {
+            let hint = out.code.and_then(runtime_hint).unwrap_or("");
+            o.warnings.push(format!("initdb failed (exit {:?}); its output is above. {hint}", out.code));
+        }
+        Some(Err(e)) => o.warnings.push(format!("Could not run initdb: {e}")),
+        None => {}
+    }
+    match probe(&dir.join("bin").join("postgres.exe"), &["--version"], Duration::from_secs(20)) {
+        Some((0, line)) => o.notes.push(format!("Runs: {line}")),
+        Some((code, line)) => o.warnings.push(format!("postgres --version failed (exit {code}) {line}. {}", runtime_hint(code).unwrap_or(""))),
+        None => o.warnings.push("Could not run postgres.exe.".into()),
+    }
+    o
+}
+
 // ---- Composer -----------------------------------------------------------------------------
 
 pub const COMPOSER_BAT: &str = "@echo off\r\nphp \"%~dp0composer.phar\" %*\r\n";
@@ -473,6 +602,29 @@ mod tests {
         assert!(out.contains("curl.cainfo=\"C:/kiln/etc/ssl/cacert.pem\"\r\n"));
         assert!(out.contains("[openssl]\r\nopenssl.cafile=\"C:/kiln/etc/ssl/cacert.pem\"\r\n"));
         assert_eq!(php_ini_tweaks(&out, Some("C:\\kiln\\etc\\ssl\\cacert.pem")), out);
+    }
+
+    #[test]
+    fn postgres_config_and_data_folder() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(pick_pg_datadir(d.path(), "18.7"), d.path().join("postgresql-18"));
+        std::fs::create_dir_all(d.path().join("postgresql-18")).unwrap();
+        assert_eq!(pick_pg_datadir(d.path(), "18.7"), d.path().join("postgresql-18.7"));
+        let conf = render_pg_conf("C:/k/data/postgresql-18", 5432, 18);
+        assert!(!conf.contains("hosts_file"), "PostgreSQL 18 refuses it");
+        assert!(render_pg_conf("C:/k/data/postgresql-19", 5432, 19).contains("hosts_file = 'C:/k/data/postgresql-19/pg_hosts.conf'\r\n"));
+        assert!(conf.contains("data_directory = 'C:/k/data/postgresql-18'\r\n"));
+        assert!(conf.contains("hba_file = 'C:/k/data/postgresql-18/pg_hba.conf'"));
+        assert!(conf.contains("listen_addresses = 'localhost'") && conf.contains("port = 5432") && conf.contains("logging_collector = off"));
+        // the include comes before the pinned settings, so they win
+        assert!(conf.find("include_if_exists").unwrap() < conf.find("listen_addresses").unwrap());
+        assert_eq!(pg_conf_datadir(&conf).as_deref(), Some("C:/k/data/postgresql-18"));
+        assert_eq!(pg_conf_datadir("# data_directory = 'x'\n"), None);
+        let a = initdb_args("C:/k/data/pg", 18, true);
+        assert!(a.windows(2).any(|w| w == ["-U", "postgres"]) && a.windows(2).any(|w| w == ["-A", "trust"]));
+        assert!(a.contains(&"--builtin-locale=C.UTF-8".to_string()));
+        assert!(initdb_args("C:/k/data/pg", 16, true).contains(&"--no-locale".to_string()), "no builtin provider before 17");
+        assert!(initdb_args("C:/k/data/pg", 18, false).contains(&"--no-locale".to_string()));
     }
 
     #[test]

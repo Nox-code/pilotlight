@@ -1,12 +1,12 @@
 //! New site wizard: a blank PHP site, Laravel (`composer create-project laravel/laravel`) or a
-//! Laravel starter kit (React, Vue, Livewire) with SQLite or a MySQL database; WordPress (the
+//! Laravel starter kit (React, Vue, Livewire) with SQLite, MySQL or PostgreSQL; WordPress (the
 //! latest zip from wordpress.org, SHA-1 checked, plus a MySQL database and `wp-config.php`);
 //! Symfony's skeleton; or `composer create-project` of any package the user names.
 //!
 //! Every option is checked before it is offered ([`preflight`]): the PHP version and the
 //! extensions Composer and Laravel need (with a one-click fix when the DLL is there), Composer,
-//! Node for the starter kits, the MySQL login for a MySQL database, and whether Packagist is
-//! reachable. [`create`] runs the same checks again and refuses what would not work.
+//! Node for the starter kits, the database server (and its PDO driver) the site will use, and
+//! whether Packagist is reachable. [`create`] runs the same checks again and refuses what would not work.
 //!
 //! The Laravel installer is not needed: the starter kits are Composer packages too, which is
 //! what `laravel new` uses under the hood.
@@ -97,7 +97,11 @@ pub fn gates_for(template: &str, database: &str, assets: bool) -> Vec<&'static s
         "composer" => g.extend(["php", "composer"]),
         _ => {
             g.extend(["php", "php82", "composer"]);
-            g.push(if database == "mysql" { "mysql" } else { "sqlite" });
+            g.push(match database {
+                "mysql" => "mysql",
+                "pgsql" => "pgsql",
+                _ => "sqlite",
+            });
             if template != "laravel" {
                 g.push("kit");
             }
@@ -309,6 +313,7 @@ pub fn preflight(state: &AppState) -> NewSiteEnv {
                     ext("zip", "warn", "without it Composer downloads packages much more slowly", &["composer"]);
                     ext("pdo_sqlite", "fail", "needed for an SQLite database", &["sqlite"]);
                     ext("pdo_mysql", "fail", "needed for a MySQL database", &["mysql"]);
+                    ext("pdo_pgsql", "fail", "needed for a PostgreSQL database", &["pgsql"]);
                     ext("mysqli", "fail", "WordPress talks to MySQL through it", &["wp"]);
                 }
             }
@@ -357,6 +362,18 @@ pub fn preflight(state: &AppState) -> NewSiteEnv {
         DbServerState::Stopped => Some(NewSiteFix::StartMysql),
         _ => None,
     };
+    checks.push(c);
+
+    // PostgreSQL
+    let (pg, _) = crate::ops::databases::probe_pg(state);
+    let mut c = match pg.state {
+        DbServerState::Ok if pg.external => check("pgsql", "PostgreSQL", "warn", pg.detail, &["pgsql"]),
+        DbServerState::Ok => check("pgsql", "PostgreSQL", "ok", format!("{} on port {}", pg.user, pg.port), &["pgsql"]),
+        _ => check("pgsql", "PostgreSQL", "fail", pg.detail, &["pgsql"]),
+    };
+    if pg.state == DbServerState::Stopped {
+        c.fix = Some(NewSiteFix::StartPostgres);
+    }
     checks.push(c);
 
     NewSiteEnv {
@@ -633,7 +650,7 @@ pub fn create(state: &AppState, req: &NewSiteRequest, emit: &dyn Fn(NewSiteProgr
 
     let name = req.name.trim().to_string();
     let template = TEMPLATES.iter().find(|t| t.0 == req.template).ok_or_else(|| CmdError::invalid(format!("unknown template: {}", req.template)))?;
-    if !["sqlite", "mysql"].contains(&req.database.as_str()) {
+    if !["sqlite", "mysql", "pgsql"].contains(&req.database.as_str()) {
         return Err(CmdError::invalid(format!("unknown database: {}", req.database)));
     }
     if template.2 == Source::AnyComposer {
@@ -763,8 +780,44 @@ pub fn create(state: &AppState, req: &NewSiteRequest, emit: &dyn Fn(NewSiteProgr
                     }
                 }
             }
+            if req.database == "pgsql" {
+                if let Some((client, port)) = crate::ops::postgres::client(state) {
+                    let conn = crate::ops::postgres::PgConn { client, port, user: crate::ops::postgres::USER.into() };
+                    let db = name.replace('-', "_");
+                    run.step(&format!("Creating the PostgreSQL database {db}"));
+                    let exists = conn.query(crate::ops::postgres::EXISTING).map(|out| out.lines().any(|l| l == db)).unwrap_or(false);
+                    let created = if exists {
+                        Ok(true)
+                    } else {
+                        let mut c = conn.psql("postgres");
+                        c.args(["-c", &format!("CREATE DATABASE {} ENCODING 'UTF8'", crate::ops::postgres::quote_ident(&db))]);
+                        run.run(&mut c)
+                    };
+                    match created {
+                        Ok(true) => {
+                            for (k, v) in [
+                                ("DB_CONNECTION", "pgsql".to_string()),
+                                ("DB_HOST", "127.0.0.1".into()),
+                                ("DB_PORT", port.to_string()),
+                                ("DB_DATABASE", db.clone()),
+                                ("DB_USERNAME", crate::ops::postgres::USER.into()),
+                                ("DB_PASSWORD", String::new()),
+                            ] {
+                                text = set_env_uncomment(&text, k, &v);
+                            }
+                        }
+                        Ok(false) => warnings.push(format!("the PostgreSQL database {db} could not be created; the site uses SQLite")),
+                        Err(e) => return Err(e),
+                    }
+                }
+            }
             crate::util::fs::write_atomic(&env_path, text.as_bytes())?;
-            if text.contains("DB_CONNECTION=mysql") && req.database == "mysql" {
+            let server_db = match req.database.as_str() {
+                "mysql" => text.contains("DB_CONNECTION=mysql"),
+                "pgsql" => text.contains("DB_CONNECTION=pgsql"),
+                _ => false,
+            };
+            if server_db {
                 run.step("Running the migrations");
                 let mut m = Command::new(&php_exe);
                 m.args(["artisan", "migrate", "--force", "--no-interaction", "--no-ansi"]).current_dir(&path).env("PATH", &path_var);
@@ -894,6 +947,10 @@ mod tests {
         assert_eq!(blockers(&checks, "react", "sqlite", false).len(), 1, "kits always build");
         assert_eq!(blockers(&checks, "laravel", "mysql", false).len(), 1);
         assert!(blockers(&checks, "blank", "mysql", false).is_empty(), "blank sites have no database");
+        let pg = vec![c("fail", &["pgsql"])];
+        assert_eq!(blockers(&pg, "livewire", "pgsql", false).len(), 1);
+        assert!(blockers(&pg, "laravel", "mysql", false).is_empty(), "a stopped PostgreSQL does not block MySQL");
+        assert!(blockers(&pg, "wordpress", "pgsql", false).is_empty(), "WordPress always uses MySQL");
         let all = vec![c("fail", &["all"])];
         assert_eq!(blockers(&all, "blank", "sqlite", false).len(), 1);
     }
@@ -980,7 +1037,7 @@ mod tests {
             let r = crate::install::install(&state, crate::types::Tool::Composer, None, &|_| {});
             println!("composer: {:?}", r.map(|r| r.version));
         }
-        crate::ops::databases::start_server(&state).unwrap();
+        crate::ops::databases::start_server(&state, crate::types::DbEngine::Mysql).unwrap();
         crate::ops::lifecycle::start(&state, "apache").unwrap();
         std::thread::sleep(Duration::from_secs(3));
 

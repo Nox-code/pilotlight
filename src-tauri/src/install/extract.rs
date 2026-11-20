@@ -40,6 +40,12 @@ pub fn map_entry(name: &Path, layout: &Layout, top: Option<&str>) -> Option<Path
         },
         // `a/b` keeps only what is under a/b (Memcached's zip: `<top>/bin`)
         Layout::Subdir(d) => d.split('/').filter(|p| !p.is_empty()).try_fold(name.to_path_buf(), |p, part| strip(&p, part)),
+        // under the shared top folder, only the named first-level folders
+        Layout::Pick(keep) => {
+            let rel = strip(name, top?)?;
+            let first = rel.components().next()?.as_os_str().to_string_lossy().into_owned();
+            keep.iter().any(|k| k.eq_ignore_ascii_case(&first)).then_some(rel)
+        }
     }
 }
 
@@ -200,6 +206,22 @@ mod tests {
         let dest = d.path().join("httpd-2.4.71");
         assert_eq!(extract(&z, &dest, &Layout::Subdir("Apache24".into()), false).unwrap(), 2);
         assert!(dest.join("bin/httpd.exe").is_file() && !dest.join("ReadMe.txt").exists());
+    }
+
+    #[test]
+    fn pick_keeps_only_the_named_folders_under_the_top() {
+        let keep = Layout::Pick(vec!["bin".into(), "lib".into(), "share".into()]);
+        assert_eq!(map_entry(Path::new("pgsql/bin/postgres.exe"), &keep, Some("pgsql")), Some(PathBuf::from("bin/postgres.exe")));
+        assert_eq!(map_entry(Path::new("pgsql/pgAdmin 4/runtime/pgAdmin4.exe"), &keep, Some("pgsql")), None);
+        assert_eq!(map_entry(Path::new("pgsql/server_license.txt"), &keep, Some("pgsql")), None);
+        assert_eq!(map_entry(Path::new("bin/postgres.exe"), &keep, None), None, "no shared top folder: nothing matches");
+        let d = tempfile::tempdir().unwrap();
+        let z = d.path().join("pg.zip");
+        make_zip(&z, &["pgsql/bin/postgres.exe", "pgsql/share/timezone/UTC", "pgsql/pgAdmin 4/x.exe", "pgsql/doc/index.html", "pgsql/server_license.txt"]);
+        let dest = d.path().join("postgresql-18.7");
+        assert_eq!(extract(&z, &dest, &keep, false).unwrap(), 2);
+        assert!(dest.join("bin/postgres.exe").is_file() && dest.join("share/timezone/UTC").is_file());
+        assert!(!dest.join("pgAdmin 4").exists() && !dest.join("doc").exists());
     }
 
     #[test]

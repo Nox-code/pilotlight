@@ -1,0 +1,21 @@
+name = "postgresql"
+label = "PostgreSQL"
+enabled = false
+order = 15
+bin = "{root}/bin/postgresql/{version}/bin/postgres.exe"
+# postgresql.conf in the version folder names the data folder (data\postgresql-<major>), reads
+# that folder's own postgresql.conf, and logs to the console, so the console log is the log.
+args = ["--config-file={root}/bin/postgresql/{version}/postgresql.conf"]
+cwd = "{root}/bin/postgresql/{version}"
+main_config = "{root}/bin/postgresql/{version}/postgresql.conf"
+port = 5432
+health = "tcp"
+start_timeout_ms = 30000
+
+# Fast shutdown (roll back open transactions, write a checkpoint) through PostgreSQL's own
+# signal pipe for the postgres.exe Kiln launched; no data folder or login needed.
+[stop]
+bin = "{root}/bin/postgresql/{version}/bin/pg_ctl.exe"
+args = ["kill", "INT", "{pid}"]
+timeout_ms = 30000
+require_port_owner = false

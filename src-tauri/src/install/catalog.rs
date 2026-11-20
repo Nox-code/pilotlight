@@ -28,6 +28,9 @@ pub enum Layout {
     Subdir(String),
     /// Not a zip: the download is this one file.
     File(String),
+    /// The single top folder is dropped and only these folders under it are kept (PostgreSQL:
+    /// `bin`, `lib`, `share`, leaving out the 300 MB of pgAdmin in the same zip).
+    Pick(Vec<String>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,6 +59,7 @@ pub fn bin_dir(tool: Tool) -> &'static str {
         Tool::Apache => "apache",
         Tool::Nginx => "nginx",
         Tool::Mysql | Tool::Mariadb => "mysql",
+        Tool::Postgresql => "postgresql",
         Tool::Mailpit => "mailpit",
         Tool::Cloudflared => "cloudflared",
         Tool::Redis => "redis",
@@ -424,6 +428,66 @@ pub fn mariadb_release(json: &str) -> Result<Option<Pkg>, String> {
     Ok(None)
 }
 
+// ---- PostgreSQL: postgresql.org/versions.json + EnterpriseDB's binaries zips ---------------
+
+pub const POSTGRES_INDEX: &str = "https://www.postgresql.org/versions.json";
+const EDB_BASE: &str = "https://get.enterprisedb.com/postgresql/";
+
+/// EnterpriseDB's binaries zip for a version and build number (EDB re-publishes a version as
+/// `-2`, `-3` when it rebuilds it). Pure.
+pub fn postgres_zip_url(version: &str, build: u32) -> String {
+    format!("{EDB_BASE}postgresql-{version}-{build}-windows-x64-binaries.zip")
+}
+
+/// The newest three supported majors with their latest minor, newest first, pointing at build
+/// 1 (the installer looks for later builds). Recommended: the newest major past its `.0`
+/// release, since drivers, extensions and hosting catch up with a new major over its first
+/// months. Pure.
+pub fn postgres_releases(json: &str) -> Result<Vec<Pkg>, String> {
+    let v: Value = serde_json::from_str(json).map_err(|e| format!("PostgreSQL versions: {e}"))?;
+    let list = v.as_array().ok_or("PostgreSQL versions is not a list")?;
+    let mut majors: Vec<(String, String)> = list
+        .iter()
+        .filter(|r| r["supported"] == true)
+        .filter_map(|r| {
+            let major = r["major"].as_str()?;
+            let minor = match &r["latestMinor"] {
+                Value::String(s) => s.clone(),
+                Value::Number(n) => n.to_string(),
+                _ => return None,
+            };
+            // EDB's Windows zips exist from 10 on; older majors are long out of support anyway
+            (major.parse::<u32>().is_ok_and(|m| m >= 10) && minor.bytes().all(|b| b.is_ascii_digit())).then(|| (major.to_string(), minor))
+        })
+        .collect();
+    majors.sort_by_key(|(m, _)| std::cmp::Reverse(m.parse::<u32>().unwrap_or(0)));
+    majors.truncate(3);
+    let mut out: Vec<Pkg> = majors
+        .into_iter()
+        .map(|(major, minor)| {
+            let version = format!("{major}.{minor}");
+            Pkg {
+                tool: Tool::Postgresql,
+                label: format!("PostgreSQL {version}"),
+                folder: format!("postgresql-{version}"),
+                url: postgres_zip_url(&version, 1),
+                checksum: Checksum::None,
+                size: None,
+                recommended: false,
+                layout: Layout::Pick(vec!["bin".into(), "lib".into(), "share".into()]),
+                note: Some(if minor == "0" { "EnterpriseDB build; a new major, just released".into() } else { "EnterpriseDB build; Kiln keeps the server and its command-line tools".into() }),
+                extra: None,
+                version,
+            }
+        })
+        .collect();
+    let pick = out.iter().position(|p| !p.version.ends_with(".0")).unwrap_or(0);
+    if let Some(p) = out.get_mut(pick) {
+        p.recommended = true;
+    }
+    Ok(out)
+}
+
 // ---- Apache: apachelounge.com/download ----------------------------------------------------
 
 pub const APACHE_PAGE: &str = "https://www.apachelounge.com/download/";
@@ -679,6 +743,23 @@ mod tests {
         assert_eq!(p[0].folder, "nginx-1.30.6");
         assert_eq!(p[0].layout, Layout::StripTop);
         assert!(nginx_releases("<html></html>").is_err());
+    }
+
+    #[test]
+    fn postgres_newest_three_majors_past_dot_zero_recommended() {
+        let p = postgres_releases(include_str!("testdata/postgresql-versions.json")).unwrap();
+        let v: Vec<_> = p.iter().map(|x| (x.version.as_str(), x.recommended)).collect();
+        assert_eq!(v, [("19.0", false), ("18.7", true), ("17.12", false)]);
+        assert_eq!(p[1].folder, "postgresql-18.7");
+        assert_eq!(p[1].url, "https://get.enterprisedb.com/postgresql/postgresql-18.7-1-windows-x64-binaries.zip");
+        assert_eq!(p[1].layout, Layout::Pick(vec!["bin".into(), "lib".into(), "share".into()]));
+        assert_eq!(p[1].checksum, Checksum::None);
+        // a lone .0 is still recommended; unsupported and pre-10 majors are left out
+        let one = r#"[{"major":"19","latestMinor":"0","supported":true},{"major":"9.6","latestMinor":"24","supported":true},{"major":"14","latestMinor":"9","supported":false}]"#;
+        let p = postgres_releases(one).unwrap();
+        assert_eq!(p.len(), 1);
+        assert!(p[0].recommended);
+        assert_eq!(postgres_zip_url("18.7", 2), "https://get.enterprisedb.com/postgresql/postgresql-18.7-2-windows-x64-binaries.zip");
     }
 
     #[test]

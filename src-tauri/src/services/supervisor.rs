@@ -523,7 +523,18 @@ fn health_loop(inner: Arc<Inner>, name: String, generation: u64, kind: HealthKin
 /// (or the timeout). The caller terminates whatever is left.
 fn graceful_stop(stop: &ResolvedStop, job: &Job, root_pid: Option<u32>, was_starting: bool) {
     match &stop.action {
-        StopAction::Command { bin, args } => run_stop_command(bin, args, stop.timeout_ms, job),
+        StopAction::Command { bin, args } => {
+            let needs_pid = args.iter().any(|a| a.contains("{pid}"));
+            match root_pid {
+                Some(pid) if needs_pid => {
+                    let args: Vec<String> = args.iter().map(|a| a.replace("{pid}", &pid.to_string())).collect();
+                    run_stop_command(bin, &args, stop.timeout_ms, job)
+                }
+                // adopted: no PID of ours to name, so terminate
+                None if needs_pid => {}
+                _ => run_stop_command(bin, args, stop.timeout_ms, job),
+            }
+        }
         StopAction::Event(templates) => {
             let Some(pid) = root_pid else { return };
             let names: Vec<String> = templates.iter().map(|t| t.replace("{pid}", &pid.to_string())).collect();

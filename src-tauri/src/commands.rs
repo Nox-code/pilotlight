@@ -787,21 +787,23 @@ pub async fn fix_site_mail(app: AppHandle, site: String) -> CmdResult<MailFixRep
 
 /// The Databases page: server status, databases with sizes, and which sites use which.
 #[tauri::command]
-pub async fn list_databases(app: AppHandle) -> CmdResult<DatabasesState> {
-    blocking(app, |s| Ok(crate::ops::databases::status(s))).await
+pub async fn list_databases(app: AppHandle, engine: Option<DbEngine>) -> CmdResult<DatabasesState> {
+    blocking(app, move |s| Ok(crate::ops::databases::status(s, engine.unwrap_or_default()))).await
 }
 
 #[tauri::command]
-pub async fn create_database(app: AppHandle, name: String) -> CmdResult<DatabasesState> {
+pub async fn create_database(app: AppHandle, engine: Option<DbEngine>, name: String) -> CmdResult<DatabasesState> {
+    let engine = engine.unwrap_or_default();
     blocking(app, move |s| {
         let _op = s.try_op()?;
-        crate::ops::databases::create(s, &name)?;
-        Ok(crate::ops::databases::status(s))
+        crate::ops::databases::create(s, engine, &name)?;
+        Ok(crate::ops::databases::status(s, engine))
     })
     .await
 }
 
-/// Creates the database a site's .env names. Returns the database's name.
+/// Creates the database a site's .env names, on the server its DB_CONNECTION says. Returns
+/// the database's name.
 #[tauri::command]
 pub async fn create_site_database(app: AppHandle, site: String) -> CmdResult<String> {
     blocking(app, move |s| {
@@ -813,25 +815,25 @@ pub async fn create_site_database(app: AppHandle, site: String) -> CmdResult<Str
 
 /// Drops a database; `confirm` is its name typed again. Optionally backs it up first.
 #[tauri::command]
-pub async fn drop_database(app: AppHandle, name: String, confirm: String, backup_first: bool) -> CmdResult<Option<DbBackup>> {
+pub async fn drop_database(app: AppHandle, engine: Option<DbEngine>, name: String, confirm: String, backup_first: bool) -> CmdResult<Option<DbBackup>> {
     blocking(app, move |s| {
         let _op = s.try_op()?;
-        crate::ops::databases::drop_db(s, &name, &confirm, backup_first)
+        crate::ops::databases::drop_db(s, engine.unwrap_or_default(), &name, &confirm, backup_first)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn backup_database(app: AppHandle, name: String) -> CmdResult<DbBackup> {
+pub async fn backup_database(app: AppHandle, engine: Option<DbEngine>, name: String) -> CmdResult<DbBackup> {
     blocking(app, move |s| {
         let _op = s.try_op()?;
-        crate::ops::databases::backup(s, &name)
+        crate::ops::databases::backup(s, engine.unwrap_or_default(), &name)
     })
     .await
 }
 
-/// Restores a backup from `backups\db` (by file name), dumping the current database first
-/// unless `backup_first` is off.
+/// Restores a backup from `backups\db` (by file name) on the server it came from, dumping
+/// the current database first unless `backup_first` is off.
 #[tauri::command]
 pub async fn restore_database_backup(app: AppHandle, file: String, backup_first: bool) -> CmdResult<crate::types::RestoreResult> {
     blocking(app, move |s| {
@@ -907,12 +909,12 @@ pub fn qr_svg(text: String) -> CmdResult<String> {
     crate::util::qr::svg(&text).map_err(CmdError::invalid)
 }
 
-/// Starts Kiln's MySQL and waits until it answers.
+/// Starts Kiln's MySQL (or PostgreSQL) and waits until it answers.
 #[tauri::command]
-pub async fn start_database_server(app: AppHandle) -> CmdResult<()> {
-    blocking(app, |s| {
+pub async fn start_database_server(app: AppHandle, engine: Option<DbEngine>) -> CmdResult<()> {
+    blocking(app, move |s| {
         let _op = s.try_op()?;
-        crate::ops::databases::start_server(s)
+        crate::ops::databases::start_server(s, engine.unwrap_or_default())
     })
     .await
 }

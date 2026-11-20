@@ -11,9 +11,15 @@
   import { nav } from '../lib/stores/nav.svelte';
   import { schedules } from '../lib/stores/schedules.svelte';
   import { toasts } from '../lib/stores/toasts.svelte';
-  import type { DatabasesState, DbInfo } from '../lib/types';
+  import type { DatabasesState, DbEngine, DbInfo } from '../lib/types';
+
+  const ENGINE_LABEL: Record<DbEngine, string> = { mysql: 'MySQL', postgresql: 'PostgreSQL' };
+  const ENGINE_KEY = 'kiln.dbEngine';
 
   let st = $state<DatabasesState | null>(null);
+  /** The server shown; remembered between visits. */
+  let engine = $state<DbEngine>(localStorage.getItem(ENGINE_KEY) === 'postgresql' ? 'postgresql' : 'mysql');
+  const label = $derived(ENGINE_LABEL[engine]);
   let loadError = $state<string | null>(null);
   let loading = $state(false);
   /** What is running right now ("start", "create", "backup:<db>", "site:<name>", ...), one at a time. */
@@ -35,8 +41,13 @@
   async function refresh() {
     loading = true;
     try {
-      st = await api.listDatabases();
+      st = await api.listDatabases(engine);
       loadError = null;
+      // the remembered server is gone (PostgreSQL removed): show the one there is
+      if (!st.engines.includes(engine)) {
+        engine = st.engines[0] ?? 'mysql';
+        st = await api.listDatabases(engine);
+      }
       if (st.server.state === 'login') loginUser = st.server.user;
     } catch (e) {
       loadError = errorMessage(e);
@@ -58,6 +69,15 @@
     if (lastAutoRun !== undefined && started !== null && started !== lastAutoRun) void refresh();
     lastAutoRun = started;
   });
+
+  function pick(e: DbEngine) {
+    if (e === engine || busy !== null) return;
+    engine = e;
+    localStorage.setItem(ENGINE_KEY, e);
+    st = null;
+    filter = '';
+    void refresh();
+  }
 
   async function run(id: string, label: string, fn: () => Promise<unknown>) {
     busy = id;
@@ -81,7 +101,8 @@
   const nameProblem = $derived.by(() => {
     const n = newName.trim();
     if (!n) return null;
-    if (n.length > 64) return 'At most 64 characters';
+    const max = engine === 'postgresql' ? 63 : 64;
+    if (n.length > max) return `At most ${max} characters`;
     if (!/^[A-Za-z0-9_$-]+$/.test(n)) return 'Use letters, digits, _ and -';
     if ((st?.databases ?? []).some((d) => d.name.toLowerCase() === n.toLowerCase())) return 'Already exists';
     return null;
@@ -95,7 +116,7 @@
     const n = newName.trim();
     if (!n || nameProblem) return;
     void run('create', 'Create database', async () => {
-      st = await api.createDatabase(n);
+      st = await api.createDatabase(engine, n);
       newName = '';
       toasts.push('success', `Created ${n}`);
     });
@@ -103,7 +124,7 @@
 
   function backup(d: DbInfo) {
     void run(`backup:${d.name}`, `Back up ${d.name}`, async () => {
-      const b = await api.backupDatabase(d.name);
+      const b = await api.backupDatabase(engine, d.name);
       toasts.push('success', `Backed up ${d.name} (${bytes(b.bytes)})`);
       await refresh();
     });
@@ -122,7 +143,7 @@
     busy = `drop:${d.name}`;
     dropError = null;
     try {
-      const b = await api.dropDatabase(d.name, dropConfirm, dropBackup);
+      const b = await api.dropDatabase(engine, d.name, dropConfirm, dropBackup);
       toasts.push('success', b ? `Dropped ${d.name}; the backup is ${b.path}` : `Dropped ${d.name}`);
       dropping = null;
       await refresh();
@@ -150,13 +171,26 @@
     <div class="mt-3"><Button onclick={refresh}>Try again</Button></div>
   </EmptyState>
 {:else if st === null || server === null}
-  <p class="text-muted" role="status">Asking MySQL...</p>
+  <p class="text-muted" role="status">Asking {label}...</p>
 {:else}
   <div class="mx-auto flex max-w-5xl flex-col gap-4">
+    {#if st.engines.length > 1}
+      <div class="flex gap-1 self-start rounded-ctl border border-line bg-card p-1" role="group" aria-label="Database server">
+        {#each st.engines as e (e)}
+          <button
+            type="button"
+            class="h-8 rounded-ctl px-3 text-sm {e === engine ? 'bg-accent-dim text-accent' : 'text-muted hover:text-fg'}"
+            aria-pressed={e === engine}
+            disabled={busy !== null}
+            onclick={() => pick(e)}>{ENGINE_LABEL[e]}</button
+          >
+        {/each}
+      </div>
+    {/if}
     <section class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-panel border border-line bg-card px-4 py-3" aria-label="Database server">
       <span class="size-2.5 shrink-0 rounded-full {dotClass}"></span>
       <div class="min-w-0 flex-1">
-        <p class="font-medium">{server.version ?? 'MySQL'}</p>
+        <p class="font-medium">{server.version ?? label}</p>
         <p class="text-sm text-muted">{server.detail}</p>
       </div>
       {#if server.state === 'stopped'}
@@ -165,17 +199,17 @@
           icon="play"
           disabled={busy !== null}
           onclick={() =>
-            run('start', 'Start MySQL', async () => {
-              await api.startDatabaseServer();
+            run('start', `Start ${label}`, async () => {
+              await api.startDatabaseServer(engine);
               await refresh();
             })}
         >
-          {busy === 'start' ? 'Starting...' : 'Start MySQL'}
+          {busy === 'start' ? 'Starting...' : `Start ${label}`}
         </Button>
       {:else if server.state === 'noServer'}
         <Button variant="primary" icon="download" onclick={() => nav.go('setup')}>Open Setup</Button>
       {:else if server.state === 'unreachable'}
-        <Button variant="ghost" icon="logs" onclick={() => nav.showLogs('mysql')}>MySQL logs</Button>
+        <Button variant="ghost" icon="logs" onclick={() => nav.showLogs(engine)}>{label} logs</Button>
       {/if}
       {#if server.heidisql && up}
         <Button icon="external" onclick={() => run('heidi', 'HeidiSQL', () => api.openHeidisql())}>HeidiSQL</Button>
@@ -183,7 +217,7 @@
       <Button variant="ghost" icon="restart" disabled={loading} onclick={refresh}>Refresh</Button>
     </section>
 
-    {#if server.state === 'login'}
+    {#if server.state === 'login' && engine === 'mysql'}
       <form class="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-card px-4 py-3 text-sm" onsubmit={saveLogin}>
         <span class="text-muted">MySQL login</span>
         <input class="mono h-8 w-32 rounded-ctl border border-line bg-surface px-2 text-fg" bind:value={loginUser} aria-label="MySQL user" spellcheck="false" autocomplete="off" />
@@ -270,7 +304,7 @@
       {#if shown.length === 0}
         <EmptyState icon="database" title={filter ? 'Nothing matches' : 'No databases yet'}>
           {#if !filter}
-            Create one above, or create a Laravel site with MySQL and Kiln makes its database.
+            Create one above, or create a Laravel site with {label} and Kiln makes its database.
           {/if}
         </EmptyState>
       {:else}

@@ -154,10 +154,10 @@
       <div class="flex flex-wrap items-center gap-3 py-3">
         <Icon name="clock" size={16} class="text-muted" />
         <p class="min-w-0 flex-1 text-sm text-muted">
-          Automatic backups are off. When on, Kiln dumps each user database every hour while it is open, keeps a dump only when the database changed, and
-          keeps the newest few per database.
+          Automatic backups are off. When on, Kiln dumps each user database (MySQL and PostgreSQL) every hour while it is open, keeps a dump only when the
+          database changed, and keeps the newest few per database.
         </p>
-        <Button size="sm" variant="primary" disabled={enabling || !st.server.canDump} title={st.server.canDump ? '' : 'No mysqldump.exe next to the MySQL client'} onclick={enable}>
+        <Button size="sm" variant="primary" disabled={enabling || !st.server.canDump} title={st.server.canDump ? '' : `No ${st.engine === 'postgresql' ? 'pg_dump.exe' : 'mysqldump.exe'} next to the client`} onclick={enable}>
           {enabling ? 'Turning on...' : 'Turn on'}
         </Button>
       </div>
@@ -192,7 +192,7 @@
             <p class="mono truncate text-xs text-faint" title={b.path}>{b.file} · {bytes(b.bytes)}</p>
           </div>
           <div class="flex shrink-0 items-center gap-1">
-            <Button size="sm" variant="ghost" icon="restart" disabled={!up || restoreBusy} title={up ? 'Put the database back as this backup has it' : 'Start MySQL to restore'} onclick={() => askRestore(b)}>
+            <Button size="sm" variant="ghost" icon="restart" disabled={!up || restoreBusy} title={up ? 'Put the database back as this backup has it' : `Start ${st.engine === 'postgresql' ? 'PostgreSQL' : 'MySQL'} to restore`} onclick={() => askRestore(b)}>
               Restore
             </Button>
             <Button
@@ -244,7 +244,7 @@
             <input type="checkbox" class="size-4 accent-accent" bind:checked={backupFirst} disabled={restoreBusy} />
             Back up {b.database} as it is now first
           </label>
-          <p class="mono pl-6 text-xs break-all text-faint">{st.backupsDir}\{b.database}-…-before-restore.sql</p>
+          <p class="mono pl-6 text-xs break-all text-faint">{st.backupsDir}\{b.database}-…-before-restore{st.engine === 'postgresql' ? '.pg.sql' : '.sql'}</p>
         </div>
         {#if restoreDb.sites.length}
           <p class="flex items-start gap-2 text-accent">

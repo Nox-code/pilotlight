@@ -101,6 +101,7 @@ pub struct StopSpec {
     /// PID Kiln launched (MySQL: `mysqld{pid}_shutdown`, MariaDB: `MySQLShutdown{pid}`). A list
     /// means "whichever of these the process created". Exactly one of `bin` / `event`.
     pub event: Option<EventNames>,
+    /// `{pid}` in these is the PID Kiln launched (PostgreSQL: `pg_ctl kill INT {pid}`).
     #[serde(default)]
     pub args: Vec<String>,
     #[serde(default = "default_stop_timeout")]
@@ -564,7 +565,12 @@ fn resolve_with_vars(
             let action = match (&s.bin, &s.event) {
                 (Some(bin), _) => StopAction::Command {
                     bin: PathBuf::from(ex("stop.bin", bin)?),
-                    args: s.args.iter().map(|a| ex("stop.args", a)).collect::<Result<Vec<_>, _>>()?,
+                    // `{pid}` stays for stop time (the PID Kiln launched)
+                    args: s
+                        .args
+                        .iter()
+                        .map(|a| a.split("{pid}").map(|part| ex("stop.args", part)).collect::<Result<Vec<_>, _>>().map(|parts| parts.join("{pid}")))
+                        .collect::<Result<Vec<_>, _>>()?,
                 },
                 (None, Some(events)) => StopAction::Event(events.names()),
                 (None, None) => return Err("[stop] needs bin or event".into()),
@@ -716,6 +722,7 @@ mod tests {
             "c:\\laragon\\bin\\mysql" => s(&["mysql-8.3.0-winx64"]),
             "c:\\laragon\\bin\\nginx" => s(&["nginx-1.22.0"]),
             "c:\\laragon\\bin\\redis" => s(&["redis-x64-5.0.14.1"]),
+            "c:\\laragon\\bin\\postgresql" => s(&["postgresql-18.7"]),
             "c:\\laragon\\bin\\memcached" => s(&["memcached-1.4.5", "memcached-1.6.8-win64-mingw"]),
             "c:\\laragon\\bin\\php" => s(&["php-8.3.6-nts-Win32-vs16-x64", "php-8.4.27-nts-Win32-vs17-x64", "php-8.4.8-nts-Win32-vs17-x64"]),
             _ => Vec::new(),
@@ -737,7 +744,7 @@ mod tests {
         seed::seed_defaults(&paths).unwrap();
 
         let loaded = load_dir(&paths.services);
-        assert_eq!(loaded.len(), 7);
+        assert_eq!(loaded.len(), 8);
         assert!(loaded.iter().all(|l| l.manifest.is_ok()), "{:?}", loaded.iter().map(|l| &l.manifest).collect::<Vec<_>>());
 
         let mut versions = BTreeMap::new();
@@ -755,7 +762,7 @@ mod tests {
         };
         let entries = build_entries(&loaded, &ctx);
         let names: Vec<_> = entries.iter().map(|e| e.info.name.as_str()).collect();
-        assert_eq!(names, ["mysql", "apache", "php-fcgi", "nginx", "redis", "memcached", "mailpit"]);
+        assert_eq!(names, ["mysql", "postgresql", "apache", "php-fcgi", "nginx", "redis", "memcached", "mailpit"]);
         assert!(entries.iter().all(|e| e.info.error.is_none()), "{:?}", entries.iter().map(|e| &e.info.error).collect::<Vec<_>>());
 
         let by = |n: &str| p(entries.iter().find(|e| e.info.name == n).unwrap());
@@ -774,6 +781,16 @@ mod tests {
         assert_eq!(my.logs[0].path, "C:/laragon/data/mysql-8/DESKTOP-NOX.err");
         assert_eq!(my.logs[1].id, "mysql:console");
         assert_eq!(my.console_log, logs.join("mysql.console.log"));
+
+        let pg = by("postgresql");
+        let pg_base = "C:/laragon/bin/postgresql/postgresql-18.7";
+        assert!(!pg.enabled, "off until Setup installs it");
+        assert_eq!(pg.bin.to_string_lossy(), format!("{pg_base}/bin/postgres.exe"));
+        assert_eq!(pg.args, [format!("--config-file={pg_base}/postgresql.conf")]);
+        assert_eq!(pg.port, Some(5432));
+        let pg_stop = pg.stop.as_ref().expect("postgresql has a graceful stop");
+        assert_eq!(pg_stop.action, StopAction::Command { bin: format!("{pg_base}/bin/pg_ctl.exe").into(), args: s(&["kill", "INT", "{pid}"]) });
+        assert!(!pg_stop.require_port_owner);
 
         let ap = by("apache");
         let base = "C:/laragon/bin/apache/httpd-2.4.54-win64-VS16";

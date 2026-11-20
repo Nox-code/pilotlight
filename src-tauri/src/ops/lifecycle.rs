@@ -281,7 +281,11 @@ pub fn set_service_version(state: &AppState, name: &str, folder: &str, edit_path
         .find(|e| e.info.name == name)
         .map(|e| e.info)
         .ok_or_else(|| CmdError::not_found(format!("unknown service: {name}")))?;
-    let path = if name == "mysql" { crate::install::follow_path(state, crate::types::Tool::Mysql, edit_path) } else { None };
+    let path = match name {
+        "mysql" => crate::install::follow_path(state, crate::types::Tool::Mysql, edit_path),
+        "postgresql" => crate::install::follow_path(state, crate::types::Tool::Postgresql, edit_path),
+        _ => None,
+    };
     Ok(crate::types::ServiceVersionReport { service, path })
 }
 

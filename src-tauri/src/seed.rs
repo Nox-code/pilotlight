@@ -14,6 +14,7 @@ pub const SERVICES: &[(&str, &str)] = &[
     ("memcached.toml", include_str!("../defaults/services/memcached.toml")),
     ("mailpit.toml", include_str!("../defaults/services/mailpit.toml")),
     ("php-fcgi.toml", include_str!("../defaults/services/php-fcgi.toml")),
+    ("postgresql.toml", include_str!("../defaults/services/postgresql.toml")),
 ];
 
 /// Records which default files a folder has already been given, so files added to Kiln later

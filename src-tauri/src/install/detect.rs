@@ -202,6 +202,24 @@ pub fn tools(c: &Ctx) -> Vec<ToolStatus> {
     }
     out.push(s);
 
+    // PostgreSQL (optional; installing turns its service on)
+    let mut s = status(Tool::Postgresql, "PostgreSQL", "Database server (Laravel's pgsql connection)", dl);
+    s.installed = version_folders(&bin.join("postgresql"), "bin\\postgres.exe");
+    s.selected = sel("postgresql").filter(|f| s.installed.contains(f));
+    s.on_path = on_path("psql.exe", None, c.root, &nvm);
+    if s.installed.is_empty() {
+        s.health = ToolHealth::Optional;
+    } else {
+        s.health = ToolHealth::Ok;
+        s.can_add_to_path = s.on_path.is_none();
+        let current = s.selected.clone().or_else(|| s.installed.first().cloned()).unwrap_or_default();
+        if !bin.join("postgresql").join(&current).join(crate::install::post::PG_CONF).is_file() {
+            s.health = ToolHealth::Warn;
+            s.note = Some(format!("{current} has no postgresql.conf from Kiln, so its service cannot start. Install a version from here to get one set up."));
+        }
+    }
+    out.push(s);
+
     // Mailpit
     let mut s = status(Tool::Mailpit, "Mailpit", "Catches the mail your sites send", dl);
     if bin.join("mailpit").join("mailpit.exe").is_file() {

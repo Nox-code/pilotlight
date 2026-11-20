@@ -87,6 +87,7 @@ fn fetch(tool: Tool) -> CmdResult<Vec<Pkg>> {
         Tool::Composer => catalog::composer_release(&get(catalog::COMPOSER_INDEX)?),
         Tool::Nginx => catalog::nginx_releases(&get(catalog::NGINX_PAGE)?),
         Tool::Apache => catalog::apache_release(&get(catalog::APACHE_PAGE)?).map(|p| p.into_iter().collect()),
+        Tool::Postgresql => return postgres_catalog(&get(catalog::POSTGRES_INDEX)?),
         Tool::Mysql | Tool::Mariadb => {
             // MariaDB LTS lines. MySQL is installed from a zip the user downloads: dev.mysql.com
             // refuses automated clients (HTTP 403), and Kiln does not pretend to be a browser.
@@ -107,6 +108,30 @@ fn fetch(tool: Tool) -> CmdResult<Vec<Pkg>> {
         Tool::Nvm | Tool::Git | Tool::Vcredist => Ok(Vec::new()),
     };
     parsed.map_err(CmdError::Io)
+}
+
+/// PostgreSQL's majors from postgresql.org, each pointed at the newest build EnterpriseDB has
+/// published for it (a HEAD per guess, newest first; a version with no zip yet is left out).
+fn postgres_catalog(json: &str) -> CmdResult<Vec<Pkg>> {
+    let mut out = Vec::new();
+    for mut p in catalog::postgres_releases(json).map_err(CmdError::Io)? {
+        for build in (1..=3).rev() {
+            let url = catalog::postgres_zip_url(&p.version, build);
+            if let Some(size) = download::head_size(&url)? {
+                p.url = url;
+                p.size = Some(size);
+                out.push(p);
+                break;
+            }
+        }
+    }
+    if out.is_empty() {
+        return Err(CmdError::Io("EnterpriseDB has no Windows zip for any supported PostgreSQL version".into()));
+    }
+    if !out.iter().any(|p| p.recommended) {
+        out[0].recommended = true;
+    }
+    Ok(out)
 }
 
 fn catalog_for(tool: Tool, refresh: bool) -> CmdResult<Vec<Pkg>> {
@@ -356,6 +381,17 @@ fn configure(state: &AppState, run: &Run, tool: Tool, dest: &Path, folder: &str,
             let _ = select_if_unset(state, "mysql", folder);
             o
         }
+        Tool::Postgresql => {
+            let mut o = post::setup_postgres(dest, &root.join("data"), version, &mut |l| run.line("setup", l));
+            let _ = select_if_unset(state, "postgresql", folder);
+            let manifest = state.paths.services.join("postgresql.toml");
+            match post::enable_service(&manifest, &state.paths.backups) {
+                Ok(true) => o.notes.push("Turned the PostgreSQL service on: it shows on the Dashboard and starts with Start all.".into()),
+                Ok(false) => {}
+                Err(e) => o.warnings.push(format!("Could not turn the service on in {}: {e}", manifest.display())),
+            }
+            o
+        }
         Tool::Composer => post::setup_composer(dest.parent().unwrap_or(dest)),
         Tool::Node => post::setup_node(dest),
         Tool::Nginx => {
@@ -407,6 +443,7 @@ fn proof_exe(tool: Tool) -> Option<&'static str> {
         Tool::Php => Some("php.exe"),
         Tool::Apache => Some("bin\\httpd.exe"),
         Tool::Mysql | Tool::Mariadb => Some("bin\\mysqld.exe"),
+        Tool::Postgresql => Some("bin\\postgres.exe"),
         Tool::Node => Some("node.exe"),
         Tool::Nginx => Some("nginx.exe"),
         Tool::Redis => Some("redis-server.exe"),
@@ -567,6 +604,7 @@ pub fn path_entry(state: &AppState, tool: Tool) -> CmdResult<(PathBuf, PathBuf)>
             (bin.join("nodejs").join(f), bin.join("nodejs"))
         }
         Tool::Mysql | Tool::Mariadb => (bin.join("mysql").join(pick("mysql", "bin\\mysqld.exe")?).join("bin"), bin.join("mysql")),
+        Tool::Postgresql => (bin.join("postgresql").join(pick("postgresql", "bin\\postgres.exe")?).join("bin"), bin.join("postgresql")),
         Tool::Composer => (bin.join("composer"), bin.join("composer")),
         _ => return Err(CmdError::invalid("this tool is not put on PATH by Kiln")),
     })

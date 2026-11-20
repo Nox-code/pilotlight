@@ -107,6 +107,12 @@
   const isKit = $derived(isLaravel && template !== 'laravel');
   const pkgOk = $derived(PACKAGE_RE.test(pkg.trim()));
 
+  const DATABASES: { id: NewSiteDatabase; label: string }[] = [
+    { id: 'sqlite', label: 'SQLite (a file in the project)' },
+    { id: 'mysql', label: 'MySQL' },
+    { id: 'pgsql', label: 'PostgreSQL' },
+  ];
+
   /** Mirrors gates_for in new_site.rs. */
   function gatesFor(t: NewSiteTemplate, db: NewSiteDatabase, assets: boolean): string[] {
     const g = ['all'];
@@ -125,26 +131,24 @@
 
   // the database is not the template's fault: its fix shows once the template is picked
   const templateBlock = (t: NewSiteTemplate) => reasonFor(gatesFor(t, 'sqlite', false).filter((g) => g !== 'sqlite' && g !== 'wpdb'));
-  const dbBlock = (db: NewSiteDatabase) => reasonFor([db]);
+  // a database option is greyed out only for a reason with no fix here (not installed, say);
+  // a stopped server stays pickable, so its Start button shows below
+  const dbBlock = (db: NewSiteDatabase) => failing([db]).find((c) => !c.fix);
   const assetsBlock = $derived(reasonFor(['assets']));
 
   // keep the choices on something that works when the checks change
   $effect(() => {
     if (!env) return;
     if (templateBlock(template)) template = TEMPLATES.find((t) => !templateBlock(t.id))?.id ?? 'blank';
-    if (isLaravel && dbBlock(database)) database = database === 'sqlite' ? 'mysql' : 'sqlite';
+    if (isLaravel && dbBlock(database)) database = DATABASES.find((d) => !dbBlock(d.id))?.id ?? 'sqlite';
     if (assetsBlock) buildAssets = false;
   });
 
   const gates = $derived(gatesFor(template, database, buildAssets));
   const blockers = $derived(failing(gates));
-  /** Problems and warnings that matter for what is picked, plus MySQL's for any Laravel template
-   * (so its fix shows even while the MySQL option is greyed out). */
-  const relevant = $derived(
-    (env?.checks ?? []).filter(
-      (c) => c.level !== 'ok' && (c.gates.some((g) => gates.includes(g)) || (isLaravel && c.gates.includes('mysql'))),
-    ),
-  );
+  /** Problems and warnings that matter for what is picked (a database with a fix stays pickable,
+   * so its fix shows once it is chosen). */
+  const relevant = $derived((env?.checks ?? []).filter((c) => c.level !== 'ok' && c.gates.some((g) => gates.includes(g))));
   const okChecks = $derived((env?.checks ?? []).filter((c) => c.level === 'ok' && c.gates.some((g) => gates.includes(g))));
   const canCreate = $derived(
     !!env && !checking && nameCheck?.level === 'ok' && blockers.length === 0 && !fixing && (template !== 'composer' || pkgOk),
@@ -158,7 +162,9 @@
         await api.setPrefs({ ...cfg.prefs, mysqlUser: loginUser.trim() || 'root', mysqlPassword: loginPassword });
         loginPassword = '';
       } else if (fix.kind === 'startMysql') {
-        await api.startDatabaseServer();
+        await api.startDatabaseServer('mysql');
+      } else if (fix.kind === 'startPostgres') {
+        await api.startDatabaseServer('postgresql');
       } else if (fix.kind === 'enableExtension') {
         await api.setPhpExtension(fix.folder, fix.name, true);
         toasts.push('success', `Enabled ${fix.name} in php.ini`);
@@ -305,8 +311,8 @@
       {#if isLaravel}
         <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
           <span class="text-sm text-muted">Database</span>
-          {#each [{ id: 'sqlite', label: 'SQLite (a file in the project)' }, { id: 'mysql', label: 'MySQL (creates a database)' }] as d (d.id)}
-            {@const block = dbBlock(d.id as NewSiteDatabase)}
+          {#each DATABASES as d (d.id)}
+            {@const block = dbBlock(d.id)}
             <label class="flex items-center gap-1.5 text-sm {block ? 'opacity-50' : ''}" title={block ? `${block.label}: ${block.detail}` : undefined}>
               <input type="radio" class="accent-accent" name="database" value={d.id} bind:group={database} disabled={!!block} />
               {d.label}
@@ -350,14 +356,16 @@
               {@const fix = c.fix}
               <Button size="sm" disabled={fixing !== null} onclick={() => applyFix(c, fix)}>
                 {fixing === c.id
-                  ? fix.kind === 'startMysql'
+                  ? fix.kind === 'startMysql' || fix.kind === 'startPostgres'
                     ? 'Starting...'
                     : 'Fixing...'
                   : fix.kind === 'enableExtension'
                     ? `Enable ${fix.name}`
                     : fix.kind === 'startMysql'
                       ? 'Start MySQL'
-                      : 'Create php.ini'}
+                      : fix.kind === 'startPostgres'
+                        ? 'Start PostgreSQL'
+                        : 'Create php.ini'}
               </Button>
             {/if}
           </div>

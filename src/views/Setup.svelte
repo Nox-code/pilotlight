@@ -29,7 +29,7 @@
   let queue = $state<Tool[]>([]);
   let busyRow = $state<Tool | null>(null);
 
-  const STACK: Tool[] = ['php', 'apache', 'nginx', 'mysql', 'mailpit', 'redis', 'memcached', 'composer', 'node', 'cloudflared'];
+  const STACK: Tool[] = ['php', 'apache', 'nginx', 'mysql', 'postgresql', 'mailpit', 'redis', 'memcached', 'composer', 'node', 'cloudflared'];
   const SYSTEM: Tool[] = ['vcredist', 'git', 'nvm'];
   /** Rows that also take a zip you downloaded yourself. */
   const FROM_ZIP: Tool[] = ['php', 'apache', 'nginx', 'mysql', 'node'];
@@ -295,7 +295,10 @@
           {#if t.tool === 'php' && t.installed.length}
             <Button variant="ghost" size="sm" onclick={() => nav.go('php')}>PHP page</Button>
           {/if}
-          {#if (t.tool === 'redis' || t.tool === 'memcached') && t.installed.length && services.list.find((s) => s.name === t.tool)?.enabled === false}
+          {#if (t.tool === 'mysql' || t.tool === 'postgresql') && t.installed.length}
+            <Button variant="ghost" size="sm" onclick={() => nav.go('databases')}>Databases page</Button>
+          {/if}
+          {#if (t.tool === 'redis' || t.tool === 'memcached' || t.tool === 'postgresql') && t.installed.length && services.list.find((s) => s.name === t.tool)?.enabled === false}
             <Button
               size="sm"
               title="Its service is off, so it is not on the Dashboard and Start all skips it"

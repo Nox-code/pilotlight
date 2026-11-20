@@ -331,13 +331,14 @@ export interface ApacheIncludeStatus {
 // ---- new site ----
 
 export type NewSiteTemplate = 'blank' | 'laravel' | 'react' | 'vue' | 'livewire' | 'wordpress' | 'symfony' | 'composer';
-export type NewSiteDatabase = 'sqlite' | 'mysql';
+export type NewSiteDatabase = 'sqlite' | 'mysql' | 'pgsql';
 
 export type NewSiteFix =
   | { kind: 'enableExtension'; folder: string; name: string }
   | { kind: 'createPhpIni'; folder: string }
   | { kind: 'mysqlLogin'; user: string }
-  | { kind: 'startMysql' };
+  | { kind: 'startMysql' }
+  | { kind: 'startPostgres' };
 
 export type DbServerState = 'noServer' | 'stopped' | 'unreachable' | 'login' | 'ok';
 
@@ -346,7 +347,7 @@ export interface DbServer {
   detail: string;
   port: number;
   user: string;
-  /** "MariaDB 12.3.3" or "MySQL 8.3.0" once it answered. */
+  /** "MariaDB 12.3.3", "MySQL 8.3.0" or "PostgreSQL 18.7" once it answered. */
   version: string | null;
   /** It answers, but Kiln's own service is not running: another server owns the port. */
   external: boolean;
@@ -371,12 +372,19 @@ export interface SiteDb {
   problem: string | null;
 }
 
+/** Which database server: MySQL/MariaDB or PostgreSQL. */
+export type DbEngine = 'mysql' | 'postgresql';
+
 export interface DatabasesState {
+  /** The server this state describes. */
+  engine: DbEngine;
+  /** The servers the stack has, MySQL first. */
+  engines: DbEngine[];
   server: DbServer;
   databases: DbInfo[];
   sites: SiteDb[];
   backupsDir: string;
-  /** Newest first. */
+  /** This server's backups, newest first. */
   backups: DbBackupFile[];
   backupKeep: number;
 }
@@ -541,6 +549,8 @@ export type DbBackupKind = 'manual' | 'auto' | 'beforeRestore' | 'beforeDrop';
 export interface DbBackupFile {
   file: string;
   path: string;
+  /** The server it was dumped from (`.pg.sql` files are PostgreSQL's). */
+  engine: DbEngine;
   database: string;
   kind: DbBackupKind;
   /** `YYYY-MM-DD HH:MM:SS`, local. */
@@ -754,7 +764,7 @@ export interface ActionTarget {
 
 // ---- setup / installs ---------------------------------------------------------------------
 
-export type Tool = 'php' | 'apache' | 'nginx' | 'mysql' | 'mariadb' | 'mailpit' | 'cloudflared' | 'redis' | 'memcached' | 'composer' | 'node' | 'nvm' | 'git' | 'vcredist';
+export type Tool = 'php' | 'apache' | 'nginx' | 'mysql' | 'mariadb' | 'postgresql' | 'mailpit' | 'cloudflared' | 'redis' | 'memcached' | 'composer' | 'node' | 'nvm' | 'git' | 'vcredist';
 
 export interface PathTool {
   path: string;

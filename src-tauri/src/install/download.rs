@@ -36,6 +36,16 @@ pub fn get_text(url: &str) -> Result<String, CmdError> {
     resp.body_mut().with_config().limit(16 * 1024 * 1024).read_to_string().map_err(|e| http_err(url, e))
 }
 
+/// HEAD request: `Ok(Some(size))` when the URL serves a file, `Ok(None)` on 403/404 (S3
+/// answers 403 for keys that do not exist), an error when the server cannot be reached.
+pub fn head_size(url: &str) -> Result<Option<u64>, CmdError> {
+    match agent(Duration::from_secs(30)).head(url).call() {
+        Ok(resp) => Ok(Some(resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse().ok()).unwrap_or(0))),
+        Err(ureq::Error::StatusCode(403 | 404)) => Ok(None),
+        Err(e) => Err(http_err(url, e)),
+    }
+}
+
 /// What the finished file must hash to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Expect {

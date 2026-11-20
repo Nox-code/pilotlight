@@ -1,6 +1,6 @@
 [package]
 name = "kiln"
-version = "0.26.0"
+version = "0.27.0"
 description = "Local PHP dev stack manager"
 edition = "2021"
 
