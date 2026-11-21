@@ -536,6 +536,24 @@ pub struct DatabasesState {
     pub backups: Vec<DbBackupFile>,
     /// Automatic backups keep this many per database.
     pub backup_keep: u32,
+    /// Database tools Kiln can open on this server.
+    pub tools: DbTools,
+}
+
+/// The database tools on this PC (Setup installs them).
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DbTools {
+    /// Adminer is installed and served at this address (`http://adminer.test/`).
+    pub adminer: Option<String>,
+    /// Why Adminer cannot open yet, when it cannot.
+    pub adminer_problem: Option<String>,
+    /// What fixes `adminer_problem`: `apply` (Sites page Apply: vhost and hosts line) or
+    /// `start` (start the web server).
+    pub adminer_fix: Option<String>,
+    /// The service that serves the sites (`apache` or `nginx`), for the `start` fix.
+    pub web_server: String,
+    pub dbeaver: bool,
 }
 
 /// One thing checked before a site is shared.
@@ -968,6 +986,9 @@ pub enum Tool {
     Nvm,
     Git,
     Vcredist,
+    Heidisql,
+    Adminer,
+    Dbeaver,
 }
 
 /// Where a tool found on PATH comes from.

@@ -1,0 +1,61 @@
+{
+ "tag_name": "v12.22",
+ "name": "HeidiSQL v12.22",
+ "body": "",
+ "assets": [
+  {
+   "name": "build-gtk2-v12.22.tgz",
+   "size": 7403723,
+   "digest": "sha256:6d555bd10f0362f74a625325f99c1a0d779f746a173a43c7e42e8a9e75bca77a",
+   "browser_download_url": "https://github.com/HeidiSQL/HeidiSQL/releases/download/v12.22/build-gtk2-v12.22.tgz"
+  },
+  {
+   "name": "build-qt5-v12.22.tgz",
+   "size": 7344157,
+   "digest": "sha256:9625ed8cb62b23b2a5138242f10cb641379f73fa2073f54ef56a56452449ce8d",
+   "browser_download_url": "https://github.com/HeidiSQL/HeidiSQL/releases/download/v12.22/build-qt5-v12.22.tgz"
+  },
+  {
+   "name": "build-qt6-arm64-v12.22.tgz",
+   "size": 7301879,
+   "digest": "sha256:7d7db3284653ddc2d899fb41e54c15a9a9382b8ef808956b1188bb7f8ac9b021",
+   "browser_download_url": "https://github.com/HeidiSQL/HeidiSQL/releases/download/v12.22/build-qt6-arm64-v12.22.tgz"
+  },
+  {
+   "name": "build-qt6-v12.22.tgz",
+   "size": 7344765,
+   "digest": "sha256:4ac33af44f36b581e395674dda5cff38eb0f7a388d3d046dbe7c84bd734c7cd5",
+   "browser_download_url": "https://github.com/HeidiSQL/HeidiSQL/releases/download/v12.22/build-qt6-v12.22.tgz"
+  },
+  {
+   "name": "heidisql-12.22-1.x86_64.rpm",
+   "size": 7263699,
+   "digest": "sha256:1fa03de7fa850cc198fd4044aa8ce7cbd488fd01d683c147b78b33f6b142d11d",
+   "browser_download_url": "https://github.com/HeidiSQL/HeidiSQL/releases/download/v12.22/heidisql-12.22-1.x86_64.rpm"
+  },
+  {
+   "name": "HeidiSQL_12.22.0.7382_Setup.exe",
+   "size": 17885848,
+   "digest": "sha256:468055814dcedc057821f2692d28cfdde181332265240538b9acb320cae49904",
+   "browser_download_url": "https://github.com/HeidiSQL/HeidiSQL/releases/download/v12.22/HeidiSQL_12.22.0.7382_Setup.exe"
+  },
+  {
+   "name": "HeidiSQL_12.22_64_Portable.zip",
+   "size": 29903115,
+   "digest": "sha256:7b36821fa3e16cc37b511d41747efa4c8b980d1e3fa937e52c5931bcc4ee79b4",
+   "browser_download_url": "https://github.com/HeidiSQL/HeidiSQL/releases/download/v12.22/HeidiSQL_12.22_64_Portable.zip"
+  },
+  {
+   "name": "heidisql_12.22_amd64.deb",
+   "size": 7307976,
+   "digest": "sha256:d4519c1576b12ef9a5e7d524cf5a430289a8b0e1f75ee5876228dc887e5e2e15",
+   "browser_download_url": "https://github.com/HeidiSQL/HeidiSQL/releases/download/v12.22/heidisql_12.22_amd64.deb"
+  },
+  {
+   "name": "heidisql_12.22_macos_app.zip",
+   "size": 21301510,
+   "digest": "sha256:f93137b1658c17dacb9eee8ed20ff0be79578076ee91c6ef140dc9a2ba9617ed",
+   "browser_download_url": "https://github.com/HeidiSQL/HeidiSQL/releases/download/v12.22/heidisql_12.22_macos_app.zip"
+  }
+ ]
+}

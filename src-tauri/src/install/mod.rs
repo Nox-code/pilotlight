@@ -105,7 +105,9 @@ fn fetch(tool: Tool) -> CmdResult<Vec<Pkg>> {
                 Ok(out)
             })
         }
-        Tool::Nvm | Tool::Git | Tool::Vcredist => Ok(Vec::new()),
+        Tool::Heidisql => catalog::heidisql_release(&get(catalog::HEIDISQL_INDEX)?),
+        Tool::Adminer => catalog::adminer_release(&get(catalog::ADMINER_INDEX)?),
+        Tool::Nvm | Tool::Git | Tool::Vcredist | Tool::Dbeaver => Ok(Vec::new()),
     };
     parsed.map_err(CmdError::Io)
 }
@@ -163,6 +165,9 @@ fn target(root: &Path, p: &Pkg) -> PathBuf {
 fn installed_marker(root: &Path, p: &Pkg) -> PathBuf {
     match p.tool {
         Tool::Mailpit => target(root, p).join("mailpit.exe"),
+        Tool::Heidisql => target(root, p).join("heidisql.exe"),
+        // Kiln's index.php, not adminer.php: installing again rewrites a lost one
+        Tool::Adminer => target(root, p).with_file_name("index.php"),
         _ => target(root, p),
     }
 }
@@ -271,7 +276,7 @@ pub fn install(state: &AppState, tool: Tool, version: Option<String>, emit: &dyn
     CANCEL.store(false, Ordering::SeqCst);
     let run = Run { tool, emit };
     let result = match tool {
-        Tool::Nvm | Tool::Git | Tool::Vcredist => winget(&run, tool),
+        Tool::Nvm | Tool::Git | Tool::Vcredist | Tool::Dbeaver => winget(&run, tool),
         _ => install_pkg(state, &run, tool, version),
     };
     RUNNING.store(false, Ordering::SeqCst);
@@ -393,6 +398,23 @@ fn configure(state: &AppState, run: &Run, tool: Tool, dest: &Path, folder: &str,
             o
         }
         Tool::Composer => post::setup_composer(dest.parent().unwrap_or(dest)),
+        Tool::Heidisql => post::Outcome {
+            notes: vec!["Opens from the Databases page with Kiln's MySQL login. Portable: its saved sessions stay in bin\\heidisql.".into()],
+            warnings: Vec::new(),
+        },
+        Tool::Adminer => {
+            let mut o = post::setup_adminer(dest.parent().unwrap_or(dest), &state.paths.backups);
+            // the vhost is written now; the hosts line waits for the Sites page's Apply (UAC)
+            match crate::ops::sites::sync_vhosts(state) {
+                Ok(()) => {
+                    if let Some(url) = crate::ops::sites::adminer_url(state) {
+                        o.notes.push(format!("Served at {url}. Apply on the Sites page adds it to the hosts file."));
+                    }
+                }
+                Err(e) => o.warnings.push(format!("Could not write Adminer's site file: {e}")),
+            }
+            o
+        }
         Tool::Node => post::setup_node(dest),
         Tool::Nginx => {
             let o = post::setup_nginx(dest, &root, &state.paths.backups);
@@ -540,6 +562,7 @@ pub fn winget_id(tool: Tool) -> Option<&'static str> {
         Tool::Git => Some("Git.Git"),
         Tool::Nvm => Some("CoreyButler.NVMforWindows"),
         Tool::Vcredist => Some("Microsoft.VCRedist.2015+.x64"),
+        Tool::Dbeaver => Some("DBeaver.DBeaver.Community"),
         _ => None,
     }
 }
@@ -577,6 +600,7 @@ fn winget(run: &Run, tool: Tool) -> CmdResult<InstallReport> {
     match tool {
         Tool::Nvm => notes.push("Open a new terminal and run `nvm install lts` then `nvm use lts`; Kiln picks up the active Node.".into()),
         Tool::Git => notes.push("New terminals (and Kiln's) have git on PATH.".into()),
+        Tool::Dbeaver => notes.push("Open it from the Databases page to connect to Kiln's MySQL or PostgreSQL.".into()),
         _ => {}
     }
     Ok(InstallReport { tool, version: String::new(), path: String::new(), notes, warnings: Vec::new() })

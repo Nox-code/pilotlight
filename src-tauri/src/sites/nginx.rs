@@ -58,6 +58,13 @@ pub fn render_site(domain: &str, doc_root: &Path, port: u16, ssl: Option<(&Path,
     out
 }
 
+/// A tool Kiln serves for this PC only, such as Adminer (pure): local addresses only.
+pub fn render_tool(domain: &str, doc_root: &Path, port: u16) -> String {
+    let block = server(&port.to_string(), domain, &fwd(doc_root), false, None);
+    let local = "    allow 127.0.0.1;\r\n    allow ::1;\r\n    deny all;\r\n";
+    format!("{MARKER}\r\n\r\n{}", block.replacen("    charset utf-8;\r\n", &format!("    charset utf-8;\r\n{local}"), 1))
+}
+
 /// The catch-all: unknown names and http://localhost serve the sites folder itself (pure).
 pub fn render_default(www: &Path, port: u16) -> String {
     format!("{MARKER}\r\n\r\n{}", server(&format!("{port} default_server"), "localhost _", &fwd(www), false, None))

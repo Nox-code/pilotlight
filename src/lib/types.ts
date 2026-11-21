@@ -387,6 +387,21 @@ export interface DatabasesState {
   /** This server's backups, newest first. */
   backups: DbBackupFile[];
   backupKeep: number;
+  /** Database tools Kiln can open on this server. */
+  tools: DbTools;
+}
+
+/** The database tools on this PC (Setup installs them). */
+export interface DbTools {
+  /** Adminer is installed and served here (http://adminer.test/). */
+  adminer: string | null;
+  /** Why Adminer cannot open yet. */
+  adminerProblem: string | null;
+  /** What fixes adminerProblem: Apply on the Sites page, or start the web server. */
+  adminerFix: 'apply' | 'start' | null;
+  /** The service that serves the sites. */
+  webServer: string;
+  dbeaver: boolean;
 }
 
 export type ShareProvider = 'cloudflared' | 'ngrok';
@@ -764,7 +779,7 @@ export interface ActionTarget {
 
 // ---- setup / installs ---------------------------------------------------------------------
 
-export type Tool = 'php' | 'apache' | 'nginx' | 'mysql' | 'mariadb' | 'postgresql' | 'mailpit' | 'cloudflared' | 'redis' | 'memcached' | 'composer' | 'node' | 'nvm' | 'git' | 'vcredist';
+export type Tool = 'php' | 'apache' | 'nginx' | 'mysql' | 'mariadb' | 'postgresql' | 'mailpit' | 'cloudflared' | 'redis' | 'memcached' | 'composer' | 'node' | 'nvm' | 'git' | 'vcredist' | 'heidisql' | 'adminer' | 'dbeaver';
 
 export interface PathTool {
   path: string;

@@ -114,6 +114,28 @@ pub fn found(state: &AppState) -> Vec<Found> {
     sites::scan(&sites_dir(state), &tld(state))
 }
 
+/// Kiln's own tools served as sites for this PC only: Adminer at `adminer.<tld>` once
+/// `bindminer\index.php` exists. A site folder with the same name wins (the tool is left out).
+/// Not in the Sites list, never shared.
+pub fn tool_sites(state: &AppState, list: &[Found]) -> Vec<Found> {
+    let dir = state.root().join("bin").join("adminer");
+    if !dir.join("index.php").is_file() || !dir.join("adminer.php").is_file() {
+        return Vec::new();
+    }
+    let domain = format!("adminer.{}", tld(state));
+    if list.iter().any(|f| f.domain == domain) {
+        return Vec::new();
+    }
+    vec![Found { name: "adminer".into(), domain, path: dir.clone(), doc_root: dir, laravel: false }]
+}
+
+/// `http://adminer.<tld>[:port]/` when Adminer is served (see [`tool_sites`]).
+pub fn adminer_url(state: &AppState) -> Option<String> {
+    let t = tool_sites(state, &found(state)).into_iter().next()?;
+    let port = web_port(state);
+    Some(if port == 80 { format!("http://{}/", t.domain) } else { format!("http://{}:{port}/", t.domain) })
+}
+
 /// Log viewer sources of every Laravel site.
 pub fn log_sources(state: &AppState) -> Vec<crate::types::LogSource> {
     found(state).iter().filter(|s| s.laravel).flat_map(sites::laravel_logs).collect()
@@ -147,7 +169,11 @@ fn desired(state: &AppState, list: &[Found]) -> (PathBuf, Vec<(String, String)>)
     if web_server(state) == "nginx" {
         // Nginx: every site gets a server block (per-site PHP is Apache-only)
         let ssl_nginx = |f: &Found| ca.as_ref().and_then(|ca| sites::certs::site_cert(ca, &f.domain).map_err(|e| eprintln!("kiln: {e}")).ok());
-        return (sites::nginx::conf_dir(&root), sites::nginx::desired(list, &sites_dir(state), web_port(state), &ssl_nginx));
+        let mut want = sites::nginx::desired(list, &sites_dir(state), web_port(state), &ssl_nginx);
+        for t in tool_sites(state, list) {
+            want.push((sites::vhost_file_name(&t.domain), sites::nginx::render_tool(&t.domain, &t.doc_root, web_port(state))));
+        }
+        return (sites::nginx::conf_dir(&root), want);
     }
     // Laragon already serves the sites it made vhosts for: only add ours when the site needs its
     // own PHP or Kiln's certificates (ours sorts first, so it wins)
@@ -161,12 +187,20 @@ fn desired(state: &AppState, list: &[Found]) -> (PathBuf, Vec<(String, String)>)
         let listen = !apache_main_config(state).and_then(|m| std::fs::read_to_string(m).ok()).is_some_and(|c| sites::listens_443(&c));
         want.insert(0, (sites::SSL_BASE_FILE.to_string(), sites::render_ssl_base(listen)));
     }
+    let tools = tool_sites(state, list);
+    // without a site, a tool's vhost would be the first one and so answer http://localhost
+    if mode == Mode::Standalone && todo.is_empty() && !tools.is_empty() {
+        want.insert(0, (sites::DEFAULT_VHOST_FILE.to_string(), sites::render_default(&sites_dir(state), apache_port(state))));
+    }
+    for t in tools {
+        want.push((sites::vhost_file_name(&t.domain), sites::render_tool_vhost(&t.domain, &t.doc_root, apache_port(state))));
+    }
     (dir, want)
 }
 
 /// Writes the site files the current settings call for and restarts the web server if it is
 /// running and something changed.
-fn sync_vhosts(state: &AppState) -> CmdResult<()> {
+pub fn sync_vhosts(state: &AppState) -> CmdResult<()> {
     let list = found(state);
     let (vdir, want) = desired(state, &list);
     let plan = sites::plan_vhosts(&vdir, &want);
@@ -312,7 +346,8 @@ pub fn status(state: &AppState) -> SitesState {
             }
         })
         .collect::<Vec<_>>();
-    let hosts_missing = sites.iter().filter(|s| !s.hosts).map(|s| s.domain.clone()).collect();
+    let mut hosts_missing: Vec<String> = sites.iter().filter(|s| !s.hosts).map(|s| s.domain.clone()).collect();
+    hosts_missing.extend(tool_sites(state, &list).into_iter().map(|t| t.domain).filter(|d| !mapped.contains(d)));
     let https = state.cfg().prefs.sites_https;
     let ca_trusted = if https { https_ca(state).map(|ca| sites::certs::is_trusted(&ca)) } else { None };
     SitesState {
@@ -354,7 +389,8 @@ pub fn apply(state: &AppState) -> CmdResult<SitesApplyReport> {
 
     // Apache in standalone mode only needs the line once there are sites; Nginx always does
     // (its default server comes from Kiln's folder too)
-    if web_server(state) == "nginx" || (state.mode() == Mode::Standalone && !list.is_empty()) {
+    let tools = tool_sites(state, &list);
+    if web_server(state) == "nginx" || (state.mode() == Mode::Standalone && !(list.is_empty() && tools.is_empty())) {
         match ensure_include(state) {
             Ok(changed) => config_changed |= changed,
             Err(e) => warnings.push(format!("could not add the include line: {e}")),
@@ -363,7 +399,7 @@ pub fn apply(state: &AppState) -> CmdResult<SitesApplyReport> {
 
     let hosts_path = hosts::hosts_path();
     let current = std::fs::read(&hosts_path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-    let domains: Vec<String> = list.iter().map(|s| s.domain.clone()).collect();
+    let domains: Vec<String> = list.iter().chain(&tools).map(|s| s.domain.clone()).collect();
     let wanted = hosts::render(&current, &domains);
     let mut hosts_updated = false;
     if wanted != current {

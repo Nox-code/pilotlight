@@ -96,6 +96,18 @@ fn status(tool: Tool, label: &str, purpose: &str, install: &str) -> ToolStatus {
     }
 }
 
+/// DBeaver Community where winget (per user or machine-wide) or its own installer puts it.
+pub fn dbeaver_exe() -> Option<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for var in ["LOCALAPPDATA", "ProgramFiles"] {
+        if let Some(d) = fresh::var(var) {
+            dirs.push(Path::new(&d).join("DBeaver"));
+            dirs.push(Path::new(&d).join("Programs").join("DBeaver"));
+        }
+    }
+    dirs.into_iter().map(|d| d.join("dbeaver.exe")).find(|p| p.is_file())
+}
+
 /// The Kiln-managed Node folder in use under `source` (`auto`, `system`, `kiln`), or `None`
 /// when processes should use whatever PATH has (pure apart from the listing).
 pub fn node_effective(root: &Path, selected: Option<&str>, source: &str, system: bool) -> Option<PathBuf> {
@@ -252,6 +264,40 @@ pub fn tools(c: &Ctx) -> Vec<ToolStatus> {
         s.health = if s.installed.is_empty() { ToolHealth::Optional } else { ToolHealth::Ok };
         out.push(s);
     }
+
+    // Database tools (optional): HeidiSQL and Adminer into bin, DBeaver through winget
+    let mut s = status(Tool::Heidisql, "HeidiSQL", "Desktop database client (MySQL / MariaDB)", dl);
+    s.health = ToolHealth::Optional;
+    if bin.join("heidisql").join("heidisql.exe").is_file() {
+        s.installed = vec!["heidisql.exe".into()];
+        s.health = ToolHealth::Ok;
+    }
+    out.push(s);
+
+    let mut s = status(Tool::Adminer, "Adminer", "Database manager in the browser (MySQL and PostgreSQL), for this PC only", dl);
+    s.health = ToolHealth::Optional;
+    let adminer = bin.join("adminer");
+    match (adminer.join("adminer.php").is_file(), adminer.join("index.php").is_file()) {
+        (true, true) => {
+            s.installed = vec!["adminer.php".into()];
+            s.health = ToolHealth::Ok;
+        }
+        (true, false) => {
+            s.installed = vec!["adminer.php".into()];
+            s.health = ToolHealth::Warn;
+            s.note = Some("Kiln's index.php is missing from bin\\adminer, so it is not served. Install it again.".into());
+        }
+        _ => {}
+    }
+    out.push(s);
+
+    let mut s = status(Tool::Dbeaver, "DBeaver", "Desktop database client for MySQL, PostgreSQL and more", wg);
+    s.health = ToolHealth::Optional;
+    if let Some(p) = dbeaver_exe() {
+        s.health = ToolHealth::Ok;
+        s.on_path = Some(PathTool { path: p.to_string_lossy().into_owned(), version: None, source: "system".into() });
+    }
+    out.push(s);
 
     // Composer
     let mut s = status(Tool::Composer, "Composer", "PHP package manager", dl);

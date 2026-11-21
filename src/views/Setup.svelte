@@ -31,10 +31,11 @@
 
   const STACK: Tool[] = ['php', 'apache', 'nginx', 'mysql', 'postgresql', 'mailpit', 'redis', 'memcached', 'composer', 'node', 'cloudflared'];
   const SYSTEM: Tool[] = ['vcredist', 'git', 'nvm'];
+  const DB_TOOLS: Tool[] = ['heidisql', 'adminer', 'dbeaver'];
   /** Rows that also take a zip you downloaded yourself. */
   const FROM_ZIP: Tool[] = ['php', 'apache', 'nginx', 'mysql', 'node'];
   /** One copy only (no version folders): nothing to add once installed. */
-  const SINGLE: Tool[] = ['mailpit', 'composer', 'cloudflared'];
+  const SINGLE: Tool[] = ['mailpit', 'composer', 'cloudflared', 'heidisql', 'adminer'];
 
   const byTool = $derived(new Map((st?.tools ?? []).map((t) => [t.tool, t])));
   const required = $derived((st?.tools ?? []).filter((t) => t.health !== 'optional' && !(t.tool === 'nvm' || t.tool === 'git')));
@@ -295,7 +296,7 @@
           {#if t.tool === 'php' && t.installed.length}
             <Button variant="ghost" size="sm" onclick={() => nav.go('php')}>PHP page</Button>
           {/if}
-          {#if (t.tool === 'mysql' || t.tool === 'postgresql') && t.installed.length}
+          {#if ((t.tool === 'mysql' || t.tool === 'postgresql' || t.tool === 'heidisql' || t.tool === 'adminer') && t.installed.length) || (t.tool === 'dbeaver' && t.health === 'ok')}
             <Button variant="ghost" size="sm" onclick={() => nav.go('databases')}>Databases page</Button>
           {/if}
           {#if (t.tool === 'redis' || t.tool === 'memcached' || t.tool === 'postgresql') && t.installed.length && services.list.find((s) => s.name === t.tool)?.enabled === false}
@@ -458,6 +459,17 @@
       {/if}
       <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card">
         {#each STACK as id (id)}
+          {@const t = byTool.get(id)}
+          {#if t}{@render row(t)}{/if}
+        {/each}
+      </ul>
+    </section>
+
+    <section aria-labelledby="setup-db-tools">
+      <h2 id="setup-db-tools" class="mb-1 text-lg">Database tools</h2>
+      <p class="mb-2 text-sm text-muted">Optional. They open from the Databases page, logged in to Kiln's servers.</p>
+      <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card">
+        {#each DB_TOOLS as id (id)}
           {@const t = byTool.get(id)}
           {#if t}{@render row(t)}{/if}
         {/each}

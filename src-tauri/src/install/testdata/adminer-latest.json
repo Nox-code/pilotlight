@@ -1,0 +1,43 @@
+{
+ "tag_name": "v6.3.1",
+ "name": "",
+ "body": "",
+ "assets": [
+  {
+   "name": "adminer-6.3.1-en.php",
+   "size": 434964,
+   "digest": "sha256:edf3afcf58db7d8b41edff76ec1664de7a20fa1878cab3d05357724283bf6216",
+   "browser_download_url": "https://github.com/vrana/adminer/releases/download/v6.3.1/adminer-6.3.1-en.php"
+  },
+  {
+   "name": "adminer-6.3.1-mysql-en.php",
+   "size": 296923,
+   "digest": "sha256:5b6b64ea923f731871bef02cb69143392d91262056c37124b45cb5101ba12fd4",
+   "browser_download_url": "https://github.com/vrana/adminer/releases/download/v6.3.1/adminer-6.3.1-mysql-en.php"
+  },
+  {
+   "name": "adminer-6.3.1-mysql.php",
+   "size": 443560,
+   "digest": "sha256:97fdb49c3e941636fe4b0559b2b042de3ac105dff0daafec3c255cd6bd81d4b6",
+   "browser_download_url": "https://github.com/vrana/adminer/releases/download/v6.3.1/adminer-6.3.1-mysql.php"
+  },
+  {
+   "name": "adminer-6.3.1.php",
+   "size": 586294,
+   "digest": "sha256:a9aed04e4e68c4e46283804a69ee70cad4fbf23203b46470b760868b2fd9bd76",
+   "browser_download_url": "https://github.com/vrana/adminer/releases/download/v6.3.1/adminer-6.3.1.php"
+  },
+  {
+   "name": "adminer-6.3.1.zip",
+   "size": 1218232,
+   "digest": "sha256:411fe889fc87e493a6c99aecd0ed0e5a482bd72b7cec614b40b66a065cf6396a",
+   "browser_download_url": "https://github.com/vrana/adminer/releases/download/v6.3.1/adminer-6.3.1.zip"
+  },
+  {
+   "name": "editor-6.3.1.php",
+   "size": 345798,
+   "digest": "sha256:e392b474908a08b858afe7fd29504f6a818f9e5b9af6d4c15665e17c733e00b3",
+   "browser_download_url": "https://github.com/vrana/adminer/releases/download/v6.3.1/editor-6.3.1.php"
+  }
+ ]
+}

@@ -301,6 +301,8 @@ pub fn run() {
             commands::qr_svg,
             commands::start_database_server,
             commands::open_heidisql,
+            commands::open_adminer,
+            commands::open_dbeaver,
             commands::new_site_preflight,
             commands::check_site_name,
             commands::create_site,

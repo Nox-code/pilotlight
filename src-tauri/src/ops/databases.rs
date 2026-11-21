@@ -13,7 +13,7 @@ use crate::ops::new_site::{capture_split, capture_split_input};
 use crate::ops::postgres::{self, PgConn};
 use crate::ops::{lifecycle, mysql, sites as site_ops, win_path};
 use crate::state::AppState;
-use crate::types::{DatabasesState, DbBackup, DbBackupFile, DbEngine, DbInfo, DbServer, DbServerState, RestoreResult, ServiceState, SiteDb};
+use crate::types::{DatabasesState, DbBackup, DbTools, DbBackupFile, DbEngine, DbInfo, DbServer, DbServerState, RestoreResult, ServiceState, SiteDb};
 
 /// Shown, never dropped.
 pub const SYSTEM_DBS: &[&str] = &["information_schema", "mysql", "performance_schema", "sys"];
@@ -500,7 +500,7 @@ pub fn status(state: &AppState, engine: DbEngine) -> DatabasesState {
         server.detail = format!("{}. Listing the databases failed: {e}", server.detail);
     }
     let backups = list_backups(state).into_iter().filter(|b| b.engine == engine).collect();
-    DatabasesState { engine, engines: engines(state), server, databases, sites, backups_dir, backups, backup_keep: state.cfg().prefs.db_backup_keep.max(1) }
+    DatabasesState { engine, engines: engines(state), server, databases, sites, backups_dir, backups, backup_keep: state.cfg().prefs.db_backup_keep.max(1), tools: tools(state) }
 }
 
 fn connect(state: &AppState, engine: DbEngine) -> CmdResult<Server> {
@@ -910,6 +910,120 @@ pub fn start_server(state: &AppState, engine: DbEngine) -> CmdResult<()> {
     }
 }
 
+// ---- Adminer and DBeaver ------------------------------------------------------------------
+
+/// The database tools Kiln can open, and what stops Adminer from opening yet.
+pub fn tools(state: &AppState) -> DbTools {
+    let mut t = DbTools { dbeaver: crate::install::detect::dbeaver_exe().is_some(), web_server: site_ops::web_server(state).into(), ..Default::default() };
+    let Some(url) = site_ops::adminer_url(state) else {
+        return t;
+    };
+    let web = site_ops::web_server(state);
+    let label = site_ops::web_label(state);
+    let domain = format!("adminer.{}", site_ops::tld(state));
+    let hosts = std::fs::read(crate::sites::hosts::hosts_path()).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    if !state.resolved().iter().any(|s| s.name == web) {
+        t.adminer_problem = Some(format!("Adminer runs in {label}, which is not installed. Install it on the Setup page."));
+    } else if !crate::sites::hosts::mapped(&hosts).contains(&domain) {
+        t.adminer_problem = Some(format!("{domain} is not in the hosts file yet. Apply adds it (Windows asks first)."));
+        t.adminer_fix = Some("apply".into());
+    } else if state.supervisor.status(web).state != ServiceState::Running {
+        t.adminer_problem = Some(format!("{label} is stopped, and Adminer runs in it."));
+        t.adminer_fix = Some("start".into());
+    }
+    t.adminer = Some(url);
+    t
+}
+
+/// Percent-encodes everything but unreserved characters (pure).
+fn enc(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// The Adminer address that opens `engine`'s server (pure). With no password (Kiln's own
+/// servers), Kiln's index.php logs in from the link; otherwise Adminer's login form opens
+/// filled in except the password, which never goes in a link.
+pub fn adminer_link(base: &str, engine: DbEngine, port: u16, user: &str, has_password: bool, database: Option<&str>) -> String {
+    let driver = match engine {
+        DbEngine::Mysql => "server",
+        DbEngine::Postgresql => "pgsql",
+    };
+    let host = format!("127.0.0.1:{port}");
+    let mut url = if has_password {
+        format!("{base}?{driver}={}&username={}", enc(&host), enc(user))
+    } else {
+        format!("{base}?kiln={driver}&host={}&user={}", enc(&host), enc(user))
+    };
+    if let Some(db) = database {
+        url += &format!("&db={}", enc(db));
+    }
+    url
+}
+
+/// Opens Adminer in the browser on `engine`'s server (and one database). Writes Adminer's
+/// site file first if it is missing.
+pub fn open_adminer(state: &AppState, engine: DbEngine, database: Option<&str>) -> CmdResult<()> {
+    let t = tools(state);
+    let base = t.adminer.ok_or_else(|| CmdError::not_found("Adminer is not installed; install it on the Setup page"))?;
+    if let Some(p) = t.adminer_problem {
+        return Err(CmdError::invalid(p));
+    }
+    site_ops::sync_vhosts(state)?;
+    let url = match engine {
+        DbEngine::Mysql => {
+            let (_, port) = mysql::client(state).ok_or_else(|| CmdError::not_found("no MySQL service is configured"))?;
+            let (user, password) = mysql::login(state);
+            adminer_link(&base, engine, port, &user, !password.is_empty(), database)
+        }
+        DbEngine::Postgresql => {
+            let (_, port) = postgres::client(state).ok_or_else(|| CmdError::not_found("no PostgreSQL is installed"))?;
+            adminer_link(&base, engine, port, postgres::USER, false, database)
+        }
+    };
+    let explorer = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from).join("explorer.exe");
+    Command::new(explorer).arg(&url).spawn().map_err(|e| CmdError::win32(format!("cannot open {url}: {e}")))?;
+    Ok(())
+}
+
+/// DBeaver's `-con` connection spec for a temporary connection (pure). DBeaver takes a driver
+/// name or id; the password is on its command line like HeidiSQL's, and left off when empty.
+pub fn dbeaver_args(driver: &str, port: u16, (user, password): (&str, &str), database: Option<&str>) -> Vec<String> {
+    let mut spec = vec![format!("driver={driver}"), "host=127.0.0.1".into(), format!("port={port}"), format!("user={user}")];
+    if !password.is_empty() {
+        spec.push(format!("password={password}"));
+    }
+    if let Some(db) = database {
+        spec.push(format!("database={db}"));
+    }
+    spec.push(format!("name=Kiln {driver}"));
+    spec.push("connect=true".into());
+    vec!["-nosplash".into(), "-bringToFront".into(), "-con".into(), spec.join("|")]
+}
+
+/// Opens DBeaver connected to `engine`'s server.
+pub fn open_dbeaver(state: &AppState, engine: DbEngine, database: Option<&str>) -> CmdResult<()> {
+    let exe = crate::install::detect::dbeaver_exe().ok_or_else(|| CmdError::not_found("DBeaver is not installed; install it on the Setup page"))?;
+    let args = match engine {
+        DbEngine::Mysql => {
+            let (client, port) = mysql::client(state).ok_or_else(|| CmdError::not_found("no MySQL service is configured"))?;
+            let mariadb = client.to_string_lossy().to_ascii_lowercase().contains("mariadb");
+            let (user, password) = mysql::login(state);
+            dbeaver_args(if mariadb { "MariaDB" } else { "MySQL" }, port, (&user, &password), database)
+        }
+        DbEngine::Postgresql => {
+            let (_, port) = postgres::client(state).ok_or_else(|| CmdError::not_found("no PostgreSQL is installed"))?;
+            dbeaver_args("PostgreSQL", port, (postgres::USER, ""), database)
+        }
+    };
+    let mut c = Command::new(&exe);
+    c.args(args);
+    if let Some(dir) = exe.parent() {
+        c.current_dir(dir);
+    }
+    c.spawn().map_err(|e| CmdError::win32(format!("cannot start DBeaver: {e}")))?;
+    Ok(())
+}
+
 /// `{root}\bin\heidisql\heidisql.exe` (Laragon ships it there).
 pub fn heidisql_exe(state: &AppState) -> Option<PathBuf> {
     let p = state.root().join("bin").join("heidisql").join("heidisql.exe");
@@ -1166,6 +1280,29 @@ mod tests {
         lifecycle::stop(&state, mysql::SERVICE).unwrap();
         check("stopped again", probe(&state).0.state == DbServerState::Stopped);
         assert!(failures.is_empty(), "failed: {failures:?}");
+    }
+
+    #[test]
+    fn adminer_links() {
+        let b = "http://adminer.test:8089/";
+        // no password: Kiln's index.php logs in from the link
+        assert_eq!(adminer_link(b, DbEngine::Mysql, 3307, "root", false, None), "http://adminer.test:8089/?kiln=server&host=127.0.0.1%3A3307&user=root");
+        assert_eq!(
+            adminer_link(b, DbEngine::Postgresql, 5432, "postgres", false, Some("kl_pg")),
+            "http://adminer.test:8089/?kiln=pgsql&host=127.0.0.1%3A5432&user=postgres&db=kl_pg"
+        );
+        // a password never goes in the link: Adminer's own form opens, filled in
+        let with_pw = adminer_link(b, DbEngine::Mysql, 3306, "dev user", true, Some("a&b"));
+        assert_eq!(with_pw, "http://adminer.test:8089/?server=127.0.0.1%3A3306&username=dev%20user&db=a%26b");
+        assert!(!with_pw.contains("kiln="));
+    }
+
+    #[test]
+    fn dbeaver_command_line() {
+        let a = dbeaver_args("MariaDB", 3307, ("root", ""), Some("app"));
+        assert_eq!(a[..3], ["-nosplash", "-bringToFront", "-con"]);
+        assert_eq!(a[3], "driver=MariaDB|host=127.0.0.1|port=3307|user=root|database=app|name=Kiln MariaDB|connect=true");
+        assert!(dbeaver_args("MySQL", 3306, ("root", "pw"), None)[3].contains("|password=pw|"));
     }
 
     #[test]

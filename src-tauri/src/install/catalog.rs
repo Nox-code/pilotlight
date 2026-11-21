@@ -66,7 +66,9 @@ pub fn bin_dir(tool: Tool) -> &'static str {
         Tool::Memcached => "memcached",
         Tool::Composer => "composer",
         Tool::Node => "nodejs",
-        Tool::Nvm | Tool::Git | Tool::Vcredist => "",
+        Tool::Heidisql => "heidisql",
+        Tool::Adminer => "adminer",
+        Tool::Nvm | Tool::Git | Tool::Vcredist | Tool::Dbeaver => "",
     }
 }
 
@@ -349,6 +351,70 @@ pub fn memcached_release(json: &str) -> Result<Vec<Pkg>, String> {
         size: asset["size"].as_u64(),
         recommended: true,
         note: Some("Windows build from jefyt/memcached-windows".into()),
+        extra: None,
+    }])
+}
+
+// ---- Database tools: HeidiSQL and Adminer (GitHub releases, GitHub's digests) ----------------
+
+pub const HEIDISQL_INDEX: &str = "https://api.github.com/repos/HeidiSQL/HeidiSQL/releases/latest";
+
+/// `HeidiSQL_<v>_64_Portable.zip`, unpacked into `bin\heidisql` (Laragon's spot, where Kiln
+/// already looks for it). Portable: its settings stay in that folder.
+pub fn heidisql_release(json: &str) -> Result<Vec<Pkg>, String> {
+    let v: Value = serde_json::from_str(json).map_err(|e| format!("HeidiSQL release: {e}"))?;
+    let (asset, version) = v["assets"]
+        .as_array()
+        .and_then(|a| {
+            a.iter().find_map(|x| {
+                let ver = x["name"].as_str()?.strip_prefix("HeidiSQL_")?.strip_suffix("_64_Portable.zip")?;
+                ver.chars().all(|c| c.is_ascii_digit() || c == '.').then(|| (x, ver.to_string()))
+            })
+        })
+        .ok_or("HeidiSQL release has no 64-bit portable zip")?;
+    let url = asset["browser_download_url"].as_str().ok_or("HeidiSQL asset has no URL")?;
+    Ok(vec![Pkg {
+        tool: Tool::Heidisql,
+        label: format!("HeidiSQL {version}"),
+        folder: String::new(),
+        layout: Layout::StripTop,
+        version,
+        url: url.to_string(),
+        checksum: asset_digest(asset).map_or(Checksum::None, Checksum::Sha256),
+        size: asset["size"].as_u64(),
+        recommended: true,
+        note: Some("Portable build: its saved sessions stay in bin\\heidisql".into()),
+        extra: None,
+    }])
+}
+
+pub const ADMINER_INDEX: &str = "https://api.github.com/repos/vrana/adminer/releases/latest";
+
+/// `adminer-<v>.php` (every driver, every language), saved as `bin\adminer\adminer.php`; Kiln
+/// writes the `index.php` next to it.
+pub fn adminer_release(json: &str) -> Result<Vec<Pkg>, String> {
+    let v: Value = serde_json::from_str(json).map_err(|e| format!("Adminer release: {e}"))?;
+    let (asset, version) = v["assets"]
+        .as_array()
+        .and_then(|a| {
+            a.iter().find_map(|x| {
+                let ver = x["name"].as_str()?.strip_prefix("adminer-")?.strip_suffix(".php")?;
+                ver.chars().all(|c| c.is_ascii_digit() || c == '.').then(|| (x, ver.to_string()))
+            })
+        })
+        .ok_or("Adminer release has no adminer-<version>.php")?;
+    let url = asset["browser_download_url"].as_str().ok_or("Adminer asset has no URL")?;
+    Ok(vec![Pkg {
+        tool: Tool::Adminer,
+        label: format!("Adminer {version}"),
+        folder: String::new(),
+        layout: Layout::File("adminer.php".into()),
+        version,
+        url: url.to_string(),
+        checksum: asset_digest(asset).map_or(Checksum::None, Checksum::Sha256),
+        size: asset["size"].as_u64(),
+        recommended: true,
+        note: Some("One PHP file for MySQL and PostgreSQL, served at adminer.<tld> to this PC only".into()),
         extra: None,
     }])
 }
@@ -674,6 +740,29 @@ mod tests {
         assert!(p[0].url.ends_with("/memcached-1.6.8-win64-mingw.zip"), "{}", p[0].url);
         assert_eq!(p[0].checksum, Checksum::Sha256("48ec62cef718f0d73698414b783c0e4a69821013553ca00afe0eed324eb5994b".into()));
         assert_eq!(p[0].layout, Layout::Subdir("memcached-1.6.8-win64-mingw/bin".into()));
+    }
+
+    #[test]
+    fn heidisql_portable_zip_with_digest() {
+        let p = heidisql_release(include_str!("testdata/heidisql-latest.json")).unwrap();
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].version, "12.22");
+        assert!(p[0].url.ends_with("/v12.22/HeidiSQL_12.22_64_Portable.zip"));
+        assert_eq!(p[0].checksum, Checksum::Sha256("7b36821fa3e16cc37b511d41747efa4c8b980d1e3fa937e52c5931bcc4ee79b4".into()));
+        assert_eq!((p[0].folder.as_str(), &p[0].layout), ("", &Layout::StripTop));
+        assert!(heidisql_release(r#"{"assets":[{"name":"HeidiSQL_12.22.0.7382_Setup.exe"}]}"#).is_err());
+    }
+
+    #[test]
+    fn adminer_full_php_file_with_digest() {
+        let p = adminer_release(include_str!("testdata/adminer-latest.json")).unwrap();
+        assert_eq!(p[0].version, "6.3.1");
+        // the build with every driver, not -en, -mysql or editor
+        assert!(p[0].url.ends_with("/v6.3.1/adminer-6.3.1.php"));
+        assert_eq!(p[0].checksum, Checksum::Sha256("a9aed04e4e68c4e46283804a69ee70cad4fbf23203b46470b760868b2fd9bd76".into()));
+        assert_eq!(p[0].layout, Layout::File("adminer.php".into()));
+        let no_digest = r#"{"assets":[{"name":"adminer-6.3.1.php","browser_download_url":"https://x/adminer-6.3.1.php"}]}"#;
+        assert_eq!(adminer_release(no_digest).unwrap()[0].checksum, Checksum::None);
     }
 
     #[test]

@@ -10,6 +10,8 @@
   import { bytes } from '../lib/format';
   import { nav } from '../lib/stores/nav.svelte';
   import { schedules } from '../lib/stores/schedules.svelte';
+  import { services } from '../lib/stores/services.svelte';
+  import { sites } from '../lib/stores/sites.svelte';
   import { toasts } from '../lib/stores/toasts.svelte';
   import type { DatabasesState, DbEngine, DbInfo } from '../lib/types';
 
@@ -92,6 +94,18 @@
 
   const server = $derived(st?.server ?? null);
   const up = $derived(server?.state === 'ok');
+  const tools = $derived(st?.tools ?? null);
+  const hasTool = $derived(!!tools && (!!server?.heidisql || !!tools.adminer || tools.dbeaver));
+
+  async function fixAdminer() {
+    if (!tools) return;
+    if (tools.adminerFix === 'apply') {
+      await run('adminer-fix', 'Apply', () => sites.apply());
+    } else if (tools.adminerFix === 'start') {
+      await run('adminer-fix', `Start ${tools.webServer}`, () => services.start(tools.webServer));
+    }
+    await refresh();
+  }
   const missingSites = $derived((st?.sites ?? []).filter((s) => !s.exists && !s.problem));
   const otherSites = $derived((st?.sites ?? []).filter((s) => s.problem));
   const userDbs = $derived((st?.databases ?? []).filter((d) => !d.system));
@@ -211,11 +225,39 @@
       {:else if server.state === 'unreachable'}
         <Button variant="ghost" icon="logs" onclick={() => nav.showLogs(engine)}>{label} logs</Button>
       {/if}
-      {#if server.heidisql && up}
-        <Button icon="external" onclick={() => run('heidi', 'HeidiSQL', () => api.openHeidisql())}>HeidiSQL</Button>
+      {#if up && tools}
+        {#if server.heidisql}
+          <Button icon="external" onclick={() => run('heidi', 'HeidiSQL', () => api.openHeidisql())}>HeidiSQL</Button>
+        {/if}
+        {#if tools.adminer}
+          <Button
+            icon="external"
+            disabled={!!tools.adminerProblem}
+            title={tools.adminerProblem ?? `Opens ${tools.adminer} in the browser`}
+            onclick={() => run('adminer', 'Adminer', () => api.openAdminer(engine))}>Adminer</Button
+          >
+        {/if}
+        {#if tools.dbeaver}
+          <Button icon="external" onclick={() => run('dbeaver', 'DBeaver', () => api.openDbeaver(engine))}>DBeaver</Button>
+        {/if}
+        {#if !hasTool}
+          <Button variant="ghost" icon="download" title="HeidiSQL, Adminer or DBeaver" onclick={() => nav.go('setup')}>Get a database tool</Button>
+        {/if}
       {/if}
       <Button variant="ghost" icon="restart" disabled={loading} onclick={refresh}>Refresh</Button>
     </section>
+
+    {#if up && tools?.adminer && tools.adminerProblem}
+      <section class="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-card px-4 py-2 text-sm" aria-label="Adminer">
+        <Icon name="alert" size={14} class="shrink-0 text-accent" />
+        <span class="text-muted">{tools.adminerProblem}</span>
+        {#if tools.adminerFix}
+          <Button size="sm" class="ml-auto" disabled={busy !== null || sites.applying} onclick={fixAdminer}>
+            {busy === 'adminer-fix' ? 'Working...' : tools.adminerFix === 'apply' ? 'Apply' : `Start ${tools.webServer === 'nginx' ? 'Nginx' : 'Apache'}`}
+          </Button>
+        {/if}
+      </section>
+    {/if}
 
     {#if server.state === 'login' && engine === 'mysql'}
       <form class="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-card px-4 py-3 text-sm" onsubmit={saveLogin}>
@@ -329,6 +371,16 @@
                 {#if server.heidisql}
                   <Button size="sm" variant="ghost" icon="external" onclick={() => run('heidi', 'HeidiSQL', () => api.openHeidisql(d.name))}>
                     HeidiSQL
+                  </Button>
+                {/if}
+                {#if tools?.adminer && !tools.adminerProblem}
+                  <Button size="sm" variant="ghost" icon="external" onclick={() => run('adminer', 'Adminer', () => api.openAdminer(engine, d.name))}>
+                    Adminer
+                  </Button>
+                {/if}
+                {#if tools?.dbeaver}
+                  <Button size="sm" variant="ghost" icon="external" onclick={() => run('dbeaver', 'DBeaver', () => api.openDbeaver(engine, d.name))}>
+                    DBeaver
                   </Button>
                 {/if}
                 {#if server.canDump}

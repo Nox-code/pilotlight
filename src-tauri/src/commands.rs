@@ -924,6 +924,18 @@ pub async fn open_heidisql(app: AppHandle, database: Option<String>) -> CmdResul
     blocking(app, move |s| crate::ops::databases::open_heidisql(s, database.as_deref())).await
 }
 
+/// Opens Adminer in the browser on a server (logged in to Kiln's own servers).
+#[tauri::command]
+pub async fn open_adminer(app: AppHandle, engine: Option<DbEngine>, database: Option<String>) -> CmdResult<()> {
+    blocking(app, move |s| crate::ops::databases::open_adminer(s, engine.unwrap_or_default(), database.as_deref())).await
+}
+
+/// Opens DBeaver with a temporary connection to a server.
+#[tauri::command]
+pub async fn open_dbeaver(app: AppHandle, engine: Option<DbEngine>, database: Option<String>) -> CmdResult<()> {
+    blocking(app, move |s| crate::ops::databases::open_dbeaver(s, engine.unwrap_or_default(), database.as_deref())).await
+}
+
 /// What the new site wizard can offer here (PHP, extensions, Composer, Node, MySQL, network).
 #[tauri::command]
 pub async fn new_site_preflight(app: AppHandle) -> CmdResult<NewSiteEnv> {

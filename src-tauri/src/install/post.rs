@@ -517,6 +517,33 @@ pub fn setup_memcached(dir: &Path) -> Outcome {
     o
 }
 
+/// Kiln's `index.php` for Adminer: local only, logs in to Kiln's own servers from the
+/// Databases page's links, then includes `adminer.php`.
+pub const ADMINER_INDEX: &str = include_str!("../../defaults/adminer-index.php");
+
+/// Writes [`ADMINER_INDEX`] next to `adminer.php` (an edited copy is backed up first).
+pub fn setup_adminer(dir: &Path, backups: &Path) -> Outcome {
+    let mut o = Outcome::default();
+    let index = dir.join("index.php");
+    if let Ok(old) = std::fs::read_to_string(&index) {
+        if old == ADMINER_INDEX {
+            return o;
+        }
+        match crate::util::fs::backup_file(&index, backups) {
+            Ok(b) => o.notes.push(format!("Backed up the old index.php to {}", b.display())),
+            Err(e) => {
+                o.warnings.push(format!("Could not back up {}, so it was left alone: {e}", index.display()));
+                return o;
+            }
+        }
+    }
+    match crate::util::fs::write_atomic(&index, ADMINER_INDEX.as_bytes()) {
+        Ok(()) => o.notes.push("Wrote Kiln's index.php: Adminer answers this PC only and logs in to Kiln's servers from the Databases page.".into()),
+        Err(e) => o.warnings.push(format!("Could not write {}: {e}", index.display())),
+    }
+    o
+}
+
 /// `enabled = false` -> `enabled = true` in a manifest's text, keeping everything else (pure).
 /// `None` when there is nothing to change.
 pub fn turn_on(manifest: &str) -> Option<String> {

@@ -194,6 +194,15 @@ pub fn render_vhost(domain: &str, doc_root: &Path, port: u16, php: Option<&Path>
     out
 }
 
+/// A tool Kiln serves for this PC only, such as Adminer (pure): no .htaccess, index.php first,
+/// and only local connections. Plain HTTP; never shared.
+pub fn render_tool_vhost(domain: &str, doc_root: &Path, port: u16) -> String {
+    let root = fwd(doc_root);
+    format!(
+        "{MARKER}\r\n\r\n<VirtualHost *:{port}>\r\n    DocumentRoot \"{root}\"\r\n    ServerName {domain}\r\n    <Directory \"{root}\">\r\n        AllowOverride None\r\n        DirectoryIndex index.php\r\n        Require local\r\n    </Directory>\r\n</VirtualHost>\r\n"
+    )
+}
+
 /// Standalone catch-all so the first site does not become the default host (pure).
 pub fn render_default(www: &Path, port: u16) -> String {
     format!("{MARKER}\r\n\r\n{}", block(port, "ServerName localhost", &fwd(www), ""))
@@ -302,6 +311,20 @@ pub fn desired_vhosts(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tool_vhost_is_local_only() {
+        let v = render_tool_vhost("adminer.test", Path::new(r"C:\kiln\bin\adminer"), 8089);
+        assert!(v.starts_with(MARKER));
+        assert!(v.contains("<VirtualHost *:8089>") && v.contains("ServerName adminer.test\r\n"));
+        assert!(v.contains("DocumentRoot \"C:/kiln/bin/adminer\"") && v.contains("Require local"));
+        assert!(!v.contains("all granted") && !v.contains("ServerAlias") && !v.contains("AllowOverride All"));
+        let n = nginx::render_tool("adminer.test", Path::new(r"C:\kiln\bin\adminer"), 80);
+        assert!(n.starts_with(MARKER) && n.contains("server_name adminer.test;"));
+        assert!(n.contains("allow 127.0.0.1;\r\n    allow ::1;\r\n    deny all;"));
+        // front controller off: unknown paths are 404s, not index.php
+        assert!(n.contains("try_files $uri $uri/ =404;"));
+    }
 
     #[test]
     fn tld_rules() {

@@ -155,6 +155,8 @@ export const api = {
   applyProfile: (id: string) => invoke<ProfileReport>('apply_profile', { id }),
   startDatabaseServer: (engine: DbEngine = 'mysql') => invoke<void>('start_database_server', { engine }),
   openHeidisql: (database: string | null = null) => invoke<void>('open_heidisql', { database }),
+  openAdminer: (engine: DbEngine, database: string | null = null) => invoke<void>('open_adminer', { engine, database }),
+  openDbeaver: (engine: DbEngine, database: string | null = null) => invoke<void>('open_dbeaver', { engine, database }),
   newSitePreflight: () => invoke<NewSiteEnv>('new_site_preflight'),
   checkSiteName: (name: string) => invoke<NewSiteCheck>('check_site_name', { name }),
   createSite: (request: NewSiteRequest) => invoke<NewSiteReport>('create_site', { request }),
