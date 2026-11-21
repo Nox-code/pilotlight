@@ -47,6 +47,7 @@ pub fn set(enabled: bool, exe: &Path, backups: &Path) -> Result<(), CmdError> {
     if previous == wanted {
         return Ok(());
     }
+    crate::util::sandbox::guard("changing the Run key")?;
     if let Some(prev) = &previous {
         std::fs::create_dir_all(backups)?;
         std::fs::write(backups.join(format!("run-kiln-{}.txt", crate::util::fs::now_ms())), prev)?;

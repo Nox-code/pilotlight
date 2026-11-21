@@ -29,6 +29,7 @@ pub fn run_elevated(file: &std::path::Path, params: &str, timeout: std::time::Du
     use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
     const ERROR_CANCELLED: u32 = 1223;
     const SW_HIDE: i32 = 0;
+    crate::util::sandbox::guard("running a program as administrator")?;
     if !file.is_absolute() {
         return Err(CmdError::invalid("elevated program must be an absolute path"));
     }

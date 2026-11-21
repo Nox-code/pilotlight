@@ -466,7 +466,12 @@ pub fn open(state: &AppState, name: &str) -> CmdResult<()> {
         format!("http://{}:{port}/", site.domain)
     };
     let explorer = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from).join("explorer.exe");
-    std::process::Command::new(explorer).arg(&url).spawn().map_err(|e| CmdError::win32(format!("cannot open {url}: {e}")))?;
+    let mut c = std::process::Command::new(explorer);
+    c.arg(&url);
+    if crate::util::sandbox::intercept(&c) {
+        return Ok(());
+    }
+    c.spawn().map_err(|e| CmdError::win32(format!("cannot open {url}: {e}")))?;
     Ok(())
 }
 
@@ -559,6 +564,9 @@ pub fn open_terminal(state: &AppState, cwd: Option<&str>) -> CmdResult<()> {
     };
     const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
     cmd.current_dir(&cwd).env("PATH", path).creation_flags(CREATE_NEW_CONSOLE);
+    if crate::util::sandbox::intercept(&cmd) {
+        return Ok(());
+    }
     cmd.spawn().map_err(|e| CmdError::win32(format!("cannot open a terminal: {e}")))?;
     Ok(())
 }

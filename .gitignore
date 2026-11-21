@@ -6,3 +6,4 @@ src-tauri/gen/
 .vite/
 .kiln-home/
 docs/
+e2e/out/

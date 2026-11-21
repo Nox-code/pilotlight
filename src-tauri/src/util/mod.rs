@@ -4,5 +4,6 @@ pub mod fs;
 pub mod ini;
 pub mod paths;
 pub mod qr;
+pub mod sandbox;
 pub mod stream;
 pub mod win;

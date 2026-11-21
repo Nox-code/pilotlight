@@ -569,6 +569,7 @@ pub fn winget_id(tool: Tool) -> Option<&'static str> {
 
 fn winget(run: &Run, tool: Tool) -> CmdResult<InstallReport> {
     let id = winget_id(tool).ok_or_else(|| CmdError::invalid("not a winget package"))?;
+    crate::util::sandbox::guard("winget install")?;
     if !detect::winget_available() {
         return Err(CmdError::not_found("winget is not available; install App Installer from the Microsoft Store"));
     }

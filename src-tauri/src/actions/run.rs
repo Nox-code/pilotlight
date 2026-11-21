@@ -446,7 +446,11 @@ impl Runner<'_> {
                 let target = ctx.expand(&step.open);
                 let t = if target.starts_with("http://") || target.starts_with("https://") { target.clone() } else { win_path(&ctx.resolve(&target)) };
                 let explorer = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from).join("explorer.exe");
-                Command::new(explorer).arg(&t).spawn().map_err(|e| format!("cannot open {t}: {e}"))?;
+                let mut c = Command::new(explorer);
+                c.arg(&t);
+                if !crate::util::sandbox::intercept(&c) {
+                    c.spawn().map_err(|e| format!("cannot open {t}: {e}"))?;
+                }
                 self.line(i, format!("Opened {t}"));
             }
             _ => {} // checks only

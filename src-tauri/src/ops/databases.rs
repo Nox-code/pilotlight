@@ -981,7 +981,12 @@ pub fn open_adminer(state: &AppState, engine: DbEngine, database: Option<&str>) 
         }
     };
     let explorer = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from).join("explorer.exe");
-    Command::new(explorer).arg(&url).spawn().map_err(|e| CmdError::win32(format!("cannot open {url}: {e}")))?;
+    let mut c = Command::new(explorer);
+    c.arg(&url);
+    if crate::util::sandbox::intercept(&c) {
+        return Ok(());
+    }
+    c.spawn().map_err(|e| CmdError::win32(format!("cannot open {url}: {e}")))?;
     Ok(())
 }
 
@@ -1020,6 +1025,9 @@ pub fn open_dbeaver(state: &AppState, engine: DbEngine, database: Option<&str>) 
     if let Some(dir) = exe.parent() {
         c.current_dir(dir);
     }
+    if crate::util::sandbox::intercept(&c) {
+        return Ok(());
+    }
     c.spawn().map_err(|e| CmdError::win32(format!("cannot start DBeaver: {e}")))?;
     Ok(())
 }
@@ -1052,6 +1060,9 @@ pub fn open_heidisql(state: &AppState, database: Option<&str>) -> CmdResult<()> 
     c.args(heidisql_args(port, &mysql::login(state), database));
     if let Some(dir) = exe.parent() {
         c.current_dir(dir);
+    }
+    if crate::util::sandbox::intercept(&c) {
+        return Ok(());
     }
     c.spawn().map_err(|e| CmdError::win32(format!("cannot start HeidiSQL: {e}")))?;
     Ok(())

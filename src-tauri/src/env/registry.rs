@@ -73,6 +73,7 @@ pub fn read_user_path() -> Result<(String, RegKind), CmdError> {
 
 /// Writes the user Path with the given registry type.
 pub fn write_user_path(value: &str, kind: RegKind) -> Result<(), CmdError> {
+    crate::util::sandbox::guard("changing the user Path")?;
     let sub = wide("Environment");
     let name = wide("Path");
     let data = wide(value); // includes the terminating NUL

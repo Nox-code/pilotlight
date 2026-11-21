@@ -28,7 +28,7 @@ pub mod winsvc;
 use tauri::window::Color;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
-use std::path::Path;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::config::{AppPaths, Prefs};
@@ -164,16 +164,22 @@ pub fn reveal_main(app: &tauri::AppHandle) {
 }
 
 pub fn run() {
-    tauri::Builder::default()
-        // must be first: a second kiln.exe hands over to this one (which shows its window) and exits
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let mut builder = tauri::Builder::default();
+    // must be first: a second kiln.exe hands over to this one (which shows its window) and exits.
+    // A sandboxed Kiln (the e2e harness) runs next to the user's own copy instead.
+    if !util::sandbox::active() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             REVEALED.store(true, Ordering::SeqCst);
             tray::show_main(app);
-        }))
+        }));
+    }
+    builder
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let paths = AppPaths::resolve();
-            let cfg = config::load_or_quarantine(&paths.config_file, Path::new(config::FIRST_RUN_ROOT));
+            // a sandboxed first run must not pick up the machine's real Laragon
+            let first_run = if util::sandbox::active() { paths.home.join("no-stack") } else { PathBuf::from(config::FIRST_RUN_ROOT) };
+            let cfg = config::load_or_quarantine(&paths.config_file, &first_run);
             if let Err(e) = seed::seed_defaults(&paths) {
                 eprintln!("kiln: cannot seed defaults: {e}");
             }
@@ -189,7 +195,7 @@ pub fn run() {
             // started by the Windows login entry: stay in the tray until the user opens the window
             START_HIDDEN.store(std::env::args().any(|a| a == util::autostart::TRAY_ARG), Ordering::SeqCst);
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("Kiln")
+                .title(if util::sandbox::active() { "Kiln (sandbox)" } else { "Kiln" })
                 .visible(false)
                 .inner_size(1240.0, 800.0)
                 .min_inner_size(960.0, 600.0)

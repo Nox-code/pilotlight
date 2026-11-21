@@ -79,12 +79,9 @@ pub fn render(text: &str, domains: &[String]) -> String {
 /// Replaces the hosts file with `new_text`: backup into `backups`, stage the file in `stage_dir`,
 /// copy it over elevated, then confirm the copy landed. `Cancelled` when UAC is declined.
 pub fn write_elevated(new_text: &str, stage_dir: &Path, backups: &Path) -> Result<(), CmdError> {
-    // Tests (live ones included) must never change the machine's real hosts file: a live test
-    // once rewrote Kiln's block with its scratch sites.
-    if cfg!(test) {
-        let _ = (new_text, stage_dir, backups);
-        return Err(CmdError::invalid("the hosts file is never written from a test build"));
-    }
+    // Tests (live ones included) and the e2e harness must never change the machine's real hosts
+    // file: a live test once rewrote Kiln's block with its scratch sites.
+    crate::util::sandbox::guard("writing the hosts file")?;
     let target = hosts_path();
     crate::util::fs::backup_file(&target, backups)?;
     std::fs::create_dir_all(stage_dir)?;

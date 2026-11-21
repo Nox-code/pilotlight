@@ -666,6 +666,9 @@ fn open_path_blocking(target: &str) -> CmdResult<()> {
         OpenKind::File => cmd.raw_arg(format!("/select,\"{t}\"")),
         OpenKind::Dir | OpenKind::Url => cmd.arg(t),
     };
+    if crate::util::sandbox::intercept(&cmd) {
+        return Ok(());
+    }
     cmd.spawn().map_err(|e| CmdError::win32(format!("cannot open {t}: {e}")))?;
     Ok(())
 }

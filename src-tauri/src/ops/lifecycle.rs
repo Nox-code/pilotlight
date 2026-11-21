@@ -229,6 +229,7 @@ pub fn stop_names(state: &AppState, names: &[String]) -> Vec<(String, CmdResult<
 
 /// Stops a Windows service (UAC prompt) that holds a port declared by some manifest.
 pub fn stop_os_service(state: &AppState, name: &str) -> CmdResult<()> {
+    crate::util::sandbox::guard("stopping a Windows service")?;
     if !winsvc::is_valid_service_name(name) {
         return Err(CmdError::invalid(format!("invalid service name: {name:?}")));
     }

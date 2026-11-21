@@ -151,6 +151,7 @@ pub fn is_trusted(ca: &Ca) -> bool {
 /// Adds the CA to the current user's Trusted Root store. Windows asks the user to confirm;
 /// declining gives `Cancelled`.
 pub fn trust(ca: &Ca) -> Result<(), CmdError> {
+    crate::util::sandbox::guard("trusting a certificate")?;
     let path = ca.crt.to_string_lossy().into_owned();
     if certutil(&["-user", "-addstore", "Root", &path])? && is_trusted(ca) {
         Ok(())
@@ -162,6 +163,7 @@ pub fn trust(ca: &Ca) -> Result<(), CmdError> {
 /// Removes the CA from the current user's Trusted Root store (no-op if absent).
 pub fn untrust(ca: &Ca) -> Result<(), CmdError> {
     if is_trusted(ca) {
+        crate::util::sandbox::guard("removing a trusted certificate")?;
         certutil(&["-user", "-delstore", "Root", &ca.name])?;
     }
     Ok(())
