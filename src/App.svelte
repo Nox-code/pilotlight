@@ -3,6 +3,7 @@
   import ActionRunDialog from './lib/components/ActionRunDialog.svelte';
   import Button from './lib/components/Button.svelte';
   import Icon, { type IconName } from './lib/components/Icon.svelte';
+  import KilnLogo from './lib/components/KilnLogo.svelte';
   import NotificationsPanel from './lib/components/NotificationsPanel.svelte';
   import NukeDialog from './lib/components/NukeDialog.svelte';
   import ProfilesDialog from './lib/components/ProfilesDialog.svelte';
@@ -45,6 +46,8 @@
     { view: 'setup', label: 'Setup', icon: 'download' },
     { view: 'settings', label: 'Settings', icon: 'settings' },
   ];
+  /** Any service running (Kiln's or adopted): lights the logo. */
+  const anyRunning = $derived(services.statuses.some((s) => s.state === 'running' || s.state === 'external'));
   const activeIndex = $derived(items.findIndex((i) => i.view === nav.view));
   const title = $derived(items[activeIndex]?.label ?? '');
 
@@ -94,9 +97,7 @@
         aria-label="Kiln, go to the Dashboard"
         onclick={() => nav.go('dashboard')}
       >
-        <span class="flex size-8 items-center justify-center rounded-ctl bg-accent-dim text-accent">
-          <Icon name="flame" size={18} />
-        </span>
+        <KilnLogo lit={anyRunning} />
         <span class="text-xl font-semibold tracking-tight">Kiln</span>
       </button>
     </div>

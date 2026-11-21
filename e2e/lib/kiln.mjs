@@ -404,9 +404,10 @@ export class Kiln {
     return all.find((s) => s.name === name);
   }
 
-  /** Waits until a service is `state` (running, stopped...). */
+  /** Waits until a service is `state` (running, stopped...). A service get_statuses leaves
+   *  out (nothing supervised) counts as stopped. */
   async waitService(name, state = 'running', timeout = 60000) {
-    return until(async () => (await this.service(name))?.state === state, timeout, `${name} to be ${state}`);
+    return until(async () => ((await this.service(name))?.state ?? 'stopped') === state, timeout, `${name} to be ${state}`);
   }
 
   /** Closes the CDP connection, leaving Kiln running. */
