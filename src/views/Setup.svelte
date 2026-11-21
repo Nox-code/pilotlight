@@ -3,12 +3,12 @@
   import { api, errorMessage, on } from '../lib/api';
   import Button from '../lib/components/Button.svelte';
   import Icon from '../lib/components/Icon.svelte';
-  import { bytes } from '../lib/format';
+  import { bytes, relTime } from '../lib/format';
   import { nav } from '../lib/stores/nav.svelte';
   import { php } from '../lib/stores/php.svelte';
   import { services } from '../lib/stores/services.svelte';
   import { toasts } from '../lib/stores/toasts.svelte';
-  import type { AvailableVersion, InstallProgress, InstallReport, NodeSource, SetupState, Tool, ToolStatus } from '../lib/types';
+  import type { AvailableVersion, CacertStatus, InstallProgress, InstallReport, NodeSource, SetupState, Tool, ToolStatus, ToolUpdate } from '../lib/types';
 
   let st = $state<SetupState | null>(null);
   let loadError = $state<string | null>(null);
@@ -28,6 +28,10 @@
   let chosen = $state<Partial<Record<Tool, string>>>({});
   let queue = $state<Tool[]>([]);
   let busyRow = $state<Tool | null>(null);
+  /** Newer releases of what is installed (fetched after the page shows; none when offline). */
+  let updates = $state<ToolUpdate[]>([]);
+  let cacert = $state<CacertStatus | null>(null);
+  let checkingCacert = $state(false);
 
   const STACK: Tool[] = ['php', 'apache', 'nginx', 'mysql', 'postgresql', 'mailpit', 'redis', 'memcached', 'composer', 'node', 'cloudflared'];
   const SYSTEM: Tool[] = ['vcredist', 'git', 'nvm'];
@@ -59,8 +63,42 @@
     }
   }
 
+  async function loadUpdates(refreshList = false) {
+    try {
+      updates = await api.checkUpdates(refreshList);
+    } catch {
+      // the badges are a hint: no list, no badges
+    }
+  }
+
+  async function loadCacert() {
+    cacert = await api.checkCacert(false).catch(() => null);
+  }
+
+  async function checkCacertNow() {
+    checkingCacert = true;
+    try {
+      cacert = await api.checkCacert(true);
+      toasts.push(cacert.backup ? 'success' : 'info', cacert.backup ? `${cacert.message} The old one is backed up at ${cacert.backup}.` : (cacert.message ?? 'Checked.'));
+    } catch (e) {
+      toasts.push('error', `CA bundle: ${errorMessage(e)}`);
+    } finally {
+      checkingCacert = false;
+    }
+  }
+
+  /** The MySQL row also shows MariaDB releases (they share bin\mysql). */
+  const updatesFor = (t: Tool) => updates.filter((u) => u.tool === t || (t === 'mysql' && u.tool === 'mariadb'));
+
+  async function applyUpdate(t: ToolStatus, u: ToolUpdate) {
+    picking = null;
+    const ok = await run(t.tool, () => (u.inPlace ? api.updateTool(t.tool) : api.installTool(t.tool, u.version)));
+    if (ok) toasts.push('success', u.inPlace ? `Updated ${t.label} to ${u.version}.` : `Installed ${u.label} next to ${u.current}.`);
+  }
+
   onMount(() => {
-    void refresh();
+    void refresh().then(() => loadUpdates());
+    void loadCacert();
     const un = on.installProgress((p) => {
       progress = p;
       if (p.line) lastLine = p.line;
@@ -118,6 +156,7 @@
       progress = null;
       available = {};
       await refresh();
+      void loadUpdates();
       void services.refresh();
       void php.refresh();
     }
@@ -238,6 +277,20 @@
             {t.installed.length > 1 ? `${t.installed.length} versions: ` : ''}{t.installed.join(', ')}
           </p>
         {/if}
+        {#each updatesFor(t.tool) as u (u.tool + u.version)}
+          <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+            <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">{u.version} available</span>
+            <span class="text-muted">
+              {u.inPlace ? `You have ${u.current}. Updating keeps a backup of it.` : `You have ${u.current}. Installs next to it; switch when you are ready.`}
+            </span>
+            <button
+              type="button"
+              class="text-accent underline-offset-2 hover:underline disabled:text-faint disabled:no-underline"
+              disabled={installing !== null}
+              onclick={() => applyUpdate(t, u)}>{u.inPlace ? `Update to ${u.version}` : `Install ${u.version}`}</button
+            >
+          </p>
+        {/each}
         {#if t.onPath}
           <p class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
             <span class="shrink-0 rounded-full bg-card-hi px-1.5 py-px text-faint">{sourceText[t.onPath.source] ?? t.onPath.source}</span>
@@ -440,9 +493,24 @@
           <p class="mt-0.5 text-sm text-muted">
             Installing into <span class="mono select-text">{st.root}\bin</span>{st.mode === 'laragon' ? ', alongside Laragon’s own' : ''}.
           </p>
+          {#if cacert?.exists}
+            <p class="mt-0.5 text-sm text-muted" title={cacert.path}>
+              CA bundle for PHP’s HTTPS: {cacert.checkedAt ? `checked against curl.se ${relTime(cacert.checkedAt * 1000)}` : 'not checked yet'}, monthly.
+              <button type="button" class="text-accent underline-offset-2 hover:underline disabled:text-faint" disabled={checkingCacert} onclick={checkCacertNow}
+                >{checkingCacert ? 'Checking...' : 'Check now'}</button
+              >
+            </p>
+          {/if}
         </div>
         <div class="flex items-center gap-2">
-          <Button variant="ghost" size="sm" icon="restart" disabled={installing !== null} onclick={refresh}>Check again</Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="restart"
+            disabled={installing !== null}
+            title="Checks what is installed and looks for newer versions"
+            onclick={() => refresh().then(() => loadUpdates(true))}>Check again</Button
+          >
           {#if missing.length}
             <Button variant="primary" icon="download" disabled={installing !== null} onclick={installMissing}>
               {queue.length ? `Installing ${queue.length} more...` : `Install missing (${missing.length})`}

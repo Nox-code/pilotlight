@@ -10,6 +10,7 @@ pub mod detect;
 pub mod download;
 pub mod extract;
 pub mod post;
+pub mod updates;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -23,7 +24,7 @@ use download::Expect;
 use crate::config;
 use crate::error::{CmdError, CmdResult};
 use crate::state::AppState;
-use crate::types::{AvailableVersion, InstallProgress, InstallReport, Mode, SetupState, Tool};
+use crate::types::{AvailableVersion, CacertStatus, InstallProgress, InstallReport, Mode, SetupState, Tool, ToolUpdate};
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static CANCEL: AtomicBool = AtomicBool::new(false);
@@ -270,6 +271,19 @@ fn select_if_unset(state: &AppState, key: &str, folder: &str) -> bool {
 
 /// Installs `version` (or the recommended one) of `tool`, streaming progress through `emit`.
 pub fn install(state: &AppState, tool: Tool, version: Option<String>, emit: &dyn Fn(InstallProgress)) -> CmdResult<InstallReport> {
+    install_or_update(state, tool, version, false, emit)
+}
+
+/// Replaces a single-copy tool (Composer, Mailpit, cloudflared, Adminer) with the newest
+/// release, backing up the old file first. Versioned tools install side by side instead.
+pub fn update(state: &AppState, tool: Tool, emit: &dyn Fn(InstallProgress)) -> CmdResult<InstallReport> {
+    if !updates::SINGLE.contains(&tool) {
+        return Err(CmdError::invalid(format!("{tool:?} installs new versions side by side; it is not updated in place")));
+    }
+    install_or_update(state, tool, None, true, emit)
+}
+
+fn install_or_update(state: &AppState, tool: Tool, version: Option<String>, replace: bool, emit: &dyn Fn(InstallProgress)) -> CmdResult<InstallReport> {
     if RUNNING.swap(true, Ordering::SeqCst) {
         return Err(CmdError::Busy("another install is already running".into()));
     }
@@ -277,7 +291,7 @@ pub fn install(state: &AppState, tool: Tool, version: Option<String>, emit: &dyn
     let run = Run { tool, emit };
     let result = match tool {
         Tool::Nvm | Tool::Git | Tool::Vcredist | Tool::Dbeaver => winget(&run, tool),
-        _ => install_pkg(state, &run, tool, version),
+        _ => install_pkg(state, &run, tool, version, replace),
     };
     RUNNING.store(false, Ordering::SeqCst);
     if result.is_ok() {
@@ -286,7 +300,25 @@ pub fn install(state: &AppState, tool: Tool, version: Option<String>, emit: &dyn
     result
 }
 
-fn install_pkg(state: &AppState, run: &Run, tool: Tool, version: Option<String>) -> CmdResult<InstallReport> {
+/// The file an in-place update moves aside (and backs up) before unpacking the new one.
+fn replaced_file(root: &Path, p: &Pkg) -> PathBuf {
+    match &p.layout {
+        Layout::File(_) => target(root, p),
+        _ => installed_marker(root, p),
+    }
+}
+
+/// Copies `file` to the backups folder, then renames it to `<file>.old` (a running exe can be
+/// renamed but not overwritten). Returns the `.old` path and the backup.
+fn move_aside(file: &Path, backups: &Path) -> CmdResult<(PathBuf, PathBuf)> {
+    let backup = crate::util::fs::backup_file(file, backups)?;
+    let old = file.with_file_name(format!("{}.old", file.file_name().unwrap_or_default().to_string_lossy()));
+    let _ = std::fs::remove_file(&old);
+    std::fs::rename(file, &old).map_err(|e| CmdError::Io(format!("cannot move {} aside: {e}", file.display())))?;
+    Ok((old, backup))
+}
+
+fn install_pkg(state: &AppState, run: &Run, tool: Tool, version: Option<String>, replace: bool) -> CmdResult<InstallReport> {
     let root = state.root();
     if !config::validate_root(&root) {
         return Err(CmdError::invalid("choose or create a stack folder first"));
@@ -299,35 +331,65 @@ fn install_pkg(state: &AppState, run: &Run, tool: Tool, version: Option<String>)
     .cloned()
     .ok_or_else(|| CmdError::not_found(format!("no download found for {tool:?} {}", version.unwrap_or_default())))?;
     let dest = target(&root, &pkg);
-    if installed_marker(&root, &pkg).exists() {
+    let present = installed_marker(&root, &pkg).exists();
+    if present && !replace {
         return Err(CmdError::invalid(format!("{} is already installed in {}", pkg.label, dest.display())));
+    }
+    if replace && !present {
+        return Err(CmdError::not_found(format!("{tool:?} is not installed, so there is nothing to update")));
     }
     let downloads = state.paths.home.join("downloads");
     let file = fetch_pkg(run, &pkg, &downloads)?;
 
+    // an update moves the old copy aside only now, once the new one is downloaded and verified
+    let aside = if replace {
+        let old = replaced_file(&root, &pkg);
+        let (moved, backup) = move_aside(&old, &state.paths.backups)?;
+        run.line("extract", format!("Backed up {} to {}", old.display(), backup.display()));
+        Some((old, moved, backup))
+    } else {
+        None
+    };
     run.phase("extract", Some(format!("Unpacking to {}", dest.display())));
-    match &pkg.layout {
-        Layout::File(_) => {
-            if let Some(d) = dest.parent() {
-                std::fs::create_dir_all(d)?;
+    let placed = (|| -> CmdResult<()> {
+        match &pkg.layout {
+            Layout::File(_) => {
+                if let Some(d) = dest.parent() {
+                    std::fs::create_dir_all(d)?;
+                }
+                std::fs::rename(&file, &dest).or_else(|_| std::fs::copy(&file, &dest).map(|_| ()))?;
             }
-            std::fs::rename(&file, &dest).or_else(|_| std::fs::copy(&file, &dest).map(|_| ()))?;
+            layout => {
+                let merge = pkg.folder.is_empty();
+                let n = extract::extract(&file, &dest, layout, merge)?;
+                run.line("extract", format!("{n} files"));
+            }
         }
-        layout => {
-            let merge = pkg.folder.is_empty();
-            let n = extract::extract(&file, &dest, layout, merge)?;
-            run.line("extract", format!("{n} files"));
-        }
-    }
+        Ok(())
+    })();
     let _ = std::fs::remove_file(&file);
+    if let Err(e) = placed {
+        if let Some((old, moved, _)) = &aside {
+            let _ = std::fs::remove_file(old);
+            let _ = std::fs::rename(moved, old);
+        }
+        return Err(e);
+    }
 
     let mut fcgid = None;
     if let Some(extra) = pkg.extra.as_deref() {
         fcgid = fetch_fcgid(run, extra, &downloads);
     }
-    let report = configure(state, run, pkg.tool, &dest, &pkg.folder, &pkg.version, fcgid.as_ref().map(|(so, _)| so.as_path()));
+    let mut report = configure(state, run, pkg.tool, &dest, &pkg.folder, &pkg.version, fcgid.as_ref().map(|(so, _)| so.as_path()));
     if let Some((_, tmp)) = fcgid {
         let _ = std::fs::remove_dir_all(tmp);
+    }
+    if let Some((_, moved, backup)) = aside {
+        report.notes.insert(0, format!("Updated to {}. The old copy is backed up at {}.", pkg.label, backup.display()));
+        // still running (Mailpit, a share's cloudflared): the .old file stays until it stops
+        if std::fs::remove_file(&moved).is_err() {
+            report.notes.push("The old copy is still running. Restart it to use the new version.".into());
+        }
     }
     Ok(report)
 }
@@ -553,6 +615,97 @@ fn fetch_cacert(run: &Run, dest: &Path) -> CmdResult<()> {
         .or_else(|| catalog::checksum_from_list(&sums, None))
         .ok_or_else(|| CmdError::invalid("no SHA-256 in cacert.pem.sha256"))?;
     download::download(post::CACERT_URL, dest, &Expect::Sha256(sha), &CANCEL, &mut |d, t| run.bytes(d, t))
+}
+
+// ---- staying up to date ---------------------------------------------------------------------
+
+/// Newer releases of what the stack has: the newest on each installed line for versioned tools,
+/// the latest for single-copy ones. Catalogs are fetched in parallel (cached for an hour); one
+/// that cannot be reached is skipped, so being offline shows nothing rather than an error.
+pub fn check_updates(state: &AppState, refresh: bool) -> Vec<ToolUpdate> {
+    let root = state.root();
+    if !config::validate_root(&root) {
+        return Vec::new();
+    }
+    let setup = setup_state(state);
+    let installed = |t: Tool| setup.tools.iter().find(|s| s.tool == t).map(|s| s.installed.clone()).unwrap_or_default();
+    let mut found: Vec<(usize, Vec<ToolUpdate>)> = std::thread::scope(|sc| {
+        let mut jobs = Vec::new();
+        for (i, &tool) in updates::VERSIONED.iter().chain(updates::SINGLE).enumerate() {
+            let have = installed(tool);
+            if have.is_empty() {
+                continue;
+            }
+            let root = &root;
+            jobs.push(sc.spawn(move || {
+                let single = updates::SINGLE.contains(&tool);
+                // read the installed version first: no catalog fetch for a copy that says nothing
+                let current = if single { updates::single_version(root, tool) } else { None };
+                if single && current.is_none() {
+                    return (i, Vec::new());
+                }
+                let Ok(cat) = catalog_for(tool, refresh) else { return (i, Vec::new()) };
+                (i, match current {
+                    Some(v) => updates::newer_single(&v, &cat).into_iter().collect(),
+                    None => updates::newer_on_line(tool, &have, &cat),
+                })
+            }));
+        }
+        jobs.into_iter().filter_map(|j| j.join().ok()).collect()
+    });
+    found.sort_by_key(|(i, _)| *i);
+    found.into_iter().flat_map(|(_, u)| u).collect()
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// When the CA bundle is checked: `Status` only reports, `IfDue` checks monthly (Kiln's start),
+/// `Now` checks regardless (Setup's "Check now").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CacertCheck {
+    Status,
+    IfDue,
+    Now,
+}
+
+/// Checks the stack's CA bundle against curl.se's published SHA-256 (see [`CacertCheck`]), and
+/// replaces it (backup first) when curl.se has a newer one. A stack without a bundle is left
+/// alone: installing PHP fetches it.
+pub fn check_cacert(state: &AppState, when: CacertCheck) -> CmdResult<CacertStatus> {
+    let root = state.root();
+    let path = post::cacert_path(&root);
+    let stamp = state.paths.home.join("cacert-checked");
+    let last = std::fs::read_to_string(&stamp).ok().and_then(|s| s.trim().parse::<u64>().ok());
+    let mut st = CacertStatus { path: path.to_string_lossy().into_owned(), exists: path.is_file(), checked_at: last, message: None, backup: None };
+    let go = match when {
+        CacertCheck::Status => false,
+        CacertCheck::IfDue => updates::cacert_due(last, now_secs()),
+        CacertCheck::Now => true,
+    };
+    if !go || !config::validate_root(&root) || !st.exists {
+        return Ok(st);
+    }
+    let sums = download::get_text(post::CACERT_SHA_URL)?;
+    let sha = catalog::checksum_from_list(&sums, Some("cacert.pem"))
+        .or_else(|| catalog::checksum_from_list(&sums, None))
+        .ok_or_else(|| CmdError::invalid("no SHA-256 in cacert.pem.sha256"))?;
+    if download::sha256_hex(&std::fs::read(&path)?).eq_ignore_ascii_case(&sha) {
+        st.message = Some("The CA bundle is up to date.".into());
+    } else {
+        let tmp = path.with_file_name("cacert.pem.download");
+        let never = AtomicBool::new(false);
+        download::download(post::CACERT_URL, &tmp, &Expect::Sha256(sha), &never, &mut |_, _| {})?;
+        let backup = crate::util::fs::backup_file(&path, &state.paths.backups)?;
+        std::fs::rename(&tmp, &path).map_err(|e| CmdError::Io(format!("cannot replace {}: {e}", path.display())))?;
+        st.message = Some("Updated the CA bundle (cacert.pem) from curl.se.".into());
+        st.backup = Some(backup.to_string_lossy().into_owned());
+    }
+    let now = now_secs();
+    std::fs::write(&stamp, now.to_string())?;
+    st.checked_at = Some(now);
+    Ok(st)
 }
 
 // ---- winget ---------------------------------------------------------------------------------

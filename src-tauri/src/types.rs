@@ -1067,6 +1067,34 @@ pub struct AvailableVersion {
     pub note: Option<String>,
 }
 
+/// A newer release of something the stack has (Setup's "available" badge).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolUpdate {
+    /// `mariadb` for a MariaDB release shown on the MySQL row.
+    pub tool: Tool,
+    /// The newest installed version on that line.
+    pub current: String,
+    pub version: String,
+    pub label: String,
+    /// Replaces the single copy (with a backup) instead of installing next to it.
+    pub in_place: bool,
+}
+
+/// The CA bundle check (`etc\ssl\cacert.pem`).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CacertStatus {
+    pub path: String,
+    pub exists: bool,
+    /// Unix seconds of the last successful check, if any.
+    pub checked_at: Option<u64>,
+    /// What the check did this time, when it ran (`None` = not due).
+    pub message: Option<String>,
+    /// The old file, when the check replaced it.
+    pub backup: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstallProgress {

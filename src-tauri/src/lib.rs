@@ -124,6 +124,21 @@ fn startup_tasks(app: &tauri::AppHandle) {
             }
         });
     }
+    // the CA bundle, monthly; a minute in so startup's own work comes first. Not in the e2e
+    // sandbox, whose homes are fresh copies (every run would be "due").
+    if !util::sandbox::active() {
+        let handle = app.clone();
+        let _ = std::thread::Builder::new().name("kiln-cacert".into()).spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(60));
+            match install::check_cacert(&handle.state::<AppState>(), install::CacertCheck::IfDue) {
+                Ok(st) if st.backup.is_some() => {
+                    let _ = handle.emit("setup://cacert", st);
+                }
+                Ok(_) => {}
+                Err(e) => eprintln!("kiln: CA bundle check failed: {e}"),
+            }
+        });
+    }
     if prefs.start_on_launch {
         let handle = app.clone();
         let _ = std::thread::Builder::new().name("kiln-autostart".into()).spawn(move || {
@@ -238,6 +253,9 @@ pub fn run() {
             commands::setup_state,
             commands::create_root,
             commands::list_available,
+            commands::check_updates,
+            commands::update_tool,
+            commands::check_cacert,
             commands::install_tool,
             commands::cancel_install,
             commands::pick_zip,

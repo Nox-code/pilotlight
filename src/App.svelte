@@ -9,7 +9,7 @@
   import PhpSwitchDialog from './lib/components/PhpSwitchDialog.svelte';
   import ScheduleEditor from './lib/components/ScheduleEditor.svelte';
   import Toasts from './lib/components/Toasts.svelte';
-  import { api } from './lib/api';
+  import { api, on } from './lib/api';
   import { themes } from './lib/themes.svelte';
   import CommandPalette from './lib/palette/CommandPalette.svelte';
   import { mail } from './lib/stores/mail.svelte';
@@ -54,6 +54,8 @@
     const ready = services.init();
     const schedReady = schedules.init(); // app-lifetime: failure alerts arrive on any page
     const profReady = profiles.init(); // app-lifetime: tray switches report on any page
+    // the monthly CA bundle check runs in the background and reports only when it replaced the file
+    const cacertReady = on.cacertUpdated((s) => toasts.push('info', `${s.message} The old one is backed up at ${s.backup}.`));
     // first run / broken root: land on Setup, which can create a stack folder or install into one
     api.getConfig().then(
       (c) => {
@@ -68,6 +70,7 @@
       void ready.then((unlisten) => unlisten());
       void schedReady.then((unlisten) => unlisten());
       void profReady.then((unlisten) => unlisten());
+      void cacertReady.then((unlisten) => unlisten());
     };
   });
 

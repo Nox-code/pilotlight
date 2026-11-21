@@ -9,7 +9,9 @@ import type {
   ActionRunReport,
   ActionTarget,
   AvailableVersion,
+  CacertStatus,
   InstallProgress,
+  ToolUpdate,
   InstallReport,
   SetupState,
   Tool,
@@ -201,6 +203,9 @@ export const api = {
   listAvailable: (tool: Tool, refresh = false) => invoke<AvailableVersion[]>('list_available', { tool, refresh }),
   installTool: (tool: Tool, version: string | null) => invoke<InstallReport>('install_tool', { tool, version }),
   cancelInstall: () => invoke<null>('cancel_install'),
+  checkUpdates: (refresh = false) => invoke<ToolUpdate[]>('check_updates', { refresh }),
+  updateTool: (tool: Tool) => invoke<InstallReport>('update_tool', { tool }),
+  checkCacert: (force = false) => invoke<CacertStatus>('check_cacert', { force }),
   pickZip: (title: string) => invoke<string | null>('pick_zip', { title }),
   installFromZip: (tool: Tool, path: string) => invoke<InstallReport>('install_from_zip', { tool, path }),
   addToolToPath: (tool: Tool) => invoke<SetupState>('add_tool_to_path', { tool }),
@@ -231,6 +236,8 @@ export const on = {
     listen<ActionProgress>('actions://progress', (e) => cb(e.payload)),
   newSiteProgress: (cb: (p: NewSiteProgress) => void): Promise<UnlistenFn> =>
     listen<NewSiteProgress>('sites://new-site', (e) => cb(e.payload)),
+  cacertUpdated: (cb: (p: CacertStatus) => void): Promise<UnlistenFn> =>
+    listen<CacertStatus>('setup://cacert', (e) => cb(e.payload)),
   installProgress: (cb: (p: InstallProgress) => void): Promise<UnlistenFn> =>
     listen<InstallProgress>('install://progress', (e) => cb(e.payload)),
   schedulesChanged: (cb: () => void): Promise<UnlistenFn> => listen('schedules://changed', () => cb()),

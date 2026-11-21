@@ -159,6 +159,34 @@ pub async fn install_tool(app: AppHandle, tool: Tool, version: Option<String>) -
     .await
 }
 
+/// Newer releases of what the stack has (Setup's "available" badges). Never fails: a catalog
+/// that cannot be reached is skipped.
+#[tauri::command]
+pub async fn check_updates(app: AppHandle, refresh: Option<bool>) -> CmdResult<Vec<ToolUpdate>> {
+    blocking(app, move |s| Ok(crate::install::check_updates(s, refresh.unwrap_or(false)))).await
+}
+
+/// Replaces a single-copy tool with its newest release (backup first), streaming
+/// `install://progress` like an install.
+#[tauri::command]
+pub async fn update_tool(app: AppHandle, tool: Tool) -> CmdResult<InstallReport> {
+    let emitter = app.clone();
+    blocking(app, move |s| {
+        crate::install::update(s, tool, &|p| {
+            let _ = emitter.emit("install://progress", p);
+        })
+    })
+    .await
+}
+
+/// The CA bundle's state; with `force`, checks it against curl.se now (replacing it, backup
+/// first, when curl.se has a newer one).
+#[tauri::command]
+pub async fn check_cacert(app: AppHandle, force: Option<bool>) -> CmdResult<CacertStatus> {
+    use crate::install::CacertCheck;
+    blocking(app, move |s| crate::install::check_cacert(s, if force.unwrap_or(false) { CacertCheck::Now } else { CacertCheck::Status })).await
+}
+
 /// Opens the Windows file picker for a zip; `None` when cancelled.
 #[tauri::command]
 pub async fn pick_zip(title: String) -> CmdResult<Option<String>> {

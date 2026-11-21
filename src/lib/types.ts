@@ -826,6 +826,29 @@ export interface AvailableVersion {
   note: string | null;
 }
 
+/** A newer release of something the stack has (Setup's "available" badge). */
+export interface ToolUpdate {
+  /** `mariadb` for a MariaDB release shown on the MySQL row. */
+  tool: Tool;
+  /** The newest installed version on that line. */
+  current: string;
+  version: string;
+  label: string;
+  /** Replaces the single copy (with a backup) instead of installing next to it. */
+  inPlace: boolean;
+}
+
+/** The CA bundle check (`etc\ssl\cacert.pem`). */
+export interface CacertStatus {
+  path: string;
+  exists: boolean;
+  /** Unix seconds of the last successful check. */
+  checkedAt: number | null;
+  message: string | null;
+  /** The old file, when the check replaced it. */
+  backup: string | null;
+}
+
 export interface InstallProgress {
   tool: Tool;
   phase: 'download' | 'verify' | 'extract' | 'setup' | 'run';
