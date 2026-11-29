@@ -1,13 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Pilotlight: a gas pilot flame on its burner. Blue core, amber tip, on a night-navy tile. -->
   <defs>
-    <linearGradient id="g" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stop-color="#e5604a"/>
-      <stop offset="0.55" stop-color="#f2a14b"/>
-      <stop offset="1" stop-color="#f7d08a"/>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16233d"/>
+      <stop offset="1" stop-color="#0a111f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="512" cy="640" r="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f2a14b" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#f2a14b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="outer" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#f08a3e"/>
+      <stop offset="0.6" stop-color="#f6b356"/>
+      <stop offset="1" stop-color="#ffdf9a"/>
+    </linearGradient>
+    <linearGradient id="core" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#2f6fe8"/>
+      <stop offset="1" stop-color="#a9d4ff"/>
     </linearGradient>
   </defs>
-  <rect x="64" y="64" width="896" height="896" rx="200" fill="#1a1715"/>
-  <rect x="64" y="64" width="896" height="896" rx="200" fill="none" stroke="#342d28" stroke-width="12"/>
-  <path d="M512 170c22 150 230 260 230 470a230 230 0 0 1-460 0c0-90 36-152 86-200 10 60 36 96 76 116-8-130 14-280 68-386z" fill="url(#g)"/>
-  <path d="M512 520c10 60 90 104 90 184a90 90 0 0 1-180 0c0-40 18-70 40-92 4 30 16 46 34 54-2-60 6-110 16-146z" fill="#1a1715" opacity="0.55"/>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#tile)"/>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#glow)"/>
+  <rect x="70" y="70" width="884" height="884" rx="194" fill="none" stroke="#2a3a5a" stroke-width="12"/>
+  <!-- outer flame: grows from the jet, swells, and leans at the tip -->
+  <path d="M478 796C404 760 324 690 324 578C324 436 468 340 548 166C566 300 700 414 700 578C700 690 620 760 546 796Z" fill="url(#outer)"/>
+  <!-- blue core rooted on the jet -->
+  <path d="M484 796C440 768 418 726 418 680C418 604 476 552 516 470C552 552 606 604 606 680C606 726 584 768 540 796Z" fill="url(#core)"/>
+  <!-- the burner jet -->
+  <rect x="426" y="790" width="172" height="44" rx="14" fill="#3a4e78"/>
+  <rect x="356" y="834" width="312" height="40" rx="20" fill="#2a3a5a"/>
 </svg>
