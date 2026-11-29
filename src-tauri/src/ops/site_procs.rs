@@ -132,6 +132,7 @@ pub fn resolve(state: &AppState, site: &str, id: &str) -> CmdResult<ResolvedServ
         console_log: log_path(state, site, id),
         service_dir: None,
         php_hooks: Vec::new(),
+        pool: Vec::new(),
     })
 }
 

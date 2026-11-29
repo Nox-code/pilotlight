@@ -7,6 +7,7 @@ use std::sync::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use crate::config::{self, AppPaths, KilnJson};
 use crate::error::{CmdError, CmdResult};
 use crate::services::manifest::{self, ResolvedService, ServiceEntry};
+use crate::services::php_pool;
 use crate::services::supervisor::Supervisor;
 use crate::types::Mode;
 
@@ -59,6 +60,15 @@ impl AppState {
             let mut cfg = write(&self.config);
             let mut entries = manifest::load_all(&self.paths, &mut cfg).entries;
             manifest::apply_web_server(&mut entries, &cfg.prefs.web_server);
+            let pinned: Vec<String> = cfg.sites_php.values().cloned().collect();
+            if let Some(svc) = entries.iter_mut().find(|e| e.info.name == php_pool::SERVICE).and_then(|e| e.resolved.as_mut()) {
+                php_pool::configure(svc, cfg.prefs.php_processes, cfg.prefs.php_max_requests, &pinned, &|p| p.is_file());
+            }
+            if let Some(e) = entries.iter_mut().find(|e| e.info.name == php_pool::SERVICE) {
+                if let Some(r) = &e.resolved {
+                    e.info.extra_ports = r.extra_ports.clone();
+                }
+            }
             entries
         };
         *write(&self.entries) = loaded.clone();

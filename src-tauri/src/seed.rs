@@ -76,6 +76,8 @@ pub const SUPERSEDED: &[(&str, &str)] = &[
     ("mysql.toml", include_str!("../defaults/legacy/mysql.v1.toml")),
     // v1 was an unused placeholder: tcp health, no graceful stop, no access log
     ("nginx.toml", include_str!("../defaults/legacy/nginx.v1.toml")),
+    // v1 described a single php-cgi process; the pool comment is the only change
+    ("php-fcgi.toml", include_str!("../defaults/legacy/php-fcgi.v1.toml")),
 ];
 
 /// Same content, ignoring line endings, trailing spaces and blank lines (pure).

@@ -1238,3 +1238,98 @@ pub struct ScheduleAlert {
     pub ok: bool,
     pub message: String,
 }
+
+// ---- PHP pool (Nginx) -------------------------------------------------------------------------
+
+/// One PHP version in the pool: an Nginx upstream and the php-cgi ports behind it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhpPoolGroup {
+    pub upstream: String,
+    pub folder: String,
+    pub ports: Vec<u16>,
+    /// The stack's PHP (every site that is not pinned).
+    pub main: bool,
+    /// A pin to the stack's own PHP: uses the main processes.
+    pub shared: bool,
+    /// Sites pinned to this folder.
+    pub sites: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhpPoolState {
+    pub processes: u32,
+    /// `PHP_FCGI_MAX_REQUESTS` (0 = unlimited).
+    pub max_requests: u32,
+    pub min_processes: u32,
+    pub max_processes: u32,
+    /// Never used for PHP (Xdebug's default port).
+    pub xdebug_port: u16,
+    /// The sites are served by Nginx (the pool only runs then).
+    pub nginx: bool,
+    pub state: ServiceState,
+    pub groups: Vec<PhpPoolGroup>,
+}
+
+// ---- config files ---------------------------------------------------------------------------
+
+/// A config file Kiln can edit, with the check it runs before a restart.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigFile {
+    pub id: String,
+    pub label: String,
+    /// The service that reads it (restarted after a save when it runs).
+    pub service: String,
+    pub service_label: String,
+    pub path: String,
+    pub exists: bool,
+    /// The syntax check run before anything restarts, e.g. `httpd -t`; none for some files.
+    pub check: Option<String>,
+    pub running: bool,
+    /// httpd.conf: the Modules tab applies.
+    pub modules: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigText {
+    pub file: ConfigFile,
+    pub text: String,
+    /// Last write time (ms), echoed back on save to catch edits made elsewhere.
+    pub modified: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigSaveReport {
+    pub file: ConfigFile,
+    /// Where the previous version went.
+    pub backup: Option<String>,
+    /// What the syntax check said (when there is one).
+    pub check_output: Option<String>,
+    pub restarted: bool,
+    pub changed: bool,
+    pub text: String,
+    pub modified: u64,
+}
+
+/// One `LoadModule` line of httpd.conf.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApacheModule {
+    pub name: String,
+    /// The module file as written (`modules/mod_rewrite.so`).
+    pub file: String,
+    pub enabled: bool,
+    /// Whether that file exists (`None`: the path uses a variable Kiln does not expand).
+    pub exists: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApacheModules {
+    pub file: ConfigFile,
+    pub modules: Vec<ApacheModule>,
+}

@@ -223,6 +223,7 @@ fn resolve_on(state: &AppState, f: &Found, provider: Provider, port: u16) -> Cmd
         console_log: log_path(state, &f.name),
         service_dir: None,
         php_hooks: Vec::new(),
+        pool: Vec::new(),
     })
 }
 

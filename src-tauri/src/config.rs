@@ -179,6 +179,12 @@ pub struct Prefs {
     /// ngrok's authtoken for sharing sites (empty: ngrok's own ngrok.yml). Plain text in
     /// kiln.json, like the MySQL password; handed to ngrok in its environment.
     pub ngrok_authtoken: String,
+    /// php-cgi processes per PHP version behind Nginx (1-16). Changed only through
+    /// `set_php_pool` (it restarts PHP and rewrites Nginx's upstreams); `set_prefs` keeps it.
+    pub php_processes: u32,
+    /// `PHP_FCGI_MAX_REQUESTS` for those processes: each exits after this many requests and
+    /// Kiln starts a fresh one (0 = never). Changed only through `set_php_pool`.
+    pub php_max_requests: u32,
 }
 
 /// Upper bound for [`Prefs::notify_history`].
@@ -205,6 +211,8 @@ impl Default for Prefs {
             notify_history: 200,
             db_backup_keep: 5,
             ngrok_authtoken: String::new(),
+            php_processes: crate::services::php_pool::DEFAULT_PROCESSES,
+            php_max_requests: 0,
         }
     }
 }

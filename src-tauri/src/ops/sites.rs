@@ -167,9 +167,11 @@ fn desired(state: &AppState, list: &[Found]) -> (PathBuf, Vec<(String, String)>)
         None => (mode == Mode::Laragon && laragon_ssl.0.is_file() && laragon_ssl.1.is_file()).then(|| laragon_ssl.clone()),
     };
     if web_server(state) == "nginx" {
-        // Nginx: every site gets a server block (per-site PHP is Apache-only)
+        // Nginx: every site gets a server block; a pinned site's PHP goes to its version's upstream
         let ssl_nginx = |f: &Found| ca.as_ref().and_then(|ca| sites::certs::site_cert(ca, &f.domain).map_err(|e| eprintln!("kiln: {e}")).ok());
-        let mut want = sites::nginx::desired(list, &sites_dir(state), web_port(state), &ssl_nginx);
+        let pins = state.cfg().sites_php;
+        let pinned_of = |f: &Found| pins.get(&f.name).cloned();
+        let mut want = sites::nginx::desired(list, &sites_dir(state), web_port(state), &ssl_nginx, &crate::ops::php_pool::upstreams(state), &pinned_of);
         for t in tool_sites(state, list) {
             want.push((sites::vhost_file_name(&t.domain), sites::nginx::render_tool(&t.domain, &t.doc_root, web_port(state))));
         }
@@ -429,12 +431,11 @@ pub fn apply(state: &AppState) -> CmdResult<SitesApplyReport> {
 }
 
 /// Pins a site to a PHP folder (`None` = follow the stack's PHP), rewrites its vhost and
-/// restarts Apache when it is running. The hosts file is not touched.
+/// restarts the web server when it is running. Under Nginx the PHP pool changes too (a
+/// pinned version gets its own processes), so php-fcgi restarts first. The hosts file is not
+/// touched.
 pub fn set_php(state: &AppState, name: &str, folder: Option<&str>) -> CmdResult<SitesState> {
     let site = found(state).into_iter().find(|s| s.name == name).ok_or_else(|| CmdError::not_found(format!("no site named {name}")))?;
-    if folder.is_some() && web_server(state) == "nginx" {
-        return Err(CmdError::invalid("a PHP version per site needs Apache; with Nginx every site uses the stack's PHP"));
-    }
     if let Some(f) = folder {
         crate::ops::switch_php::validate_folder(&state.root(), f)?;
     }
@@ -450,6 +451,8 @@ pub fn set_php(state: &AppState, name: &str, folder: Option<&str>) -> CmdResult<
             return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
         }
     }
+    state.reload(); // the PHP pool follows the pins
+    crate::ops::php_pool::restart_if_running(state)?;
     sync_vhosts(state)?;
     Ok(status(state))
 }

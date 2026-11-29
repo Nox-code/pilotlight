@@ -1,10 +1,12 @@
 //! Orchestration of the pure/IO layers.
 pub mod artisan;
+pub mod configs;
 pub mod databases;
 pub mod lifecycle;
 pub mod mail;
 pub mod monitor_loop;
 pub mod mysql;
+pub mod php_pool;
 pub mod new_site;
 pub mod nuke;
 pub mod postgres;

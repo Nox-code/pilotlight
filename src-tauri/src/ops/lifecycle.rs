@@ -27,7 +27,8 @@ pub fn find_unmanaged(svc: &ResolvedService) -> Option<(u32, Vec<u32>)> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
     let mut sys = System::new().ok()?;
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet));
-    let bin = svc.bin.to_string_lossy();
+    // a pool runs php-cgi from several PHP folders: any of them counts
+    let bins: Vec<String> = if svc.pool.is_empty() { vec![svc.bin.to_string_lossy().into_owned()] } else { svc.pool.iter().map(|m| m.bin.to_string_lossy().into_owned()).collect() };
     let services = winsvc::service_pids();
     let me = std::process::id();
     let procs: Vec<crate::monitor::tree::ProcInfo> = sys
@@ -40,7 +41,7 @@ pub fn find_unmanaged(svc: &ResolvedService) -> Option<(u32, Vec<u32>)> {
         .iter()
         .filter(|(pid, p)| {
             let pid = pid.as_u32();
-            pid != me && !services.contains_key(&pid) && p.exe().is_some_and(|e| crate::util::paths::same_path(&e.to_string_lossy(), &bin))
+            pid != me && !services.contains_key(&pid) && p.exe().is_some_and(|e| bins.iter().any(|b| crate::util::paths::same_path(&e.to_string_lossy(), b)))
         })
         .map(|(pid, _)| pid.as_u32())
         .collect();

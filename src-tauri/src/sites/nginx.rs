@@ -1,6 +1,7 @@
 //! Nginx side of Sites (pure text in, text out). Kiln keeps every file it writes in
 //! `{root}\etc\kiln\nginx\` and adds one `include` for that folder to the `http {}` block of
-//! Nginx's own config. PHP goes to the `php-fcgi` service over FastCGI.
+//! Nginx's own config. PHP goes over FastCGI to an `upstream` of the `php-fcgi` service's
+//! processes (see `services::php_pool`), written to [`UPSTREAM_FILE`] in the same folder.
 
 use std::path::{Path, PathBuf};
 
@@ -16,8 +17,10 @@ pub fn include_glob(root: &Path) -> String {
     format!("{}/*.conf", fwd(&conf_dir(root)))
 }
 
-/// Address of the php-fcgi service (must match `defaults/services/php-fcgi.toml`).
-pub const FASTCGI: &str = "127.0.0.1:9001";
+/// The upstreams of the PHP pool.
+pub const UPSTREAM_FILE: &str = "00-kiln-php.conf";
+
+use crate::services::php_pool::{self, Upstream, MAIN_UPSTREAM};
 
 /// Sorts first, so Nginx picks it as the default server for unknown names.
 pub const DEFAULT_FILE: &str = "00-kiln-default.conf";
@@ -27,56 +30,74 @@ fn fwd(p: &Path) -> String {
 }
 
 /// The PHP location every server block shares.
-fn php_location() -> String {
+fn php_location(fastcgi: &str) -> String {
     format!(
-        "    location ~ \\.php$ {{\r\n        fastcgi_split_path_info ^(.+\\.php)(/.+)$;\r\n        try_files $fastcgi_script_name =404;\r\n        fastcgi_pass {FASTCGI};\r\n        fastcgi_index index.php;\r\n        include fastcgi_params;\r\n        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;\r\n        fastcgi_param PATH_INFO $fastcgi_path_info;\r\n        fastcgi_read_timeout 3600;\r\n    }}\r\n"
+        "    location ~ \\.php$ {{\r\n        fastcgi_split_path_info ^(.+\\.php)(/.+)$;\r\n        try_files $fastcgi_script_name =404;\r\n        fastcgi_pass {fastcgi};\r\n        fastcgi_index index.php;\r\n        include fastcgi_params;\r\n        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;\r\n        fastcgi_param PATH_INFO $fastcgi_path_info;\r\n        fastcgi_read_timeout 3600;\r\n    }}\r\n"
     )
 }
 
-fn server(listen: &str, names: &str, doc_root: &str, front_controller: bool, ssl: Option<(&Path, &Path)>) -> String {
+fn server(listen: &str, names: &str, doc_root: &str, front_controller: bool, ssl: Option<(&Path, &Path)>, fastcgi: &str) -> String {
     let fallback = if front_controller { "/index.php?$query_string" } else { "=404" };
     let ssl_lines = ssl
         .map(|(c, k)| format!("    ssl_certificate \"{}\";\r\n    ssl_certificate_key \"{}\";\r\n", fwd(c), fwd(k)))
         .unwrap_or_default();
     format!(
         "server {{\r\n    listen {listen};\r\n    server_name {names};\r\n    root \"{doc_root}\";\r\n    index index.php index.html index.htm;\r\n    charset utf-8;\r\n    client_max_body_size 128m;\r\n{ssl_lines}\r\n    location / {{\r\n        try_files $uri $uri/ {fallback};\r\n    }}\r\n\r\n{}\r\n    location ~ /\\.(?!well-known) {{\r\n        deny all;\r\n    }}\r\n}}\r\n",
-        php_location()
+        php_location(fastcgi)
     )
 }
 
 /// One site (pure): `http://<domain>` and its subdomains, with a Laravel-style front
-/// controller fallback; plus a 443 block when `ssl` (certificate, key) is given.
-pub fn render_site(domain: &str, doc_root: &Path, port: u16, ssl: Option<(&Path, &Path)>) -> String {
+/// controller fallback; plus a 443 block when `ssl` (certificate, key) is given. PHP goes to
+/// the `fastcgi` upstream.
+pub fn render_site(domain: &str, doc_root: &Path, port: u16, ssl: Option<(&Path, &Path)>, fastcgi: &str) -> String {
     let names = format!("{domain} *.{domain}");
     let root = fwd(doc_root);
     let mut out = format!("{MARKER}\r\n\r\n");
-    out += &server(&port.to_string(), &names, &root, true, None);
+    out += &server(&port.to_string(), &names, &root, true, None, fastcgi);
     if let Some(s) = ssl {
         out += "\r\n";
-        out += &server("443 ssl", &names, &root, true, Some(s));
+        out += &server("443 ssl", &names, &root, true, Some(s), fastcgi);
     }
     out
 }
 
 /// A tool Kiln serves for this PC only, such as Adminer (pure): local addresses only.
 pub fn render_tool(domain: &str, doc_root: &Path, port: u16) -> String {
-    let block = server(&port.to_string(), domain, &fwd(doc_root), false, None);
+    let block = server(&port.to_string(), domain, &fwd(doc_root), false, None, MAIN_UPSTREAM);
     let local = "    allow 127.0.0.1;\r\n    allow ::1;\r\n    deny all;\r\n";
     format!("{MARKER}\r\n\r\n{}", block.replacen("    charset utf-8;\r\n", &format!("    charset utf-8;\r\n{local}"), 1))
 }
 
 /// The catch-all: unknown names and http://localhost serve the sites folder itself (pure).
 pub fn render_default(www: &Path, port: u16) -> String {
-    format!("{MARKER}\r\n\r\n{}", server(&format!("{port} default_server"), "localhost _", &fwd(www), false, None))
+    format!("{MARKER}\r\n\r\n{}", server(&format!("{port} default_server"), "localhost _", &fwd(www), false, None, MAIN_UPSTREAM))
 }
 
-/// Everything Kiln's Nginx folder should hold (file name -> content).
-pub fn desired(sites: &[super::Found], www: &Path, port: u16, ssl_of: &dyn Fn(&super::Found) -> Option<(PathBuf, PathBuf)>) -> Vec<(String, String)> {
-    let mut out = vec![(DEFAULT_FILE.to_string(), render_default(www, port))];
+/// Everything Kiln's Nginx folder should hold (file name -> content). `pinned_of` gives the
+/// PHP folder a site is pinned to; it uses that folder's upstream when `upstreams` has one.
+/// Without upstreams (no PHP yet) the main one still points at port 9001, so the config loads.
+pub fn desired(
+    sites: &[super::Found],
+    www: &Path,
+    port: u16,
+    ssl_of: &dyn Fn(&super::Found) -> Option<(PathBuf, PathBuf)>,
+    upstreams: &[Upstream],
+    pinned_of: &dyn Fn(&super::Found) -> Option<String>,
+) -> Vec<(String, String)> {
+    let fallback;
+    let upstreams = if upstreams.is_empty() {
+        fallback = php_pool::plan(9001, 1, "", &[]);
+        &fallback[..]
+    } else {
+        upstreams
+    };
+    let mut out = vec![(DEFAULT_FILE.to_string(), render_default(www, port)), (UPSTREAM_FILE.to_string(), php_pool::render_upstreams(MARKER, upstreams))];
     for s in sites {
         let ssl = ssl_of(s);
         let r = ssl.as_ref().map(|(c, k)| (c.as_path(), k.as_path()));
-        out.push((super::vhost_file_name(&s.domain), render_site(&s.domain, &s.doc_root, port, r)));
+        let fastcgi = php_pool::upstream_for(upstreams, pinned_of(s).as_deref());
+        out.push((super::vhost_file_name(&s.domain), render_site(&s.domain, &s.doc_root, port, r, fastcgi)));
     }
     out
 }
@@ -181,18 +202,35 @@ mod tests {
 
     #[test]
     fn server_blocks() {
-        let s = render_site("blog.test", Path::new("C:\\www\\blog\\public"), 80, None);
+        let s = render_site("blog.test", Path::new("C:\\www\\blog\\public"), 80, None, MAIN_UPSTREAM);
         assert!(s.starts_with(MARKER));
         assert!(s.contains("listen 80;\r\n    server_name blog.test *.blog.test;\r\n    root \"C:/www/blog/public\";"));
         assert!(s.contains("try_files $uri $uri/ /index.php?$query_string;"));
-        assert!(s.contains("fastcgi_pass 127.0.0.1:9001;"));
+        assert!(s.contains("fastcgi_pass kiln_php;"));
         assert!(!s.contains("443"));
-        let tls = render_site("blog.test", Path::new("C:\\www\\blog"), 8080, Some((Path::new("C:\\c\\blog.crt"), Path::new("C:\\c\\blog.key"))));
+        let tls = render_site("blog.test", Path::new("C:\\www\\blog"), 8080, Some((Path::new("C:\\c\\blog.crt"), Path::new("C:\\c\\blog.key"))), "kiln_php_x");
+        assert!(tls.contains("fastcgi_pass kiln_php_x;"));
         assert!(tls.contains("listen 8080;") && tls.contains("listen 443 ssl;") && tls.contains("ssl_certificate \"C:/c/blog.crt\";"));
         let d = render_default(Path::new("C:\\www"), 80);
         assert!(d.contains("listen 80 default_server;") && d.contains("try_files $uri $uri/ =404;"));
         let main = render_main_config(Path::new("C:\\kiln"));
         assert!(includes(&main, &include_glob(Path::new("C:\\kiln"))));
         assert!(!main.contains("server {"));
+    }
+
+    #[test]
+    fn pinned_sites_use_their_upstream() {
+        let f = |n: &str| crate::sites::Found { name: n.into(), domain: format!("{n}.test"), path: PathBuf::from(format!("C:/www/{n}")), doc_root: PathBuf::from(format!("C:/www/{n}")), laravel: false };
+        let sites = [f("old"), f("new")];
+        let ups = php_pool::plan(9001, 2, "php-8.4", &["php-8.3".into()]);
+        let pinned = |s: &crate::sites::Found| (s.name == "old").then(|| "php-8.3".to_string());
+        let want = desired(&sites, Path::new("C:/www"), 80, &|_| None, &ups, &pinned);
+        let get = |name: &str| want.iter().find(|(n, _)| n.contains(name)).map(|(_, c)| c.clone()).unwrap();
+        assert!(get("old.test").contains("fastcgi_pass kiln_php_php_8_3;"));
+        assert!(get("new.test").contains("fastcgi_pass kiln_php;"));
+        assert!(get(UPSTREAM_FILE).contains("upstream kiln_php_php_8_3 {"));
+        // no PHP yet: the main upstream still exists, so Nginx loads its config
+        let bare = desired(&sites, Path::new("C:/www"), 80, &|_| None, &[], &|_| None);
+        assert!(bare.iter().any(|(n, c)| n == UPSTREAM_FILE && c.contains("upstream kiln_php {\r\n    server 127.0.0.1:9001 max_fails=0;")));
     }
 }

@@ -6,6 +6,7 @@
   import EmptyState from '../lib/components/EmptyState.svelte';
   import Icon from '../lib/components/Icon.svelte';
   import PhpIniPanel from '../lib/components/PhpIniPanel.svelte';
+  import PhpPoolPanel from '../lib/components/PhpPoolPanel.svelte';
   import PhpStepper from '../lib/components/PhpStepper.svelte';
   import { monitor } from '../lib/stores/monitor.svelte';
   import { php, phpDrift } from '../lib/stores/php.svelte';
@@ -196,6 +197,10 @@
           <div class="mt-3 flex justify-end"><Button variant="ghost" onclick={() => php.dismissResult()}>Dismiss</Button></div>
         {/if}
       </section>
+    {/if}
+
+    {#if st.versions.length}
+      <PhpPoolPanel />
     {/if}
 
     <section aria-labelledby="php-sources">

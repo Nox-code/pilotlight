@@ -150,15 +150,24 @@ pub fn spawn_in_job(cmd: &mut Command) -> io::Result<(Child, Job)> {
 /// [`spawn_in_job`] with an explicit `KILL_ON_JOB_CLOSE` choice.
 pub fn spawn_in_job_with(cmd: &mut Command, kill_on_close: bool) -> io::Result<(Child, Job)> {
     let job = Job::new(kill_on_close)?;
-    cmd.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
-    let mut child = cmd.spawn()?;
-    let result = job.assign(&child).and_then(|_| resume_primary_thread(child.id()));
-    if let Err(e) = result {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(e);
-    }
+    let child = job.spawn(cmd)?;
     Ok((child, job))
+}
+
+impl Job {
+    /// Spawns `cmd` suspended, puts it in this job, then lets it run (so even its first
+    /// children are in the job). No console window.
+    pub fn spawn(&self, cmd: &mut Command) -> io::Result<Child> {
+        cmd.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
+        let mut child = cmd.spawn()?;
+        let result = self.assign(&child).and_then(|_| resume_primary_thread(child.id()));
+        if let Err(e) = result {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(e);
+        }
+        Ok(child)
+    }
 }
 
 /// Resumes the (single) suspended thread of `pid` using a Toolhelp thread snapshot.

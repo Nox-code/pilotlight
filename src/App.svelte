@@ -26,6 +26,7 @@
   import Mail from './views/Mail.svelte';
   import Monitor from './views/Monitor.svelte';
   import Php from './views/Php.svelte';
+  import Config from './views/Config.svelte';
   import Schedules from './views/Schedules.svelte';
   import Settings from './views/Settings.svelte';
   import Setup from './views/Setup.svelte';
@@ -43,6 +44,7 @@
     { view: 'monitor', label: 'Monitor', icon: 'monitor' },
     { view: 'logs', label: 'Logs', icon: 'logs' },
     { view: 'php', label: 'PHP', icon: 'php' },
+    { view: 'config', label: 'Config', icon: 'file' },
     { view: 'setup', label: 'Setup', icon: 'download' },
     { view: 'settings', label: 'Settings', icon: 'settings' },
   ];
@@ -192,6 +194,8 @@
         <Logs />
       {:else if nav.view === 'php'}
         <Php />
+      {:else if nav.view === 'config'}
+        <Config />
       {:else if nav.view === 'setup'}
         <Setup />
       {:else}

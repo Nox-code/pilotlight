@@ -239,6 +239,9 @@ pub struct ResolvedService {
     /// `{root}/bin/<first component after bin>` when `bin` lives there (used by nuke).
     pub service_dir: Option<PathBuf>,
     pub php_hooks: Vec<ResolvedHook>,
+    /// Several processes in one job instead of `bin`/`args` (the PHP pool behind Nginx; see
+    /// `php_pool`). Empty for every other service.
+    pub pool: Vec<super::php_pool::PoolMember>,
 }
 
 #[derive(Debug, Clone)]
@@ -634,6 +637,7 @@ fn resolve_with_vars(
         console_log,
         service_dir,
         php_hooks,
+        pool: Vec::new(),
     };
     let info = ServiceInfo {
         name: resolved.name.clone(),

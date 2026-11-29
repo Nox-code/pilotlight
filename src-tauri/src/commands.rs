@@ -85,6 +85,8 @@ pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::
         let mut cfg = state.cfg_mut();
         prefs.tray_hint_shown |= cfg.prefs.tray_hint_shown;
         prefs.web_server = cfg.prefs.web_server.clone();
+        prefs.php_processes = cfg.prefs.php_processes;
+        prefs.php_max_requests = cfg.prefs.php_max_requests;
         let previous = std::mem::replace(&mut cfg.prefs, prefs);
         if let Err(e) = config::save(&state.paths, &cfg) {
             cfg.prefs = previous;
@@ -605,6 +607,57 @@ pub async fn set_web_server(app: AppHandle, server: String) -> CmdResult<WebServ
         let _op = s.try_op()?;
         let (state, warnings) = crate::ops::sites::set_web_server(s, &server)?;
         Ok(WebServerReport { state, warnings })
+    })
+    .await
+}
+
+// ---- PHP pool (Nginx) and config files -------------------------------------------------------
+
+#[tauri::command]
+pub async fn php_pool_state(app: AppHandle) -> CmdResult<PhpPoolState> {
+    blocking(app, |s| Ok(crate::ops::php_pool::status(s))).await
+}
+
+/// Process count and requests per process for the PHP pool; restarts PHP (and Nginx) if running.
+#[tauri::command]
+pub async fn set_php_pool(app: AppHandle, processes: u32, max_requests: u32) -> CmdResult<PhpPoolState> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        crate::ops::php_pool::set(s, processes, max_requests)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_configs(app: AppHandle) -> CmdResult<Vec<ConfigFile>> {
+    blocking(app, |s| Ok(crate::ops::configs::list(s))).await
+}
+
+#[tauri::command]
+pub async fn read_config(app: AppHandle, id: String) -> CmdResult<ConfigText> {
+    blocking(app, move |s| crate::ops::configs::read(s, &id)).await
+}
+
+/// Saves a config file: backup, syntax check, restart if running, roll back on failure.
+#[tauri::command]
+pub async fn save_config(app: AppHandle, id: String, text: String, modified: u64) -> CmdResult<ConfigSaveReport> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        crate::ops::configs::save(s, &id, &text, modified)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn apache_modules(app: AppHandle) -> CmdResult<ApacheModules> {
+    blocking(app, crate::ops::configs::apache_modules).await
+}
+
+#[tauri::command]
+pub async fn set_apache_module(app: AppHandle, name: String, enabled: bool) -> CmdResult<ConfigSaveReport> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        crate::ops::configs::set_apache_module(s, &name, enabled)
     })
     .await
 }

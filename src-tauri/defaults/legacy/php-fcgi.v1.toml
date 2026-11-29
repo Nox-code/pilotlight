@@ -1,0 +1,17 @@
+# PHP as a FastCGI server for Nginx, using the stack's selected PHP. Kiln turns it on together
+# with Nginx (Apache runs PHP itself through mod_fcgid). One php-cgi process: requests to PHP
+# are handled one at a time, which is fine for local development.
+name = "php-fcgi"
+label = "PHP FastCGI"
+enabled = false
+order = 25
+bin = "{php_dir}/php-cgi.exe"
+args = ["-b", "127.0.0.1:9001"]
+cwd = "{php_dir}"
+port = 9001
+health = "tcp"
+
+[env]
+# php-cgi exits after 500 requests by default; Nginx would then get 502s until a restart
+PHP_FCGI_MAX_REQUESTS = "0"
+PHPRC = "{php_dir}"

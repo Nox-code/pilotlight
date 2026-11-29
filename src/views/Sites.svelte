@@ -245,8 +245,8 @@
                   <select
                     id="php-{s.name}"
                     class="mono h-7 rounded-ctl border bg-card-hi px-1.5 text-xs {s.php ? 'border-accent/60 text-accent' : 'border-line text-muted'}"
-                    title={st.webServer === 'nginx' ? 'A PHP version per site needs Apache; with Nginx every site uses the stack’s PHP' : 'PHP version for this site only'}
-                    disabled={stack.busy || sites.applying || st.webServer === 'nginx'}
+                    title={st.webServer === 'nginx' ? 'PHP version for this site only (Nginx runs PHP processes for each version in use)' : 'PHP version for this site only'}
+                    disabled={stack.busy || sites.applying}
                     value={s.php ?? ''}
                     onchange={(e) => sites.setPhp(s.name, e.currentTarget.value || null)}
                   >

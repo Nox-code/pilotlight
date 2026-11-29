@@ -157,6 +157,7 @@ pub fn run_with(state: &AppState, folder: &str, emit: &dyn Fn(PhpProgress), edit
         let done = if p.done.is_empty() { "none".to_string() } else { p.done.join(", ") };
         let changed = !p.undo.is_empty();
         let problems = roll_back(state, std::mem::take(&mut p.undo), edit_path);
+        sync_nginx_upstreams(state);
         let restart_failed: Vec<String> = running.iter().filter(|n| lifecycle::start(state, n).is_err()).cloned().collect();
         let mut tail = format!(" (steps completed: {done}; ");
         tail += &match (changed, problems.is_empty()) {
@@ -169,6 +170,11 @@ pub fn run_with(state: &AppState, folder: &str, emit: &dyn Fn(PhpProgress), edit
         }
         tail.push(')');
         return Err(e.with_suffix(&tail));
+    }
+
+    // Nginx's PHP upstreams follow the stack's PHP (pinned versions get the next ports)
+    if let Some(w) = sync_nginx_upstreams(state) {
+        report.warnings.push(w);
     }
 
     // 9. restart what was running
@@ -184,6 +190,14 @@ pub fn run_with(state: &AppState, folder: &str, emit: &dyn Fn(PhpProgress), edit
     p.begin(PhpStep::Done, None);
     report.backups = p.backups;
     Ok(report)
+}
+
+/// Rewrites Kiln's Nginx files when Nginx serves the sites; a warning when that failed.
+fn sync_nginx_upstreams(state: &AppState) -> Option<String> {
+    if crate::ops::sites::web_server(state) != "nginx" {
+        return None;
+    }
+    crate::ops::sites::sync_vhosts(state).err().map(|e| format!("Nginx's PHP upstreams were not rewritten: {e}"))
 }
 
 /// Steps 2-8. Every change is recorded in `p.undo` before the next step can fail.

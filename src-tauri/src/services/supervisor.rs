@@ -14,12 +14,18 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+use std::os::windows::io::AsRawHandle;
+
+use windows_sys::Win32::Foundation::{DuplicateHandle, HANDLE};
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, WaitForMultipleObjects, CREATE_NO_WINDOW};
+
+use crate::util::win::OwnedHandle;
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::health;
 use crate::services::job::{spawn_in_job_with, Job};
 use crate::services::manifest::{ResolvedService, ResolvedStop, StopAction};
+use crate::services::php_pool::PoolMember;
 use crate::types::{HealthKind, ServiceState, ServiceStatus};
 use crate::util::fs::now_ms;
 
@@ -28,6 +34,19 @@ pub const MAX_CONSOLE_BYTES: u64 = 5 * 1024 * 1024;
 const POLL: Duration = Duration::from_millis(250);
 /// How long to wait for a job to empty after `TerminateJobObject` before reporting stopped.
 const TERMINATE_WAIT: Duration = Duration::from_secs(3);
+/// A pool process that fails (non-zero exit) sooner than this after starting counts as a
+/// failure. A clean exit (code 0: its request count reached) never does, however soon.
+const YOUNG: Duration = Duration::from_secs(3);
+/// This many failures in a row and the pool counts as crashed (a missing DLL, a port taken),
+/// instead of being restarted forever.
+const MAX_FAILURES: u8 = 3;
+/// `SYNCHRONIZE` access right (enough to wait on a process).
+const SYNCHRONIZE: u32 = 0x0010_0000;
+/// Checks in a row an adopted pool process's port may be silent before it counts as gone.
+const MAX_MISSES: u8 = 10;
+/// How often a pool's watcher looks for exited processes: a process that exits after its
+/// request count is back well before Nginx runs out of others.
+const POOL_POLL: Duration = Duration::from_millis(100);
 
 pub type ChangeFn = dyn Fn(&[ServiceStatus]) + Send + Sync;
 /// Looks up which PID listens on a port (the caller owns the `ports` module).
@@ -47,6 +66,159 @@ struct Entry {
     job: Option<Arc<Job>>,
     generation: u64,
     console_log: PathBuf,
+    /// Pool services: one slot per process, each restarted when it exits.
+    slots: Vec<Slot>,
+    /// Set by the pool watcher when a process cannot be kept running; `poll_exits` turns it
+    /// into a crash (and so a crash alert).
+    pool_failed: Option<String>,
+}
+
+/// One process of a pool service.
+struct Slot {
+    member: PoolMember,
+    /// `None` for an adopted process (watched through its port) until Kiln restarts it.
+    child: Option<Child>,
+    started: Option<Instant>,
+    failures: u8,
+    misses: u8,
+}
+
+impl Slot {
+    fn new(member: PoolMember, child: Option<Child>) -> Self {
+        let started = child.as_ref().map(|_| Instant::now());
+        Slot { member, child, started, failures: 0, misses: 0 }
+    }
+}
+
+/// The command for one pool process, its output appended to the service's console log.
+fn member_command(m: &PoolMember, console_log: &Path) -> std::io::Result<Command> {
+    let log = OpenOptions::new().create(true).append(true).open(console_log)?;
+    let err = log.try_clone()?;
+    let mut cmd = Command::new(&m.bin);
+    cmd.args(&m.args).envs(&m.env).stdin(Stdio::null()).stdout(Stdio::from(log)).stderr(Stdio::from(err));
+    if m.cwd.is_dir() {
+        cmd.current_dir(&m.cwd);
+    }
+    Ok(cmd)
+}
+
+/// Restarts the pool processes of a running entry that exited (or, adopted, stopped
+/// listening). `Some(reason)` when one keeps dying young or cannot be started: the caller
+/// marks the service crashed.
+fn respawn_dead(e: &mut Entry, listeners: &mut Option<HashMap<u16, u32>>) -> Option<String> {
+    let job = e.job.clone()?;
+    let pids = job.pids();
+    for slot in e.slots.iter_mut() {
+        // Some(exit code) once it has gone; an adopted one (no handle) has no code to give
+        let gone: Option<Option<i32>> = match slot.child.as_mut() {
+            Some(c) => match c.try_wait() {
+                Ok(None) => None,
+                Ok(Some(st)) => Some(st.code()),
+                Err(_) => Some(None),
+            },
+            None => {
+                let l = listeners.get_or_insert_with(crate::ports::listeners);
+                if l.get(&slot.member.port).is_some_and(|pid| pids.contains(pid)) {
+                    slot.misses = 0;
+                    None
+                } else {
+                    slot.misses += 1;
+                    (slot.misses >= MAX_MISSES).then_some(Some(0))
+                }
+            }
+        };
+        let Some(code) = gone else { continue };
+        let exe = slot.member.bin.file_name().map_or_else(String::new, |f| f.to_string_lossy().into_owned());
+        let failed = code != Some(0) && slot.started.is_some_and(|t| t.elapsed() < YOUNG);
+        slot.failures = if failed { slot.failures + 1 } else { 0 };
+        if slot.failures >= MAX_FAILURES {
+            let how = code.map_or_else(|| "with no exit code".to_string(), |c| format!("with code {c}"));
+            return Some(format!("{exe} on port {} keeps exiting {how} right after it starts", slot.member.port));
+        }
+        if let Some(mut c) = slot.child.take() {
+            let _ = c.wait();
+        }
+        match member_command(&slot.member, &e.console_log).and_then(|mut cmd| job.spawn(&mut cmd)) {
+            Ok(c) => {
+                slot.child = Some(c);
+                slot.started = Some(Instant::now());
+                slot.misses = 0;
+            }
+            Err(err) => return Some(format!("cannot restart {exe} on port {}: {err}", slot.member.port)),
+        }
+    }
+    if let Some(first) = e.slots.first().and_then(|s| s.child.as_ref()) {
+        e.root_pid = Some(first.id());
+    }
+    None
+}
+
+/// Starts the thread that keeps a pool's processes running (see [`respawn_dead`]).
+fn spawn_pool_watcher(inner: &Arc<Inner>, name: &str, generation: u64) -> CmdResult<()> {
+    let (inner, name) = (inner.clone(), name.to_string());
+    std::thread::Builder::new()
+        .name(format!("kiln-pool-{name}"))
+        .spawn(move || pool_loop(inner, name, generation))
+        .map(|_| ())
+        .map_err(|e| CmdError::Io(format!("cannot start the pool watcher: {e}")))
+}
+
+/// Restarts exited pool processes while the entry is running; ends with the entry (stopped,
+/// crashed or replaced).
+fn pool_loop(inner: Arc<Inner>, name: String, generation: u64) {
+    let mut handles: Vec<OwnedHandle> = Vec::new();
+    loop {
+        // wake the moment one of them exits (or after POOL_POLL for adopted ones and changes)
+        wait_any(&handles, POOL_POLL);
+        handles.clear();
+        let mut g = lock(&inner.entries);
+        let Some(e) = g.get_mut(&name) else { return };
+        if e.generation != generation || matches!(e.state, ServiceState::Crashed | ServiceState::Stopped) {
+            return;
+        }
+        if e.state != ServiceState::Running || e.pool_failed.is_some() {
+            continue;
+        }
+        let mut listeners = None;
+        if let Some(reason) = respawn_dead(e, &mut listeners) {
+            e.pool_failed = Some(reason);
+            continue;
+        }
+        handles = e.slots.iter().filter_map(|s| s.child.as_ref()).filter_map(dup_handle).take(63).collect();
+    }
+}
+
+/// A copy of a child's process handle that stays valid after the `Child` is reaped.
+fn dup_handle(c: &Child) -> Option<OwnedHandle> {
+    let mut out: HANDLE = std::ptr::null_mut();
+    // SAFETY: the source handle is valid while `c` lives (it does, under the entries lock); the
+    // duplicate is owned and closed by OwnedHandle.
+    let ok = unsafe { DuplicateHandle(GetCurrentProcess(), c.as_raw_handle() as HANDLE, GetCurrentProcess(), &mut out, SYNCHRONIZE, 0, 0) };
+    if ok == 0 {
+        None
+    } else {
+        OwnedHandle::new(out)
+    }
+}
+
+/// Waits until any of `handles` is signalled or `max` passes (just sleeps without handles).
+fn wait_any(handles: &[OwnedHandle], max: Duration) {
+    if handles.is_empty() {
+        std::thread::sleep(max);
+        return;
+    }
+    let raw: Vec<HANDLE> = handles.iter().map(OwnedHandle::as_raw).collect();
+    // SAFETY: every handle is an open, owned duplicate; the count is at most 63.
+    unsafe { WaitForMultipleObjects(raw.len() as u32, raw.as_ptr(), 0, max.as_millis() as u32) };
+}
+
+/// Waits for the processes of taken pool slots (after their job was terminated).
+fn reap(slots: Vec<Slot>) {
+    for mut s in slots {
+        if let Some(c) = s.child.as_mut() {
+            let _ = c.wait();
+        }
+    }
 }
 
 impl Entry {
@@ -192,8 +364,9 @@ impl Supervisor {
                 return Err(CmdError::Busy(format!("{} is already {:?}", svc.label, e.state).to_lowercase()));
             }
         }
-        if !svc.bin.is_file() {
-            return Err(CmdError::not_found(format!("{} not found: {}", svc.label, svc.bin.display())));
+        let bins: Vec<&Path> = if svc.pool.is_empty() { vec![svc.bin.as_path()] } else { svc.pool.iter().map(|m| m.bin.as_path()).collect() };
+        if let Some(b) = bins.iter().find(|b| !b.is_file()) {
+            return Err(CmdError::not_found(format!("{} not found: {}", svc.label, b.display())));
         }
 
         if let Some(dir) = svc.console_log.parent() {
@@ -208,18 +381,37 @@ impl Supervisor {
             let _ = std::fs::remove_file(pid_file); // stale pid files make apache/nginx refuse to start
         }
 
-        let mut cmd = Command::new(&svc.bin);
-        match &svc.raw_args {
-            Some(raw) => cmd.raw_arg(raw),
-            None => cmd.args(&svc.args),
-        };
-        cmd.envs(&svc.env).stdin(Stdio::null()).stdout(Stdio::from(log)).stderr(Stdio::from(log_err));
-        if svc.cwd.is_dir() {
-            cmd.current_dir(&svc.cwd);
-        }
         let kill = self.inner.kill_on_close.load(Ordering::SeqCst);
-        let (child, job) = spawn_in_job_with(&mut cmd, kill).map_err(|e| CmdError::Io(format!("cannot start {}: {e}", svc.label)))?;
-        let root_pid = Some(child.id());
+        let cannot = |e: std::io::Error| CmdError::Io(format!("cannot start {}: {e}", svc.label));
+        let (child, job, slots) = if svc.pool.is_empty() {
+            let mut cmd = Command::new(&svc.bin);
+            match &svc.raw_args {
+                Some(raw) => cmd.raw_arg(raw),
+                None => cmd.args(&svc.args),
+            };
+            cmd.envs(&svc.env).stdin(Stdio::null()).stdout(Stdio::from(log)).stderr(Stdio::from(log_err));
+            if svc.cwd.is_dir() {
+                cmd.current_dir(&svc.cwd);
+            }
+            let (child, job) = spawn_in_job_with(&mut cmd, kill).map_err(cannot)?;
+            (Some(child), job, Vec::new())
+        } else {
+            drop((log, log_err));
+            let job = Job::new(kill).map_err(cannot)?;
+            let mut slots = Vec::new();
+            for m in &svc.pool {
+                match member_command(m, &svc.console_log).and_then(|mut cmd| job.spawn(&mut cmd)) {
+                    Ok(c) => slots.push(Slot::new(m.clone(), Some(c))),
+                    Err(e) => {
+                        job.terminate();
+                        reap(slots);
+                        return Err(cannot(e));
+                    }
+                }
+            }
+            (None, job, slots)
+        };
+        let root_pid = child.as_ref().map(Child::id).or_else(|| slots.first().and_then(|s| s.child.as_ref()).map(Child::id));
 
         let generation = self.inner.next_generation.fetch_add(1, Ordering::Relaxed);
         let status = {
@@ -228,11 +420,13 @@ impl Supervisor {
                 state: ServiceState::Starting,
                 started_at: Some(now_ms()),
                 last_error: None,
-                child: Some(child),
+                child,
                 root_pid,
                 job: Some(Arc::new(job)),
                 generation,
                 console_log: svc.console_log.clone(),
+                slots,
+                pool_failed: None,
             };
             let status = entry.status(&svc.name);
             g.insert(svc.name.clone(), entry);
@@ -241,11 +435,15 @@ impl Supervisor {
         emit(&self.inner);
 
         let inner = self.inner.clone();
-        let (name, kind, port, path, timeout) = (svc.name.clone(), svc.health, svc.port, svc.health_path.clone(), svc.start_timeout_ms);
+        let ports: Vec<u16> = if svc.pool.is_empty() { svc.port.into_iter().collect() } else { svc.pool.iter().map(|m| m.port).collect() };
+        let (name, kind, path, timeout) = (svc.name.clone(), svc.health, svc.health_path.clone(), svc.start_timeout_ms);
         std::thread::Builder::new()
             .name(format!("kiln-health-{name}"))
-            .spawn(move || health_loop(inner, name, generation, kind, port, path, timeout))
+            .spawn(move || health_loop(inner, name, generation, kind, ports, path, timeout))
             .map_err(|e| CmdError::Io(format!("cannot start health thread: {e}")))?;
+        if !svc.pool.is_empty() {
+            spawn_pool_watcher(&self.inner, &svc.name, generation)?;
+        }
         Ok(status)
     }
 
@@ -272,12 +470,17 @@ impl Supervisor {
                 job: Some(Arc::new(job)),
                 generation,
                 console_log: svc.console_log.clone(),
+                slots: svc.pool.iter().map(|m| Slot::new(m.clone(), None)).collect(),
+                pool_failed: None,
             };
             let status = entry.status(&svc.name);
             g.insert(svc.name.clone(), entry);
             status
         };
         emit(&self.inner);
+        if !svc.pool.is_empty() {
+            spawn_pool_watcher(&self.inner, &svc.name, generation)?;
+        }
         Ok(status)
     }
 
@@ -288,7 +491,7 @@ impl Supervisor {
     /// `require_port_owner`); a stop event needs no such check, its name carries our own PID.
     /// A crashed entry is just acknowledged (cleared).
     pub fn stop(&self, svc: &ResolvedService, port_owner: PortOwner) -> CmdResult<ServiceStatus> {
-        let (job, child, root_pid, was_starting) = {
+        let (job, child, root_pid, was_starting, slots) = {
             let mut g = lock(&self.inner.entries);
             let Some(e) = g.get_mut(&svc.name) else { return Ok(stopped_status(&svc.name)) };
             match e.state {
@@ -303,7 +506,7 @@ impl Supervisor {
             }
             let was_starting = e.state == ServiceState::Starting;
             e.state = ServiceState::Stopping;
-            (e.job.clone(), e.child.take(), e.root_pid, was_starting)
+            (e.job.clone(), e.child.take(), e.root_pid, was_starting, std::mem::take(&mut e.slots))
         };
         emit(&self.inner);
 
@@ -322,6 +525,7 @@ impl Supervisor {
         if let Some(mut child) = child {
             let _ = child.wait();
         }
+        reap(slots);
 
         lock(&self.inner.entries).remove(&svc.name);
         emit(&self.inner);
@@ -356,6 +560,7 @@ impl Supervisor {
             if let Some(c) = e.child.as_mut() {
                 let _ = c.wait();
             }
+            reap(e.slots);
         }
         emit(&self.inner);
     }
@@ -370,6 +575,10 @@ impl Supervisor {
             let mut g = lock(&self.inner.entries);
             for (name, e) in g.iter_mut() {
                 if e.state != ServiceState::Running {
+                    continue;
+                }
+                if let Some(reason) = e.pool_failed.take() {
+                    pending.push(begin_crash(name, e, reason));
                     continue;
                 }
                 if let Some(reason) = e.exit_reason() {
@@ -416,6 +625,7 @@ struct Crash {
     reason: String,
     job: Option<Arc<Job>>,
     child: Option<Child>,
+    slots: Vec<Slot>,
     console_log: PathBuf,
 }
 
@@ -423,7 +633,7 @@ struct Crash {
 fn begin_crash(name: &str, e: &mut Entry, reason: String) -> Crash {
     e.state = ServiceState::Crashed;
     e.last_error = Some(reason.clone());
-    Crash { name: name.to_string(), generation: e.generation, reason, job: e.job.take(), child: e.child.take(), console_log: e.console_log.clone() }
+    Crash { name: name.to_string(), generation: e.generation, reason, job: e.job.take(), child: e.child.take(), slots: std::mem::take(&mut e.slots), console_log: e.console_log.clone() }
 }
 
 /// Outside the lock: kills what is left of the job, reaps the child, then records the reason
@@ -436,6 +646,7 @@ fn finish_crash(inner: &Inner, c: Crash) {
     if let Some(mut child) = c.child {
         let _ = child.wait();
     }
+    reap(c.slots);
     let tail = tail_lines(&c.console_log, 20);
     let message = if tail.is_empty() { c.reason } else { format!("{}\n{tail}", c.reason) };
     if let Some(e) = lock(&inner.entries).get_mut(&c.name) {
@@ -453,7 +664,8 @@ fn wait_job_empty(job: &Job, max: Duration) {
     }
 }
 
-fn health_loop(inner: Arc<Inner>, name: String, generation: u64, kind: HealthKind, port: Option<u16>, path: String, timeout_ms: u64) {
+/// `ports`: every port that must answer (all of a pool's processes); none = alive is enough.
+fn health_loop(inner: Arc<Inner>, name: String, generation: u64, kind: HealthKind, ports: Vec<u16>, path: String, timeout_ms: u64) {
     let started = Instant::now();
     loop {
         std::thread::sleep(POLL);
@@ -475,16 +687,17 @@ fn health_loop(inner: Arc<Inner>, name: String, generation: u64, kind: HealthKin
             }
         }
 
-        let answered = match (kind, port) {
-            (HealthKind::Tcp, Some(p)) => health::tcp(p),
-            (HealthKind::Http, Some(p)) => health::http(p, &path),
+        let answered = match kind {
+            HealthKind::Tcp => ports.iter().all(|p| health::tcp(*p)),
+            HealthKind::Http => ports.iter().all(|p| health::http(*p, &path)),
             _ => true, // process: alive is enough
         };
         // an answer only counts when the listener is ours (or its owner cannot be told)
-        let foreign = match (answered, kind, port) {
-            (true, HealthKind::Tcp | HealthKind::Http, Some(p)) => {
+        let foreign = match kind {
+            HealthKind::Tcp | HealthKind::Http if answered && !ports.is_empty() => {
                 let ours = lock(&inner.entries).get(&name).map(Entry::job_pids).unwrap_or_default();
-                crate::ports::listeners().get(&p).copied().filter(|pid| !ours.contains(pid)).map(|pid| (p, pid))
+                let listeners = crate::ports::listeners();
+                ports.iter().find_map(|p| listeners.get(p).copied().filter(|pid| !ours.contains(pid)).map(|pid| (*p, pid)))
             }
             _ => None,
         };
@@ -632,6 +845,7 @@ pub(crate) fn test_service(dir: &Path, name: &str, bin: &str, args: &[&str]) -> 
         console_log: dir.join("logs").join(format!("{name}.console.log")),
         service_dir: None,
         php_hooks: vec![],
+        pool: vec![],
     }
 }
 
@@ -748,6 +962,61 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let s = svc(dir.path(), "ghost", "C:\\definitely\\not\\here.exe", &[]);
         assert!(matches!(Supervisor::new().start(&s), Err(CmdError::NotFound(_))));
+    }
+
+    fn member(dir: &Path, port: u16, count: &str) -> PoolMember {
+        PoolMember { bin: PING.into(), args: vec!["-n".into(), count.into(), "127.0.0.1".into()], env: Default::default(), cwd: dir.to_path_buf(), port }
+    }
+
+    fn slot_pids(sup: &Supervisor, name: &str) -> Vec<Option<u32>> {
+        lock(&sup.inner.entries).get(name).map(|e| e.slots.iter().map(|s| s.child.as_ref().map(Child::id)).collect()).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_pool_runs_every_member_and_restarts_one_that_exits() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = ping(dir.path(), "pool");
+        // the second member exits after ~4 s, old enough not to count as dying young
+        s.pool = vec![member(dir.path(), 9001, "60"), member(dir.path(), 9002, "5")];
+        let sup = Supervisor::new();
+        sup.start(&s).unwrap();
+        wait_for("running", || sup.status("pool").state == ServiceState::Running);
+        let before = slot_pids(&sup, "pool");
+        assert!(before.iter().all(Option::is_some));
+        assert!(sup.job_pids("pool").len() >= 2, "both members (plus their conhosts) are in the job");
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_secs(7) && slot_pids(&sup, "pool")[1] == before[1] {
+            assert!(sup.poll_exits().is_empty(), "a member exiting is not a crash");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        let after = slot_pids(&sup, "pool");
+        assert_eq!(after[0], before[0], "the long-lived member was left alone");
+        assert_ne!(after[1], before[1], "the exited member was started again");
+        assert_eq!(sup.status("pool").state, ServiceState::Running);
+        sup.stop(&s, &no_owner).unwrap();
+        assert!(sup.statuses().is_empty());
+    }
+
+    #[test]
+    fn a_pool_member_that_keeps_failing_crashes_the_pool() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = ping(dir.path(), "badpool");
+        let failing = PoolMember { bin: CMD.into(), args: vec!["/c".into(), "exit".into(), "3".into()], env: Default::default(), cwd: dir.path().to_path_buf(), port: 9002 };
+        s.pool = vec![member(dir.path(), 9001, "60"), failing];
+        let sup = Supervisor::new();
+        sup.start(&s).unwrap();
+        wait_for("running", || sup.status("badpool").state == ServiceState::Running);
+        let t = Instant::now();
+        let mut crashed = Vec::new();
+        while t.elapsed() < Duration::from_secs(10) && crashed.is_empty() {
+            crashed = sup.poll_exits();
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(crashed, ["badpool"]);
+        let st = sup.status("badpool");
+        assert_eq!(st.state, ServiceState::Crashed);
+        assert!(st.last_error.unwrap_or_default().contains("port 9002 keeps exiting with code 3"));
+        wait_for("job emptied", || sup.job_pids("badpool").is_empty());
     }
 
     #[test]

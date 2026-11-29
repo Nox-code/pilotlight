@@ -78,6 +78,10 @@ export interface Prefs {
   dbBackupKeep: number;
   /** ngrok's authtoken for sharing (empty: ngrok's own ngrok.yml). */
   ngrokAuthtoken: string;
+  /** php-cgi processes per PHP version behind Nginx; set through `setPhpPool`. */
+  phpProcesses: number;
+  /** PHP_FCGI_MAX_REQUESTS for them (0 = never); set through `setPhpPool`. */
+  phpMaxRequests: number;
 }
 
 export type WebServer = 'apache' | 'nginx';
@@ -954,4 +958,73 @@ export interface ScheduleAlert {
   label: string;
   ok: boolean;
   message: string;
+}
+
+// ---- PHP pool (Nginx) ----------------------------------------------------------------------------
+
+export interface PhpPoolGroup {
+  upstream: string;
+  folder: string;
+  ports: number[];
+  /** The stack's PHP (every site that is not pinned). */
+  main: boolean;
+  /** A pin to the stack's own PHP: shares the main processes. */
+  shared: boolean;
+  sites: string[];
+}
+
+export interface PhpPoolState {
+  processes: number;
+  maxRequests: number;
+  minProcesses: number;
+  maxProcesses: number;
+  xdebugPort: number;
+  nginx: boolean;
+  state: ServiceState;
+  groups: PhpPoolGroup[];
+}
+
+// ---- config files --------------------------------------------------------------------------------
+
+export interface ConfigFile {
+  id: string;
+  label: string;
+  service: string;
+  serviceLabel: string;
+  path: string;
+  exists: boolean;
+  /** The syntax check run before a restart, e.g. `httpd -t`. */
+  check: string | null;
+  running: boolean;
+  /** httpd.conf: the Modules tab applies. */
+  modules: boolean;
+}
+
+export interface ConfigText {
+  file: ConfigFile;
+  text: string;
+  modified: number;
+}
+
+export interface ConfigSaveReport {
+  file: ConfigFile;
+  backup: string | null;
+  checkOutput: string | null;
+  restarted: boolean;
+  changed: boolean;
+  text: string;
+  modified: number;
+}
+
+export interface ApacheModule {
+  name: string;
+  file: string;
+  enabled: boolean;
+  /** null: the path uses a variable Kiln does not expand. */
+  exists: boolean | null;
+}
+
+export interface ApacheModules {
+  file: ConfigFile;
+  modules: ApacheModule[];
 }
