@@ -1,6 +1,6 @@
-//! Schedules: Kiln's own cron (replaces Laragon's Cronical).
+//! Schedules: Pilotlight's own cron (replaces Laragon's Cronical).
 //!
-//! A schedule is what + when + where, kept in kiln.json under `schedules`:
+//! A schedule is what + when + where, kept in pilotlight.json under `schedules`:
 //! - **what**: a command line (run like a site process: in the site folder, else the stack root,
 //!   with the site's PHP and the stack tools first on PATH), or an Action by id with its inputs;
 //! - **when**: every N seconds, or a cron expression ([`cron`]); daily and weekly are cron
@@ -8,7 +8,7 @@
 //! - **where**: a site, a service (for service actions) or neither.
 //!
 //! The runner ([`runner`]) is one thread aligned to the wall clock. It never replays a backlog
-//! (PC asleep, Kiln closed); a schedule may ask to run once when a run was missed. A run that is
+//! (PC asleep, Pilotlight closed); a schedule may ask to run once when a run was missed. A run that is
 //! still going when the next one is due makes that one skip. Runs are kept (the last 50) with a
 //! rolling log per schedule, and a failure is announced only when the state changes.
 
@@ -52,7 +52,7 @@ pub struct ScheduleDef {
     /// `None`: the interval, at least a minute, at most an hour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_secs: Option<u32>,
-    /// When a run was missed (PC asleep, Kiln closed), run once as soon as Kiln can.
+    /// When a run was missed (PC asleep, Pilotlight closed), run once as soon as Pilotlight can.
     #[serde(default)]
     pub catch_up: bool,
 }
@@ -68,7 +68,7 @@ pub enum RunWhat {
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         inputs: BTreeMap<String, String>,
     },
-    /// Kiln's own: a dump of every user database, kept when it changed, with the old ones
+    /// Pilotlight's own: a dump of every user database, kept when it changed, with the old ones
     /// pruned (`ops::databases::auto_backup`). At most one, with id [`DB_BACKUPS_ID`].
     DbBackups,
 }
@@ -265,7 +265,7 @@ fn place(state: &AppState, def: &ScheduleDef) -> String {
     if let Some(svc) = &def.service {
         return state.entries().into_iter().find(|e| &e.info.name == svc).map(|e| e.info.label).unwrap_or_else(|| svc.clone());
     }
-    "Kiln".into()
+    "Pilotlight".into()
 }
 
 /// Why it cannot run now, if it cannot.
@@ -348,13 +348,13 @@ fn normalise(state: &AppState, mut def: ScheduleDef) -> CmdResult<ScheduleDef> {
     Ok(def)
 }
 
-fn save_cfg(state: &AppState, change: impl FnOnce(&mut crate::config::KilnJson) -> CmdResult<()>) -> CmdResult<()> {
+fn save_cfg(state: &AppState, change: impl FnOnce(&mut crate::config::PilotlightJson) -> CmdResult<()>) -> CmdResult<()> {
     let mut cfg = state.cfg_mut();
     let before = cfg.schedules.clone();
     change(&mut cfg)?;
     if let Err(e) = crate::config::save(&state.paths, &cfg) {
         cfg.schedules = before;
-        return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+        return Err(CmdError::Io(format!("cannot save pilotlight.json: {e}")));
     }
     Ok(())
 }
@@ -557,7 +557,7 @@ mod tests {
 
     #[test]
     fn save_checks_presets_list_and_delete() {
-        use crate::config::{AppPaths, KilnJson};
+        use crate::config::{AppPaths, PilotlightJson};
         let root = tempfile::tempdir().unwrap();
         let home = tempfile::tempdir().unwrap();
         let site = root.path().join("www").join("demo");
@@ -568,7 +568,7 @@ mod tests {
         std::fs::create_dir_all(&php).unwrap();
         std::fs::write(php.join("php.exe"), "").unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
-        let mut cfg = KilnJson { root: root.path().to_string_lossy().into_owned(), ..Default::default() };
+        let mut cfg = PilotlightJson { root: root.path().to_string_lossy().into_owned(), ..Default::default() };
         cfg.versions.insert("php".into(), "php-8.4.0".into());
         let state = AppState::new(paths, cfg);
 
@@ -610,7 +610,7 @@ mod tests {
         assert!(delete(&state, &id).is_err());
         assert_eq!(state.cfg().schedules.len(), 1);
         let saved = crate::config::load(&state.paths).unwrap();
-        assert_eq!(saved.schedules, state.cfg().schedules, "kept in kiln.json");
+        assert_eq!(saved.schedules, state.cfg().schedules, "kept in pilotlight.json");
     }
 
     #[test]

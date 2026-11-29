@@ -22,7 +22,7 @@
 
   const def = $derived(info.def);
   const SOURCE = { builtin: 'Built in', user: 'Yours', override: 'Edited built-in' } as const;
-  const SCOPE_CHIP = { global: 'Runs on Kiln', site: 'Runs on a site', service: 'Runs on a service' } as const;
+  const SCOPE_CHIP = { global: 'Runs on Pilotlight', site: 'Runs on a site', service: 'Runs on a service' } as const;
 
   // ---- run it here ----
   const siteList = $derived(sites.state?.sites ?? []);

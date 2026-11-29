@@ -1,6 +1,6 @@
 //! PHP switch (plan section 0): guard -> stopping -> killing -> path -> hooks -> config ->
 //! laragon.ini mirror -> restarting -> done. A failure after stopping puts back every change
-//! already made (PATH, hook files, kiln.json, laragon.ini, from the backups taken on the way)
+//! already made (PATH, hook files, pilotlight.json, laragon.ini, from the backups taken on the way)
 //! and restarts what was running.
 
 use std::cell::RefCell;
@@ -64,7 +64,7 @@ fn preflight_hooks(state: &AppState, mode: Mode, root: &Path, folder: &str, php_
 enum Undo {
     /// The user PATH value before the switch.
     Path(String),
-    /// A file Kiln wrote: restore `backup`, or delete `target` when it did not exist before.
+    /// A file Pilotlight wrote: restore `backup`, or delete `target` when it did not exist before.
     File { target: PathBuf, backup: Option<PathBuf> },
     /// `versions.php` before the switch.
     Config(Option<String>),
@@ -111,7 +111,7 @@ fn roll_back(state: &AppState, undo: Vec<Undo>, edit_path: PathEditFn) -> Vec<St
                     Some(v) => cfg.versions.insert("php".into(), v.clone()),
                     None => cfg.versions.remove("php"),
                 };
-                config::save(&state.paths, &cfg).map_err(|e| format!("kiln.json: {e}"))
+                config::save(&state.paths, &cfg).map_err(|e| format!("pilotlight.json: {e}"))
             }
         };
         if let Err(e) = r {
@@ -192,7 +192,7 @@ pub fn run_with(state: &AppState, folder: &str, emit: &dyn Fn(PhpProgress), edit
     Ok(report)
 }
 
-/// Rewrites Kiln's Nginx files when Nginx serves the sites; a warning when that failed.
+/// Rewrites Pilotlight's Nginx files when Nginx serves the sites; a warning when that failed.
 fn sync_nginx_upstreams(state: &AppState) -> Option<String> {
     if crate::ops::sites::web_server(state) != "nginx" {
         return None;
@@ -295,7 +295,7 @@ fn steps(
                 Some(v) => cfg.versions.insert("php".into(), v.clone()),
                 None => cfg.versions.remove("php"),
             };
-            return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+            return Err(CmdError::Io(format!("cannot save pilotlight.json: {e}")));
         }
         p.undo.push(Undo::Config(previous));
     }
@@ -314,7 +314,7 @@ fn steps(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{AppPaths, KilnJson};
+    use crate::config::{AppPaths, PilotlightJson};
     use crate::env::PathEditOutcome;
 
     fn fixture() -> (tempfile::TempDir, tempfile::TempDir, AppState) {
@@ -330,7 +330,7 @@ mod tests {
         std::fs::create_dir_all(root.path().join("bin/php/php-bad")).unwrap(); // no exes
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let cfg = KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() };
+        let cfg = PilotlightJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() };
         let state = AppState::new(paths, cfg);
         (root, home, state)
     }
@@ -367,11 +367,11 @@ mod tests {
         assert!(report.path_added.ends_with("bin\\php\\php-8.4.0-nts"));
         assert!(fake_path.borrow().starts_with(&report.path_added));
         // standalone: the template hook rendered its output, no laragon.ini was created
-        let out = root.path().join("etc/kiln/apache-php.conf");
+        let out = root.path().join("etc/pilotlight/apache-php.conf");
         assert!(std::fs::read_to_string(out).unwrap().contains("php-8.4.0-nts"));
         assert!(!root.path().join("usr").exists());
         assert_eq!(state.cfg().versions["php"], "php-8.4.0-nts");
-        assert!(std::fs::read_to_string(home.path().join("kiln.json")).unwrap().contains("php-8.4.0-nts"));
+        assert!(std::fs::read_to_string(home.path().join("pilotlight.json")).unwrap().contains("php-8.4.0-nts"));
     }
 
     #[test]
@@ -391,7 +391,7 @@ mod tests {
         assert!(!called.get(), "the PATH editor was called");
         assert!(steps.borrow().is_empty(), "no step may start");
         assert!(!state.cfg().versions.contains_key("php"));
-        assert!(!home.path().join("kiln.json").exists(), "kiln.json written");
+        assert!(!home.path().join("pilotlight.json").exists(), "pilotlight.json written");
     }
 
     #[test]
@@ -407,11 +407,11 @@ mod tests {
     #[test]
     fn a_late_failure_rolls_back_path_and_hook_files() {
         let (root, home, state) = fixture();
-        let out = root.path().join("etc/kiln/apache-php.conf");
+        let out = root.path().join("etc/pilotlight/apache-php.conf");
         std::fs::create_dir_all(out.parent().unwrap()).unwrap();
         std::fs::write(&out, "OLD").unwrap();
-        // kiln.json cannot be written (a folder is in the way): the config step fails after PATH and hooks
-        std::fs::create_dir_all(home.path().join("kiln.json")).unwrap();
+        // pilotlight.json cannot be written (a folder is in the way): the config step fails after PATH and hooks
+        std::fs::create_dir_all(home.path().join("pilotlight.json")).unwrap();
         const ORIGINAL: &str = r"C:\git\cmd;C:\x\bin\php\old";
         let path = RefCell::new(ORIGINAL.to_string());
         let edit = |_: &Path, f: &dyn Fn(&str) -> String| {
@@ -422,7 +422,7 @@ mod tests {
         };
         let e = run_with(&state, "php-8.4.0-nts", &|_| {}, &edit).unwrap_err();
         let msg = e.to_string();
-        assert!(msg.contains("kiln.json") && msg.contains("every change was rolled back"), "{msg}");
+        assert!(msg.contains("pilotlight.json") && msg.contains("every change was rolled back"), "{msg}");
         assert_eq!(*path.borrow(), ORIGINAL, "PATH not restored");
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "OLD", "hook output not restored");
         assert!(!state.cfg().versions.contains_key("php"));
@@ -431,13 +431,13 @@ mod tests {
     #[test]
     fn rollback_deletes_hook_output_that_did_not_exist_before() {
         let (root, home, state) = fixture();
-        std::fs::create_dir_all(home.path().join("kiln.json")).unwrap();
+        std::fs::create_dir_all(home.path().join("pilotlight.json")).unwrap();
         let edit = |_: &Path, f: &dyn Fn(&str) -> String| {
             let before = String::new();
             let after = f(&before);
             Ok(PathEditOutcome { changed: true, before, after, backup: None })
         };
         assert!(run_with(&state, "php-8.4.0-nts", &|_| {}, &edit).is_err());
-        assert!(!root.path().join("etc/kiln/apache-php.conf").exists(), "rendered output left behind");
+        assert!(!root.path().join("etc/pilotlight/apache-php.conf").exists(), "rendered output left behind");
     }
 }

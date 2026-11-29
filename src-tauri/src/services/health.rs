@@ -24,7 +24,7 @@ pub fn http(port: u16, path: &str) -> bool {
     let _ = s.set_read_timeout(timeout);
     let _ = s.set_write_timeout(timeout);
     let path = if path.starts_with('/') { path.to_string() } else { format!("/{path}") };
-    let req = format!("GET {path} HTTP/1.0\r\nHost: 127.0.0.1\r\nUser-Agent: kiln\r\nConnection: close\r\n\r\n");
+    let req = format!("GET {path} HTTP/1.0\r\nHost: 127.0.0.1\r\nUser-Agent: pilotlight\r\nConnection: close\r\n\r\n");
     if s.write_all(req.as_bytes()).is_err() {
         return false;
     }

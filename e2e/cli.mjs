@@ -1,24 +1,24 @@
-// Drive a sandboxed Kiln by hand (or from an agent), one command at a time:
+// Drive a sandboxed Pilotlight by hand (or from an agent), one command at a time:
 //
-//   pnpm kiln up [--empty] [--no-build] [--keep]   build, start Vite if needed, launch on a scratch home
-//   pnpm kiln go Databases                        click a navigation item
-//   pnpm kiln click "Create database" [--near "uidemo"] [--within "dialog"]
-//   pnpm kiln fill "input[name=name]" demo        type into an input (selector or label text)
-//   pnpm kiln press Enter
-//   pnpm kiln wait "Running"                      wait for text to appear
-//   pnpm kiln text [selector]                     print the visible text
-//   pnpm kiln shot name                           screenshot to e2e/out/session/name.png
-//   pnpm kiln invoke list_databases '{"engine":"mysql"}'
-//   pnpm kiln eval "document.title"
-//   pnpm kiln errors                              page errors since load
-//   pnpm kiln launches                            programs Kiln would have opened
-//   pnpm kiln http adminer.test /                 GET a site through the scratch web server
-//   pnpm kiln down                                stop the stack, close Kiln, remove the home
+//   pnpm pilotlight up [--empty] [--no-build] [--keep]   build, start Vite if needed, launch on a scratch home
+//   pnpm pilotlight go Databases                        click a navigation item
+//   pnpm pilotlight click "Create database" [--near "uidemo"] [--within "dialog"]
+//   pnpm pilotlight fill "input[name=name]" demo        type into an input (selector or label text)
+//   pnpm pilotlight press Enter
+//   pnpm pilotlight wait "Running"                      wait for text to appear
+//   pnpm pilotlight text [selector]                     print the visible text
+//   pnpm pilotlight shot name                           screenshot to e2e/out/session/name.png
+//   pnpm pilotlight invoke list_databases '{"engine":"mysql"}'
+//   pnpm pilotlight eval "document.title"
+//   pnpm pilotlight errors                              page errors since load
+//   pnpm pilotlight launches                            programs Pilotlight would have opened
+//   pnpm pilotlight http adminer.test /                 GET a site through the scratch web server
+//   pnpm pilotlight down                                stop the stack, close Pilotlight, remove the home
 //
-// The running session is remembered in <KILN_E2E_WORK>\session.json.
+// The running session is remembered in <PILOTLIGHT_E2E_WORK>\session.json.
 import fs from 'node:fs';
 import path from 'node:path';
-import { Kiln, WORK } from './lib/kiln.mjs';
+import { Pilotlight, WORK } from './lib/pilotlight.mjs';
 
 const SESSION = path.join(WORK, 'session.json');
 const [cmd, ...rest] = process.argv.slice(2);
@@ -34,8 +34,8 @@ for (let i = 0; i < rest.length; i++) {
 const print = (v) => console.log(typeof v === 'string' ? v : JSON.stringify(v, null, 1));
 
 async function attach() {
-  if (!fs.existsSync(SESSION)) throw new Error('no session: run `pnpm kiln up` first');
-  return Kiln.attach(JSON.parse(fs.readFileSync(SESSION, 'utf8')));
+  if (!fs.existsSync(SESSION)) throw new Error('no session: run `pnpm pilotlight up` first');
+  return Pilotlight.attach(JSON.parse(fs.readFileSync(SESSION, 'utf8')));
 }
 
 try {
@@ -43,15 +43,15 @@ try {
     if (fs.existsSync(SESSION)) {
       try {
         const old = await attach();
-        print(`already running (pid ${old.pid}, home ${old.home}); use \`pnpm kiln down\` first`);
+        print(`already running (pid ${old.pid}, home ${old.home}); use \`pnpm pilotlight down\` first`);
         process.exit(0);
       } catch {
         fs.rmSync(SESSION);
       }
     }
-    const k = await Kiln.boot({ name: 'session', empty: !!flags.empty, build: !flags['no-build'], keep: !!flags.keep });
+    const k = await Pilotlight.boot({ name: 'session', empty: !!flags.empty, build: !flags['no-build'], keep: !!flags.keep });
     fs.writeFileSync(SESSION, JSON.stringify(k.session(), null, 2));
-    print(`Kiln is up: pid ${k.pid}, CDP ${k.port}, home ${k.home}`);
+    print(`Pilotlight is up: pid ${k.pid}, CDP ${k.port}, home ${k.home}`);
     process.exit(0);
   }
   if (cmd === 'down') {
@@ -62,9 +62,9 @@ try {
     const s = JSON.parse(fs.readFileSync(SESSION, 'utf8'));
     let k;
     try {
-      k = await Kiln.attach(s);
+      k = await Pilotlight.attach(s);
     } catch {
-      k = new Kiln(s);
+      k = new Pilotlight(s);
     }
     await k.close({ keep: !!flags.keep || s.keep });
     fs.rmSync(SESSION);

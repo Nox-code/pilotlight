@@ -84,7 +84,7 @@
         (Laravel will not boot without mbstring, openssl and pdo_mysql).
       </p>
       <p class="text-sm text-muted">
-        Kiln copies a template, points <span class="mono">extension_dir</span> at this folder's
+        Pilotlight copies a template, points <span class="mono">extension_dir</span> at this folder's
         <span class="mono">ext</span>, and switches on the extensions a Laravel app needs.
       </p>
       <div class="flex gap-2">

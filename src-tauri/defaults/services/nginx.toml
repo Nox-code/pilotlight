@@ -1,4 +1,4 @@
-# Kiln turns this on (and Apache off) when the Sites page is set to Nginx; the `enabled` line
+# Pilotlight turns this on (and Apache off) when the Sites page is set to Nginx; the `enabled` line
 # below is ignored for Apache, Nginx and php-fcgi. PHP runs in the php-fcgi service.
 name = "nginx"
 label = "Nginx"

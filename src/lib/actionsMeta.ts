@@ -63,7 +63,7 @@ export const SERVICE_VARS = ['service.name', 'service.port', 'service.bin', 'ser
 
 export const VAR_HELP: Record<string, string> = {
   root: 'stack root folder',
-  home: 'Kiln home folder',
+  home: 'Pilotlight home folder',
   php: 'php.exe the action uses',
   'php.dir': 'its folder',
   'php.version': 'e.g. 8.4.27',
@@ -237,7 +237,7 @@ export const RECIPES: { glyph: string; title: string; blurb: string; sample: str
   {
     glyph: 'ps',
     title: 'Wrap a PowerShell script',
-    blurb: 'Any .ps1 in the scripts folder, with Kiln’s variables set.',
+    blurb: 'Any .ps1 in the scripts folder, with Pilotlight’s variables set.',
     sample: 'my-script.ps1',
     def: () => ({ label: '', scope: 'global', steps: [{ script: 'my-script' }] }),
   },

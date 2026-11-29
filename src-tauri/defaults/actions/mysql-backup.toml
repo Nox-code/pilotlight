@@ -1,5 +1,5 @@
 label = "Back up all databases"
-description = "mysqldump of every database into Kiln's backups folder."
+description = "mysqldump of every database into Pilotlight's backups folder."
 group = "MySQL"
 scope = "service"
 service = "mysql"
@@ -9,6 +9,6 @@ when = ["running:mysql"]
 label = "Dump"
 # The brackets matter: without them cmd makes "& mysqldump" part of the if, so the dump only
 # ran when the backups folder was missing.
-run = "(if not exist \"{home}\\backups\" mkdir \"{home}\\backups\") & \"{service.dir}\\mysqldump.exe\" -h 127.0.0.1 -P {service.port} -u %KILN_MYSQL_USER% --all-databases --routines --events --result-file=\"{home}\\backups\\mysql-{date}-{time}.sql\""
+run = "(if not exist \"{home}\\backups\" mkdir \"{home}\\backups\") & \"{service.dir}\\mysqldump.exe\" -h 127.0.0.1 -P {service.port} -u %PILOTLIGHT_MYSQL_USER% --all-databases --routines --events --result-file=\"{home}\\backups\\mysql-{date}-{time}.sql\""
 timeout = 1800
 expect = { files = ["{home}\\backups\\mysql-{date}-{time}.sql"] }

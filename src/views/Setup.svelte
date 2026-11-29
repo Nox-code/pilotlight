@@ -246,11 +246,11 @@
     missing: 'Missing',
     optional: 'Not installed (optional)',
   };
-  const sourceText: Record<string, string> = { nvm: 'nvm', kiln: 'Kiln', path: 'PATH', system: 'Windows' };
+  const sourceText: Record<string, string> = { nvm: 'nvm', pilotlight: 'Pilotlight', path: 'PATH', system: 'Windows' };
   const nodeSources: { id: NodeSource; label: string; title: string }[] = [
-    { id: 'auto', label: 'Auto', title: 'Use Node from PATH or nvm when there is one, otherwise Kiln’s own' },
+    { id: 'auto', label: 'Auto', title: 'Use Node from PATH or nvm when there is one, otherwise Pilotlight’s own' },
     { id: 'system', label: 'PATH / nvm', title: 'Always use the Node a new terminal finds' },
-    { id: 'kiln', label: 'Kiln’s own', title: 'Always use a Node installed by Kiln in bin\\nodejs' },
+    { id: 'pilotlight', label: 'Pilotlight’s own', title: 'Always use a Node installed by Pilotlight in bin\\nodejs' },
   ];
 
   function pct(p: InstallProgress | null): number | null {
@@ -303,7 +303,7 @@
         {/if}
         {#if t.tool === 'node' && st}
           <div class="mt-2 flex flex-wrap items-center gap-3">
-            <div class="inline-flex rounded-ctl border border-line p-0.5" role="radiogroup" aria-label="Which Node Kiln uses">
+            <div class="inline-flex rounded-ctl border border-line p-0.5" role="radiogroup" aria-label="Which Node Pilotlight uses">
               {#each nodeSources as s (s.id)}
                 <button
                   type="button"
@@ -319,7 +319,7 @@
             </div>
             {#if t.installed.length > 1}
               <label class="flex items-center gap-2 text-sm text-muted">
-                Kiln’s version
+                Pilotlight’s version
                 <select
                   class="rounded-ctl border border-line bg-card-hi px-2 py-1 text-fg"
                   value={t.selected}
@@ -342,7 +342,7 @@
               variant="ghost"
               size="sm"
               disabled={busyRow === t.tool || installing !== null}
-              title="Add Kiln’s copy to your user PATH so any new terminal finds it"
+              title="Add Pilotlight’s copy to your user PATH so any new terminal finds it"
               onclick={() => addToPath(t.tool)}>Add to PATH</Button
             >
           {/if}
@@ -468,7 +468,7 @@
       <section class="rounded-panel border border-accent/40 bg-card p-5" aria-labelledby="stack-folder">
         <h2 id="stack-folder" class="text-lg font-semibold">Choose where your stack lives</h2>
         <p class="mt-1 max-w-[60ch] text-muted">
-          Kiln keeps PHP, Apache, the database, its tools and your sites in one folder. Create one here, or point Kiln at an existing
+          Pilotlight keeps PHP, Apache, the database, its tools and your sites in one folder. Create one here, or point Pilotlight at an existing
           Laragon folder in Settings.
         </p>
         <form
@@ -535,7 +535,7 @@
 
     <section aria-labelledby="setup-db-tools">
       <h2 id="setup-db-tools" class="mb-1 text-lg">Database tools</h2>
-      <p class="mb-2 text-sm text-muted">Optional. They open from the Databases page, logged in to Kiln's servers.</p>
+      <p class="mb-2 text-sm text-muted">Optional. They open from the Databases page, logged in to Pilotlight's servers.</p>
       <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card">
         {#each DB_TOOLS as id (id)}
           {@const t = byTool.get(id)}

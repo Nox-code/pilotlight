@@ -1,5 +1,5 @@
 //! Laragon's Cronical (`bin\cronical\cronical.dat`): read its jobs and offer them as schedules.
-//! Read only: Kiln never runs Cronical, it can only stop a running copy (so jobs do not run
+//! Read only: Pilotlight never runs Cronical, it can only stop a running copy (so jobs do not run
 //! twice).
 
 use std::path::PathBuf;
@@ -10,7 +10,7 @@ use crate::error::{CmdError, CmdResult};
 use crate::state::AppState;
 use crate::types::{CronicalJob, CronicalState, Mode};
 
-/// One job line: `(line number, expression, command)`, or why it is not a job Kiln can run.
+/// One job line: `(line number, expression, command)`, or why it is not a job Pilotlight can run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     pub line: u32,

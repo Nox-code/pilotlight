@@ -70,7 +70,7 @@
     {#if mode === 'standalone' && include && !include.included}
       <div class="flex items-center justify-between gap-4 rounded-panel border border-accent/40 bg-accent-dim px-4 py-3">
         <p class="text-fg">
-          Apache does not load Kiln's PHP settings yet. Add one Include line to
+          Apache does not load Pilotlight's PHP settings yet. Add one Include line to
           <span class="mono break-all select-text">{include.mainConfig ?? 'the Apache config'}</span>.
         </p>
         <Button variant="primary" disabled={addingInclude || !include.mainConfig} onclick={() => (includeAsk = true)}>Add Include line</Button>
@@ -206,7 +206,7 @@
     <section aria-labelledby="php-sources">
       <h2 id="php-sources" class="mb-2 text-lg">Where PHP is set</h2>
       <dl class="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-1.5 rounded-panel border border-line bg-sidebar p-4 text-sm">
-        <dt class="text-muted">Kiln selection</dt>
+        <dt class="text-muted">Pilotlight selection</dt>
         <dd class="mono">{st.selected ?? 'none'}</dd>
         {#if mode === 'laragon' || st.iniVersion !== null}
           <dt class="text-muted">laragon.ini</dt>
@@ -229,7 +229,7 @@
 
 <Dialog open={includeAsk} title="Add Include line" onclose={() => (includeAsk = false)}>
   <p>
-    Kiln will add an <code>Include</code> line for <span class="mono break-all">{include?.includePath}</span> to
+    Pilotlight will add an <code>Include</code> line for <span class="mono break-all">{include?.includePath}</span> to
     <span class="mono break-all">{include?.mainConfig}</span>.
   </p>
   {#snippet footer()}

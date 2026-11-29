@@ -1,11 +1,11 @@
-//! Laragon adapter: read `usr/laragon.ini` to seed `kiln.json` versions once, and mirror version
+//! Laragon adapter: read `usr/laragon.ini` to seed `pilotlight.json` versions once, and mirror version
 //! changes back (backup first, byte-preserving `ini::set`). Only used in `laragon` mode.
 
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::config::KilnJson;
+use crate::config::PilotlightJson;
 use crate::util::{fs, ini};
 
 pub fn ini_path(root: &Path) -> PathBuf {
@@ -40,7 +40,7 @@ pub fn seed_from_ini(content: &str, versions: &mut BTreeMap<String, String>, pai
 
 /// IO wrapper: seeds `cfg.versions` from `{root}\usr\laragon.ini`. Returns true if `cfg`
 /// changed (the caller then saves it). No-op when the ini is missing.
-pub fn seed_versions(root: &Path, cfg: &mut KilnJson, pairs: &[(String, String)]) -> bool {
+pub fn seed_versions(root: &Path, cfg: &mut PilotlightJson, pairs: &[(String, String)]) -> bool {
     match read_ini(root) {
         Some(content) => seed_from_ini(&content, &mut cfg.versions, pairs),
         None => false,
@@ -92,7 +92,7 @@ mod tests {
     #[test]
     fn seed_versions_reads_the_ini_from_root() {
         let root = tempfile::tempdir().unwrap();
-        let mut cfg = KilnJson::default();
+        let mut cfg = PilotlightJson::default();
         assert!(!seed_versions(root.path(), &mut cfg, &pairs(&[("php", "php")]))); // standalone: no ini
         std::fs::create_dir_all(root.path().join("usr")).unwrap();
         std::fs::write(ini_path(root.path()), LARAGON_INI).unwrap();

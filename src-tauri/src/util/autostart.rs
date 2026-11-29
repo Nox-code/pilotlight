@@ -1,5 +1,5 @@
-//! "Launch Kiln at login": one value in HKCU\Software\Microsoft\Windows\CurrentVersion\Run
-//! (HKCU only, like every other registry write in Kiln). The command starts Kiln hidden in the
+//! "Launch Pilotlight at login": one value in HKCU\Software\Microsoft\Windows\CurrentVersion\Run
+//! (HKCU only, like every other registry write in Pilotlight). The command starts Pilotlight hidden in the
 //! tray with [`TRAY_ARG`].
 
 use std::path::Path;
@@ -16,7 +16,7 @@ use crate::util::win::wide;
 /// Command-line flag: start with the window hidden (tray only).
 pub const TRAY_ARG: &str = "--tray";
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-const VALUE: &str = "Kiln";
+const VALUE: &str = "Pilotlight";
 
 /// The Run value for `exe` (pure).
 pub fn command_for(exe: &Path) -> String {
@@ -40,7 +40,7 @@ pub fn current() -> Option<String> {
 }
 
 /// Adds (or refreshes) the Run value for `exe`, or removes it. The previous value is written to
-/// `backups\run-kiln-<ms>.txt` before anything changes.
+/// `backups\run-pilotlight-<ms>.txt` before anything changes.
 pub fn set(enabled: bool, exe: &Path, backups: &Path) -> Result<(), CmdError> {
     let previous = current();
     let wanted = enabled.then(|| command_for(exe));
@@ -50,7 +50,7 @@ pub fn set(enabled: bool, exe: &Path, backups: &Path) -> Result<(), CmdError> {
     crate::util::sandbox::guard("changing the Run key")?;
     if let Some(prev) = &previous {
         std::fs::create_dir_all(backups)?;
-        std::fs::write(backups.join(format!("run-kiln-{}.txt", crate::util::fs::now_ms())), prev)?;
+        std::fs::write(backups.join(format!("run-pilotlight-{}.txt", crate::util::fs::now_ms())), prev)?;
     }
     let sub = wide(RUN_KEY);
     let name = wide(VALUE);
@@ -70,7 +70,7 @@ pub fn set(enabled: bool, exe: &Path, backups: &Path) -> Result<(), CmdError> {
         };
         RegCloseKey(key);
         if rc != 0 {
-            return Err(CmdError::win32(format!("updating the Kiln login entry failed (error {rc})")));
+            return Err(CmdError::win32(format!("updating the Pilotlight login entry failed (error {rc})")));
         }
     }
     Ok(())
@@ -82,6 +82,6 @@ mod tests {
 
     #[test]
     fn command_quotes_the_exe_and_asks_for_the_tray() {
-        assert_eq!(command_for(Path::new("C:\\dev\\kiln target\\kiln.exe")), "\"C:\\dev\\kiln target\\kiln.exe\" --tray");
+        assert_eq!(command_for(Path::new("C:\\dev\\pilotlight target\\pilotlight.exe")), "\"C:\\dev\\pilotlight target\\pilotlight.exe\" --tray");
     }
 }

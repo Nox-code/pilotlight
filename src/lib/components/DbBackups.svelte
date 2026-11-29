@@ -154,7 +154,7 @@
       <div class="flex flex-wrap items-center gap-3 py-3">
         <Icon name="clock" size={16} class="text-muted" />
         <p class="min-w-0 flex-1 text-sm text-muted">
-          Automatic backups are off. When on, Kiln dumps each user database (MySQL and PostgreSQL) every hour while it is open, keeps a dump only when the
+          Automatic backups are off. When on, Pilotlight dumps each user database (MySQL and PostgreSQL) every hour while it is open, keeps a dump only when the
           database changed, and keeps the newest few per database.
         </p>
         <Button size="sm" variant="primary" disabled={enabling || !st.server.canDump} title={st.server.canDump ? '' : `No ${st.engine === 'postgresql' ? 'pg_dump.exe' : 'mysqldump.exe'} next to the client`} onclick={enable}>
@@ -173,7 +173,7 @@
         bind:value={keep}
         onchange={saveKeep}
       />
-      <span>per database. Backups made by hand, before a drop or before a restore are never removed by Kiln.</span>
+      <span>per database. Backups made by hand, before a drop or before a restore are never removed by Pilotlight.</span>
     </div>
   </div>
 

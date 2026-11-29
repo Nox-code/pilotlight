@@ -45,7 +45,7 @@ pub fn discover(dir: &Path) -> Vec<ScriptInfo> {
 }
 
 /// Runs the discovered script called `name` and waits for it (killing the whole process tree
-/// on timeout). `php_dir` becomes `KILN_PHP`.
+/// on timeout). `php_dir` becomes `PILOTLIGHT_PHP`.
 pub fn run(name: &str, scripts_dir: &Path, logs_dir: &Path, root: &Path, php_dir: Option<&Path>) -> CmdResult<ScriptResult> {
     run_with_timeout(name, scripts_dir, logs_dir, root, php_dir, TIMEOUT)
 }
@@ -63,8 +63,8 @@ pub fn run_with_timeout(name: &str, scripts_dir: &Path, logs_dir: &Path, root: &
     cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
         .arg(&script.path)
         .current_dir(if root.is_dir() { root } else { scripts_dir })
-        .env("KILN_ROOT", root)
-        .env("KILN_PHP", php_dir.map(Path::as_os_str).unwrap_or_default())
+        .env("PILOTLIGHT_ROOT", root)
+        .env("PILOTLIGHT_PHP", php_dir.map(Path::as_os_str).unwrap_or_default())
         .stdin(Stdio::null())
         .stdout(Stdio::from(log))
         .stderr(Stdio::from(log_err));
@@ -149,7 +149,7 @@ mod tests {
         crate::seed::seed_defaults(&paths).unwrap();
         let found = discover(&paths.scripts);
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].name, "hello-kiln");
+        assert_eq!(found[0].name, "hello-pilotlight");
         assert!(found[0].description.is_some());
     }
 
@@ -168,7 +168,7 @@ mod tests {
         let scripts = tempfile::tempdir().unwrap();
         let logs = tempfile::tempdir().unwrap();
         let root = tempfile::tempdir().unwrap();
-        std::fs::write(scripts.path().join("probe.ps1"), "# probe\nWrite-Output \"root=$env:KILN_ROOT\"\nWrite-Output \"php=$env:KILN_PHP\"\nWrite-Output \"cwd=$((Get-Location).Path)\"\nexit 7\n").unwrap();
+        std::fs::write(scripts.path().join("probe.ps1"), "# probe\nWrite-Output \"root=$env:PILOTLIGHT_ROOT\"\nWrite-Output \"php=$env:PILOTLIGHT_PHP\"\nWrite-Output \"cwd=$((Get-Location).Path)\"\nexit 7\n").unwrap();
 
         let php = root.path().join("bin").join("php-x");
         let r = run("probe", scripts.path(), logs.path(), root.path(), Some(&php)).unwrap();

@@ -299,7 +299,7 @@
           <datalist id="new-site-packages">
             {#each PACKAGES as p (p)}<option value={p}></option>{/each}
           </datalist>
-          <span class="text-xs text-faint">Runs composer create-project with it. Kiln serves public\ or web\ when the project has one.</span>
+          <span class="text-xs text-faint">Runs composer create-project with it. Pilotlight serves public\ or web\ when the project has one.</span>
         </div>
       {:else if template === 'wordpress'}
         <p class="text-sm text-muted">

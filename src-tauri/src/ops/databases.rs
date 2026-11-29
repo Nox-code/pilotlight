@@ -1,4 +1,4 @@
-//! The Databases page: what Kiln's database servers hold (MySQL/MariaDB and PostgreSQL), and
+//! The Databases page: what Pilotlight's database servers hold (MySQL/MariaDB and PostgreSQL), and
 //! creating, dropping, backing up and restoring databases through the stack's own clients
 //! (`mysql.exe` / `mysqldump.exe` with the login from Settings; `psql.exe` / `pg_dump.exe` as
 //! `postgres`). Also the server probe the new-site wizard uses.
@@ -28,7 +28,7 @@ pub fn engine_label(engine: DbEngine) -> &'static str {
     }
 }
 
-/// The databases Kiln shows but never drops or restores (pure).
+/// The databases Pilotlight shows but never drops or restores (pure).
 pub fn is_system(engine: DbEngine, name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     match engine {
@@ -226,7 +226,7 @@ pub fn quote_ident(name: &str) -> String {
     format!("`{}`", name.replace('`', "``"))
 }
 
-/// A name Kiln will create: letters, digits, `_`, `-` and `$`, at most 64 characters (63 for
+/// A name Pilotlight will create: letters, digits, `_`, `-` and `$`, at most 64 characters (63 for
 /// PostgreSQL), not a system database. Pure.
 pub fn validate_new_name(engine: DbEngine, name: &str) -> Result<(), String> {
     if name.is_empty() {
@@ -295,7 +295,7 @@ pub fn probe(state: &AppState) -> (DbServer, Option<Conn>) {
             server.detail = if ours {
                 format!("Port {port}, logged in as {}", login.0)
             } else {
-                format!("{label} answers on port {port}, but Kiln did not start it (another server owns the port)")
+                format!("{label} answers on port {port}, but Pilotlight did not start it (another server owns the port)")
             };
             server.version = Some(label);
             (server, Some(Conn { client, port, login, mariadb }))
@@ -322,7 +322,7 @@ pub fn probe(state: &AppState) -> (DbServer, Option<Conn>) {
     }
 }
 
-/// Asks Kiln's PostgreSQL who it is, as `postgres`.
+/// Asks Pilotlight's PostgreSQL who it is, as `postgres`.
 pub fn probe_pg(state: &AppState) -> (DbServer, Option<PgConn>) {
     let mut server = DbServer {
         state: DbServerState::NoServer,
@@ -353,7 +353,7 @@ pub fn probe_pg(state: &AppState) -> (DbServer, Option<PgConn>) {
             server.detail = if ours {
                 format!("Port {port}, logged in as {}", postgres::USER)
             } else {
-                format!("{label} answers on port {port}, but Kiln did not start it (another server owns the port)")
+                format!("{label} answers on port {port}, but Pilotlight did not start it (another server owns the port)")
             };
             server.version = Some(label);
             (server, Some(conn))
@@ -366,7 +366,7 @@ pub fn probe_pg(state: &AppState) -> (DbServer, Option<PgConn>) {
         Some((false, _, err)) if postgres::login_refused(&err) => {
             server.state = DbServerState::Login;
             server.detail = format!(
-                "the server on port {port} refused {} without a password ({}). Kiln's own PostgreSQL trusts that login from this PC; this one is set up differently.",
+                "the server on port {port} refused {} without a password ({}). Pilotlight's own PostgreSQL trusts that login from this PC; this one is set up differently.",
                 postgres::USER,
                 postgres::client_error(&err)
             );
@@ -418,7 +418,7 @@ pub fn engines(state: &AppState) -> Vec<DbEngine> {
     out
 }
 
-/// Which server a Laravel `DB_CONNECTION` uses, if one of Kiln's (pure).
+/// Which server a Laravel `DB_CONNECTION` uses, if one of Pilotlight's (pure).
 pub fn engine_of_connection(connection: &str) -> Option<DbEngine> {
     match connection.trim().to_ascii_lowercase().as_str() {
         "mysql" | "mariadb" => Some(DbEngine::Mysql),
@@ -437,14 +437,14 @@ fn site_db_env(site: &Path) -> Option<(DbEngine, String, String, Option<u16>)> {
     (!db.is_empty()).then(|| (engine, db, v("DB_HOST"), v("DB_PORT").trim().parse().ok()))
 }
 
-/// Why a site's DB settings don't point at Kiln's server, if they don't. Pure.
+/// Why a site's DB settings don't point at Pilotlight's server, if they don't. Pure.
 pub fn site_db_problem(engine: DbEngine, host: &str, port: Option<u16>, ours: u16) -> Option<String> {
     let h = host.trim().to_ascii_lowercase();
     if !(h.is_empty() || h == "127.0.0.1" || h == "localhost" || h == "::1") {
         return Some(format!("DB_HOST is {host}, not this PC"));
     }
     match port {
-        Some(p) if p != ours => Some(format!("DB_PORT is {p}; Kiln's {} is on {ours}", engine_label(engine))),
+        Some(p) if p != ours => Some(format!("DB_PORT is {p}; Pilotlight's {} is on {ours}", engine_label(engine))),
         _ => None,
     }
 }
@@ -533,7 +533,7 @@ pub fn create_for_site(state: &AppState, site: &str) -> CmdResult<String> {
         return Ok(db);
     }
     if db.contains(['`', '"']) || db.chars().any(char::is_control) || db.chars().count() > 63 {
-        return Err(CmdError::invalid(format!("DB_DATABASE {db:?} is not a name Kiln will create")));
+        return Err(CmdError::invalid(format!("DB_DATABASE {db:?} is not a name Pilotlight will create")));
     }
     conn.create(&db)?;
     Ok(db)
@@ -544,7 +544,7 @@ pub fn backups_dir(state: &AppState) -> PathBuf {
 }
 
 /// Why a backup was made; it is part of the file name, so the list and the automatic clean-up
-/// can tell them apart. Only automatic ones are ever deleted by Kiln.
+/// can tell them apart. Only automatic ones are ever deleted by Pilotlight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackupKind {
     Manual,
@@ -592,7 +592,7 @@ pub fn backup_name(engine: DbEngine, db: &str, date: &str, time: &str, kind: Bac
 }
 
 /// The parts of a [`backup_name`]: (server, database as written in the name, `YYYY-MM-DD`,
-/// `HHMMSS`, kind). None for files Kiln did not name. Pure.
+/// `HHMMSS`, kind). None for files Pilotlight did not name. Pure.
 pub fn parse_backup_name(file: &str) -> Option<(DbEngine, String, String, String, BackupKind)> {
     let (engine, stem) = match file.strip_suffix(".pg.sql") {
         Some(s) => (DbEngine::Postgresql, s),
@@ -679,7 +679,7 @@ pub fn list_backups(state: &AppState) -> Vec<DbBackupFile> {
 /// A file in `backups\db`, by name only (no folders, no other files).
 fn backup_file(state: &AppState, file: &str) -> CmdResult<PathBuf> {
     if file.contains(['/', '\\', ':']) || file.starts_with('.') || parse_backup_name(file).is_none() {
-        return Err(CmdError::invalid(format!("{file} is not a Kiln database backup")));
+        return Err(CmdError::invalid(format!("{file} is not a Pilotlight database backup")));
     }
     let path = backups_dir(state).join(file);
     if !path.is_file() {
@@ -748,7 +748,7 @@ pub fn drop_db(state: &AppState, engine: DbEngine, name: &str, confirm: &str, ba
         return Err(CmdError::invalid("type the database's name to confirm"));
     }
     if is_system(engine, name) {
-        return Err(CmdError::invalid(format!("{name} is a system database; Kiln never drops it")));
+        return Err(CmdError::invalid(format!("{name} is a system database; Pilotlight never drops it")));
     }
     let conn = connect(state, engine)?;
     if !conn.existing()?.iter().any(|d| d == name) {
@@ -764,10 +764,10 @@ pub fn drop_db(state: &AppState, engine: DbEngine, name: &str, confirm: &str, ba
 /// the backup do not linger, and the dump is fed to the client; it creates the database itself.
 pub fn restore(state: &AppState, file: &str, backup_first: bool) -> CmdResult<RestoreResult> {
     let path = backup_file(state, file)?;
-    let (engine, ..) = parse_backup_name(file).ok_or_else(|| CmdError::invalid(format!("{file} is not a Kiln database backup")))?;
+    let (engine, ..) = parse_backup_name(file).ok_or_else(|| CmdError::invalid(format!("{file} is not a Pilotlight database backup")))?;
     let database = dump_database_of(engine, &read_head(&path)).ok_or_else(|| CmdError::invalid(format!("{file} does not create a database (not a one-database dump)")))?;
     if is_system(engine, &database) {
-        return Err(CmdError::invalid(format!("{database} is a system database; Kiln does not restore it")));
+        return Err(CmdError::invalid(format!("{database} is a system database; Pilotlight does not restore it")));
     }
     let conn = connect(state, engine)?;
     let exists = conn.existing()?.iter().any(|d| d == &database);
@@ -898,7 +898,7 @@ pub fn auto_backup(state: &AppState, cancel: &AtomicBool, deadline: Instant) -> 
     r
 }
 
-/// Starts Kiln's database service and waits until it answers.
+/// Starts Pilotlight's database service and waits until it answers.
 pub fn start_server(state: &AppState, engine: DbEngine) -> CmdResult<()> {
     match engine {
         DbEngine::Mysql => {
@@ -912,7 +912,7 @@ pub fn start_server(state: &AppState, engine: DbEngine) -> CmdResult<()> {
 
 // ---- Adminer and DBeaver ------------------------------------------------------------------
 
-/// The database tools Kiln can open, and what stops Adminer from opening yet.
+/// The database tools Pilotlight can open, and what stops Adminer from opening yet.
 pub fn tools(state: &AppState) -> DbTools {
     let mut t = DbTools { dbeaver: crate::install::detect::dbeaver_exe().is_some(), web_server: site_ops::web_server(state).into(), ..Default::default() };
     let Some(url) = site_ops::adminer_url(state) else {
@@ -940,8 +940,8 @@ fn enc(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
-/// The Adminer address that opens `engine`'s server (pure). With no password (Kiln's own
-/// servers), Kiln's index.php logs in from the link; otherwise Adminer's login form opens
+/// The Adminer address that opens `engine`'s server (pure). With no password (Pilotlight's own
+/// servers), Pilotlight's index.php logs in from the link; otherwise Adminer's login form opens
 /// filled in except the password, which never goes in a link.
 pub fn adminer_link(base: &str, engine: DbEngine, port: u16, user: &str, has_password: bool, database: Option<&str>) -> String {
     let driver = match engine {
@@ -952,7 +952,7 @@ pub fn adminer_link(base: &str, engine: DbEngine, port: u16, user: &str, has_pas
     let mut url = if has_password {
         format!("{base}?{driver}={}&username={}", enc(&host), enc(user))
     } else {
-        format!("{base}?kiln={driver}&host={}&user={}", enc(&host), enc(user))
+        format!("{base}?pilotlight={driver}&host={}&user={}", enc(&host), enc(user))
     };
     if let Some(db) = database {
         url += &format!("&db={}", enc(db));
@@ -1000,7 +1000,7 @@ pub fn dbeaver_args(driver: &str, port: u16, (user, password): (&str, &str), dat
     if let Some(db) = database {
         spec.push(format!("database={db}"));
     }
-    spec.push(format!("name=Kiln {driver}"));
+    spec.push(format!("name=Pilotlight {driver}"));
     spec.push("connect=true".into());
     vec!["-nosplash".into(), "-bringToFront".into(), "-con".into(), spec.join("|")]
 }
@@ -1052,7 +1052,7 @@ pub fn heidisql_args(port: u16, (user, password): &(String, String), database: O
     a
 }
 
-/// Opens HeidiSQL logged in to Kiln's MySQL server.
+/// Opens HeidiSQL logged in to Pilotlight's MySQL server.
 pub fn open_heidisql(state: &AppState, database: Option<&str>) -> CmdResult<()> {
     let exe = heidisql_exe(state).ok_or_else(|| CmdError::not_found("HeidiSQL is not installed in the stack's bin\\heidisql folder"))?;
     let (_, port) = mysql::client(state).ok_or_else(|| CmdError::not_found("no MySQL service is configured"))?;
@@ -1134,9 +1134,9 @@ mod tests {
         assert_eq!(site_db_problem(my, "127.0.0.1", Some(3306), 3306), None);
         assert_eq!(site_db_problem(my, "localhost", None, 3307), None);
         assert_eq!(site_db_problem(my, "", None, 3306), None);
-        assert_eq!(site_db_problem(my, "127.0.0.1", Some(3306), 3307).unwrap(), "DB_PORT is 3306; Kiln's MySQL is on 3307");
+        assert_eq!(site_db_problem(my, "127.0.0.1", Some(3306), 3307).unwrap(), "DB_PORT is 3306; Pilotlight's MySQL is on 3307");
         assert!(site_db_problem(my, "db.example.com", Some(3306), 3306).unwrap().contains("db.example.com"));
-        assert_eq!(site_db_problem(DbEngine::Postgresql, "127.0.0.1", Some(5433), 5432).unwrap(), "DB_PORT is 5433; Kiln's PostgreSQL is on 5432");
+        assert_eq!(site_db_problem(DbEngine::Postgresql, "127.0.0.1", Some(5433), 5432).unwrap(), "DB_PORT is 5433; Pilotlight's PostgreSQL is on 5432");
         assert_eq!(engine_of_connection("pgsql"), Some(DbEngine::Postgresql));
         assert_eq!(engine_of_connection(" MariaDB"), Some(DbEngine::Mysql));
         assert_eq!(engine_of_connection("sqlite"), None);
@@ -1188,12 +1188,12 @@ mod tests {
 
     /// Live: a scratch stack made by `install::tests::live_serve` (MariaDB on port 3307), its
     /// `home` and `stack` folders reused. Starts and stops only that MariaDB; no hosts, no sites apply.
-    /// `KILN_LIVE_SERVE=<that folder> cargo test live_databases -- --ignored --nocapture`
+    /// `PILOTLIGHT_LIVE_SERVE=<that folder> cargo test live_databases -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn live_databases() {
         use crate::config::AppPaths;
-        let base = PathBuf::from(std::env::var("KILN_LIVE_SERVE").unwrap());
+        let base = PathBuf::from(std::env::var("PILOTLIGHT_LIVE_SERVE").unwrap());
         let paths = AppPaths::from_home(base.join("home"), false);
         let cfg = crate::config::load(&paths).unwrap();
         let state = AppState::new(paths, cfg);
@@ -1201,7 +1201,7 @@ mod tests {
 
         start_server(&state, DbEngine::Mysql).unwrap();
         // leftovers of an earlier run that failed part way
-        for db in ["dbdemo_app", "kiln-live_b"] {
+        for db in ["dbdemo_app", "pilotlight-live_b"] {
             let _ = drop_db(&state, DbEngine::Mysql, db, db, false);
         }
         let s = status(&state, DbEngine::Mysql);
@@ -1228,22 +1228,22 @@ mod tests {
         let s = status(&state, DbEngine::Mysql);
         check("database shows its site", s.databases.iter().any(|d| d.name == "dbdemo_app" && d.sites == ["dbdemo.test"]));
 
-        check("create", create(&state, DbEngine::Mysql, "kiln-live_b").is_ok());
-        check("create duplicate refused", create(&state, DbEngine::Mysql, "kiln-live_b").is_err());
+        check("create", create(&state, DbEngine::Mysql, "pilotlight-live_b").is_ok());
+        check("create duplicate refused", create(&state, DbEngine::Mysql, "pilotlight-live_b").is_err());
         check("bad name refused", create(&state, DbEngine::Mysql, "a b").is_err());
         let server = connect(&state, DbEngine::Mysql).unwrap();
         let Server::My(conn) = &server else { panic!("not MySQL") };
-        conn.query("CREATE TABLE `kiln-live_b`.t (id INT PRIMARY KEY, v VARCHAR(20)); INSERT INTO `kiln-live_b`.t VALUES (1, 'kept')").unwrap();
+        conn.query("CREATE TABLE `pilotlight-live_b`.t (id INT PRIMARY KEY, v VARCHAR(20)); INSERT INTO `pilotlight-live_b`.t VALUES (1, 'kept')").unwrap();
         let s = status(&state, DbEngine::Mysql);
-        check("table counted", s.databases.iter().any(|d| d.name == "kiln-live_b" && d.tables == 1));
+        check("table counted", s.databases.iter().any(|d| d.name == "pilotlight-live_b" && d.tables == 1));
 
-        let b = backup(&state, DbEngine::Mysql, "kiln-live_b");
+        let b = backup(&state, DbEngine::Mysql, "pilotlight-live_b");
         println!("backup: {b:?}");
         let dump = b.as_ref().map(|b| std::fs::read_to_string(&b.path).unwrap_or_default()).unwrap_or_default();
         check("backup has the schema and rows", dump.contains("CREATE DATABASE") && dump.contains("'kept'"));
 
         // automatic backups: a new file only when the database changed, the oldest pruned
-        let autos = |state: &AppState| autos_of(&list_backups(state), DbEngine::Mysql, "kiln-live_b");
+        let autos = |state: &AppState| autos_of(&list_backups(state), DbEngine::Mysql, "pilotlight-live_b");
         let never = AtomicBool::new(false);
         let deadline = || Instant::now() + Duration::from_secs(300);
         let before = autos(&state).len();
@@ -1252,40 +1252,40 @@ mod tests {
         check("auto backup ran", r.error.is_none() && autos(&state).len() == before + 1);
         let r = auto_backup(&state, &never, deadline());
         println!("auto again: {:?}", r.lines);
-        check("unchanged database is not dumped again", autos(&state).len() == before + 1 && r.lines.iter().any(|l| l.starts_with("kiln-live_b: unchanged")));
+        check("unchanged database is not dumped again", autos(&state).len() == before + 1 && r.lines.iter().any(|l| l.starts_with("pilotlight-live_b: unchanged")));
         let first_auto = autos(&state)[0].clone();
         state.cfg_mut().prefs.db_backup_keep = 1;
-        conn.query("INSERT INTO `kiln-live_b`.t VALUES (2, 'later'); CREATE TABLE `kiln-live_b`.extra (id INT)").unwrap();
+        conn.query("INSERT INTO `pilotlight-live_b`.t VALUES (2, 'later'); CREATE TABLE `pilotlight-live_b`.extra (id INT)").unwrap();
         let r = auto_backup(&state, &never, deadline());
         println!("auto after a change: {:?}", r.lines);
         let now = autos(&state);
         check("changed database dumped, older automatic one pruned", now.len() == 1 && now[0].file != first_auto.file);
         state.cfg_mut().prefs.db_backup_keep = 5;
-        let first_auto = backup(&state, DbEngine::Mysql, "kiln-live_b").unwrap();
+        let first_auto = backup(&state, DbEngine::Mysql, "pilotlight-live_b").unwrap();
         // restore the hand-made dump (two rows, the extra table) after more changes
-        conn.query("DELETE FROM `kiln-live_b`.t; CREATE TABLE `kiln-live_b`.newer (id INT)").unwrap();
+        conn.query("DELETE FROM `pilotlight-live_b`.t; CREATE TABLE `pilotlight-live_b`.newer (id INT)").unwrap();
         let file = first_auto.path.rsplit('\\').next().unwrap().to_string();
         let restored = restore(&state, &file, true);
         println!("restore: {restored:?}");
         check("restore made a before-restore backup", restored.as_ref().is_ok_and(|r| r.backup.as_ref().is_some_and(|b| b.path.ends_with("-before-restore.sql"))));
-        check("restored rows", conn.query("SELECT COUNT(*) FROM `kiln-live_b`.t").unwrap_or_default().trim() == "2");
-        check("tables made after the backup are gone", !conn.query("SHOW TABLES FROM `kiln-live_b`").unwrap_or_default().contains("newer"));
-        check("restore refuses a path", restore(&state, "..\\kiln.json", false).is_err());
-        check("drop needs the typed name", drop_db(&state, DbEngine::Mysql, "kiln-live_b", "kiln-live", false).is_err());
+        check("restored rows", conn.query("SELECT COUNT(*) FROM `pilotlight-live_b`.t").unwrap_or_default().trim() == "2");
+        check("tables made after the backup are gone", !conn.query("SHOW TABLES FROM `pilotlight-live_b`").unwrap_or_default().contains("newer"));
+        check("restore refuses a path", restore(&state, "..\\pilotlight.json", false).is_err());
+        check("drop needs the typed name", drop_db(&state, DbEngine::Mysql, "pilotlight-live_b", "pilotlight-live", false).is_err());
         check("system database refused", drop_db(&state, DbEngine::Mysql, "mysql", "mysql", false).is_err());
-        let dropped = drop_db(&state, DbEngine::Mysql, "kiln-live_b", "kiln-live_b", true);
+        let dropped = drop_db(&state, DbEngine::Mysql, "pilotlight-live_b", "pilotlight-live_b", true);
         println!("drop: {dropped:?}");
         check("drop with backup", matches!(dropped, Ok(Some(_))));
-        check("dropped", !server.existing().unwrap().iter().any(|d| d == "kiln-live_b"));
+        check("dropped", !server.existing().unwrap().iter().any(|d| d == "pilotlight-live_b"));
         // restore the first dump: it recreates the database itself
         let file = b.as_ref().unwrap().path.rsplit('\\').next().unwrap().to_string();
         let r = restore(&state, &file, true);
         check("restore a dropped database", r.as_ref().is_ok_and(|r| r.backup.is_none()));
-        check("restored rows", conn.query("SELECT v FROM `kiln-live_b`.t").unwrap_or_default().trim() == "kept");
-        for b in list_backups(&state).iter().filter(|b| b.kind == "auto" || b.database == "kiln-live_b" || b.database == "dbdemo_app") {
+        check("restored rows", conn.query("SELECT v FROM `pilotlight-live_b`.t").unwrap_or_default().trim() == "kept");
+        for b in list_backups(&state).iter().filter(|b| b.kind == "auto" || b.database == "pilotlight-live_b" || b.database == "dbdemo_app") {
             delete_backup(&state, &b.file).unwrap();
         }
-        check("clean up", drop_db(&state, DbEngine::Mysql, "kiln-live_b", "kiln-live_b", false).is_ok() && drop_db(&state, DbEngine::Mysql, "dbdemo_app", "dbdemo_app", false).is_ok());
+        check("clean up", drop_db(&state, DbEngine::Mysql, "pilotlight-live_b", "pilotlight-live_b", false).is_ok() && drop_db(&state, DbEngine::Mysql, "dbdemo_app", "dbdemo_app", false).is_ok());
         std::fs::remove_dir_all(&site).unwrap();
 
         lifecycle::stop(&state, mysql::SERVICE).unwrap();
@@ -1296,23 +1296,23 @@ mod tests {
     #[test]
     fn adminer_links() {
         let b = "http://adminer.test:8089/";
-        // no password: Kiln's index.php logs in from the link
-        assert_eq!(adminer_link(b, DbEngine::Mysql, 3307, "root", false, None), "http://adminer.test:8089/?kiln=server&host=127.0.0.1%3A3307&user=root");
+        // no password: Pilotlight's index.php logs in from the link
+        assert_eq!(adminer_link(b, DbEngine::Mysql, 3307, "root", false, None), "http://adminer.test:8089/?pilotlight=server&host=127.0.0.1%3A3307&user=root");
         assert_eq!(
             adminer_link(b, DbEngine::Postgresql, 5432, "postgres", false, Some("kl_pg")),
-            "http://adminer.test:8089/?kiln=pgsql&host=127.0.0.1%3A5432&user=postgres&db=kl_pg"
+            "http://adminer.test:8089/?pilotlight=pgsql&host=127.0.0.1%3A5432&user=postgres&db=kl_pg"
         );
         // a password never goes in the link: Adminer's own form opens, filled in
         let with_pw = adminer_link(b, DbEngine::Mysql, 3306, "dev user", true, Some("a&b"));
         assert_eq!(with_pw, "http://adminer.test:8089/?server=127.0.0.1%3A3306&username=dev%20user&db=a%26b");
-        assert!(!with_pw.contains("kiln="));
+        assert!(!with_pw.contains("pilotlight="));
     }
 
     #[test]
     fn dbeaver_command_line() {
         let a = dbeaver_args("MariaDB", 3307, ("root", ""), Some("app"));
         assert_eq!(a[..3], ["-nosplash", "-bringToFront", "-con"]);
-        assert_eq!(a[3], "driver=MariaDB|host=127.0.0.1|port=3307|user=root|database=app|name=Kiln MariaDB|connect=true");
+        assert_eq!(a[3], "driver=MariaDB|host=127.0.0.1|port=3307|user=root|database=app|name=Pilotlight MariaDB|connect=true");
         assert!(dbeaver_args("MySQL", 3306, ("root", "pw"), None)[3].contains("|password=pw|"));
     }
 

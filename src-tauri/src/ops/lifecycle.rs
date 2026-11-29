@@ -20,7 +20,7 @@ pub fn pick_tree(matches: &[u32], procs: &[crate::monitor::tree::ProcInfo]) -> O
     Some((root, crate::monitor::tree::descendants(&roots, procs)))
 }
 
-/// A copy of this service's binary running outside Kiln (left running by an earlier Kiln, or
+/// A copy of this service's binary running outside Pilotlight (left running by an earlier Pilotlight, or
 /// started by hand): `(root, whole tree)`. Processes that belong to a Windows service are never
 /// returned, so MySQL80 and friends are left alone.
 pub fn find_unmanaged(svc: &ResolvedService) -> Option<(u32, Vec<u32>)> {
@@ -48,8 +48,8 @@ pub fn find_unmanaged(svc: &ResolvedService) -> Option<(u32, Vec<u32>)> {
     pick_tree(&matches, &procs)
 }
 
-/// Adopts every enabled service whose binary is already running outside Kiln (startup, after
-/// an earlier Kiln left them running). Returns the names adopted.
+/// Adopts every enabled service whose binary is already running outside Pilotlight (startup, after
+/// an earlier Pilotlight left them running). Returns the names adopted.
 pub fn adopt_running(state: &AppState) -> Vec<String> {
     if !config::validate_root(&state.root()) || guard::check(state.mode()).is_err() {
         return Vec::new();
@@ -62,7 +62,7 @@ pub fn adopt_running(state: &AppState) -> Vec<String> {
         if let Some((root, pids)) = find_unmanaged(&svc) {
             match state.supervisor.adopt(&svc, root, &pids) {
                 Ok(_) => adopted.push(svc.name.clone()),
-                Err(e) => eprintln!("kiln: {e}"),
+                Err(e) => eprintln!("pilotlight: {e}"),
             }
         }
     }
@@ -119,7 +119,7 @@ pub fn start(state: &AppState, name: &str) -> CmdResult<ServiceStatus> {
     let svc = state.service(name)?;
     check_root(state)?;
     guard::check(state.mode())?;
-    // already running outside Kiln (left running by an earlier Kiln): take it over, don't fail on its port
+    // already running outside Pilotlight (left running by an earlier Pilotlight): take it over, don't fail on its port
     if !matches!(state.supervisor.status(name).state, ServiceState::Starting | ServiceState::Running | ServiceState::Stopping) {
         if let Some((root, pids)) = find_unmanaged(&svc) {
             return state.supervisor.adopt(&svc, root, &pids);
@@ -153,7 +153,7 @@ pub fn stop(state: &AppState, name: &str) -> CmdResult<ServiceStatus> {
     let svc = match state.service(name) {
         Ok(svc) => svc,
         Err(e) => {
-            // the manifest no longer resolves: still stop what Kiln started under that name
+            // the manifest no longer resolves: still stop what Pilotlight started under that name
             if matches!(state.supervisor.status(name).state, ServiceState::Stopped) {
                 return Err(e);
             }
@@ -195,7 +195,7 @@ pub fn start_all(state: &AppState) -> ActionReport {
     ActionReport { results }
 }
 
-/// Stops enabled services (and anything else Kiln is running) in reverse `order`.
+/// Stops enabled services (and anything else Pilotlight is running) in reverse `order`.
 pub fn stop_all(state: &AppState) -> ActionReport {
     let mut results = Vec::new();
     let entries = state.entries();
@@ -240,12 +240,12 @@ pub fn stop_os_service(state: &AppState, name: &str) -> CmdResult<()> {
         .flat_map(|e| e.info.port.into_iter().chain(e.info.extra_ports.iter().copied()))
         .collect();
     if !owns_declared_port(name, &declared, &ports::listeners(), &winsvc::service_pids()) {
-        return Err(CmdError::invalid(format!("{name} does not currently hold a port used by a Kiln service; refusing to stop it")));
+        return Err(CmdError::invalid(format!("{name} does not currently hold a port used by a Pilotlight service; refusing to stop it")));
     }
     winsvc::stop_elevated(name, Duration::from_secs(15))
 }
 
-/// Selects an installed version folder of a stopped service (kiln.json, and laragon.ini in
+/// Selects an installed version folder of a stopped service (pilotlight.json, and laragon.ini in
 /// Laragon mode), reloads the manifests, and re-points the user PATH when the user put that
 /// service's tools on it (MySQL). Returns a note when PATH changed.
 pub fn set_service_version(state: &AppState, name: &str, folder: &str, edit_path: crate::ops::PathEditFn) -> CmdResult<crate::types::ServiceVersionReport> {
@@ -269,7 +269,7 @@ pub fn set_service_version(state: &AppState, name: &str, folder: &str, edit_path
                 Some(p) => cfg.versions.insert(name.to_string(), p),
                 None => cfg.versions.remove(name),
             };
-            return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+            return Err(CmdError::Io(format!("cannot save pilotlight.json: {e}")));
         }
     }
     if config::detect_mode(&root) == crate::types::Mode::Laragon {
@@ -294,7 +294,7 @@ pub fn set_service_version(state: &AppState, name: &str, folder: &str, edit_path
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{AppPaths, KilnJson};
+    use crate::config::{AppPaths, PilotlightJson};
     use crate::services::supervisor::test_service;
 
     #[test]
@@ -303,7 +303,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() });
+        let state = AppState::new(paths, PilotlightJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() });
 
         // not managed and unknown: still an error
         assert!(stop(&state, "ghost").is_err());
@@ -338,7 +338,7 @@ mod tests {
         }
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), ..Default::default() });
+        let state = AppState::new(paths, PilotlightJson { root: root.path().to_string_lossy().into_owned(), ..Default::default() });
         let mysql_bin = |v: &str| crate::ops::win_path(&root.path().join("bin").join("mysql").join(v).join("bin"));
 
         let path = RefCell::new(format!(r"C:\a;{};C:\b", mysql_bin("mysql-8.4.0-winx64")));

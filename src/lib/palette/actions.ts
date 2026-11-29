@@ -142,7 +142,7 @@ export function buildActions(ctx: ActionContext = { config: null, scripts: [] })
     // Keyed by role: in portable mode root and home are the same path.
     const folders: [string, string, string][] = [
       ['root', 'Open stack root folder', c.root],
-      ['home', 'Open Kiln home folder', c.home],
+      ['home', 'Open Pilotlight home folder', c.home],
       ['services', 'Open services folder', c.servicesDir],
       ['scripts', 'Open scripts folder', c.scriptsDir],
       ['logs', 'Open logs folder', c.logsDir],
@@ -154,7 +154,7 @@ export function buildActions(ctx: ActionContext = { config: null, scripts: [] })
     }
   }
 
-  out.push({ id: 'reload', label: 'Reload service manifests', group: 'Kiln', run: async () => {
+  out.push({ id: 'reload', label: 'Reload service manifests', group: 'Pilotlight', run: async () => {
     await services.refresh();
   } });
 

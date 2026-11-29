@@ -1,7 +1,7 @@
 /*
- * KILN design direction: "soot and glaze"
+ * PILOTLIGHT design direction: "soot and glaze"
  *
- * Subject: a local dev-stack manager. The name is a kiln, so the palette is borrowed from
+ * Subject: a local dev-stack manager. The name is a pilotlight, so the palette is borrowed from
  * the studio: warm soot-black surfaces (never blue-grey), bisque text, and colour that
  * means something the way it does in firing: amber is heat, celadon is a finished glaze,
  * ember red is a crack. Colour is reserved for state; everything else stays quiet.
@@ -12,13 +12,13 @@
  * Scale: 12 / 13 / 14 (base) / 16 / 20 / 28. Sentence case everywhere, no tracked caps.
  *
  * Colour tokens are named by ROLE so themes can swap them (see @theme for the default,
- * "soot and glaze"): surface #131110 base (soot), sidebar #1a1715 (kiln), card #221e1b (clay),
+ * "soot and glaze"): surface #131110 base (soot), sidebar #1a1715 (pilotlight), card #221e1b (clay),
  * card-hi #2b2622 hover, line #342d28 borders (seam); fg #ece5dc text (bisque), muted #a29789
  * (ash), faint #7d736a (dust); accent #f2a14b (amber, heat), ok #86cfae running (celadon),
  * danger #ec6b55 (ember), info #7fb0d6 (slip). Each of accent/ok/danger has a -dim tint.
  *
  * Theming: a theme is a JSON file (built-ins in src-tauri/defaults/themes, the user's own in
- * the themes folder in KILN_HOME) whose colours become these --color-* variables, set inline on <html> by
+ * the themes folder in PILOTLIGHT_HOME) whose colours become these --color-* variables, set inline on <html> by
  * src/lib/themes.svelte.ts. The same inline style on any element previews a theme there (the
  * Settings cards). Components use only these tokens (no hex). @theme below is the default
  * (soot) for the first paint.

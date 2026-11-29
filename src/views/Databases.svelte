@@ -16,7 +16,7 @@
   import type { DatabasesState, DbEngine, DbInfo } from '../lib/types';
 
   const ENGINE_LABEL: Record<DbEngine, string> = { mysql: 'MySQL', postgresql: 'PostgreSQL' };
-  const ENGINE_KEY = 'kiln.dbEngine';
+  const ENGINE_KEY = 'pilotlight.dbEngine';
 
   let st = $state<DatabasesState | null>(null);
   /** The server shown; remembered between visits. */
@@ -346,7 +346,7 @@
       {#if shown.length === 0}
         <EmptyState icon="database" title={filter ? 'Nothing matches' : 'No databases yet'}>
           {#if !filter}
-            Create one above, or create a Laravel site with {label} and Kiln makes its database.
+            Create one above, or create a Laravel site with {label} and Pilotlight makes its database.
           {/if}
         </EmptyState>
       {:else}

@@ -1,14 +1,14 @@
-// node:test glue: one sandboxed Kiln per test file, a screenshot on every failed step, and the
-// scratch home kept when anything failed (its kiln.log and the screenshots say what happened).
+// node:test glue: one sandboxed Pilotlight per test file, a screenshot on every failed step, and the
+// scratch home kept when anything failed (its pilotlight.log and the screenshots say what happened).
 import { after, before, test } from 'node:test';
-import { Kiln } from './kiln.mjs';
+import { Pilotlight } from './pilotlight.mjs';
 
-/** Boots Kiln for this file. Returns `step`, which declares a test that gets the Kiln. */
-export function useKiln(name, opts = {}) {
+/** Boots Pilotlight for this file. Returns `step`, which declares a test that gets the Pilotlight. */
+export function usePilotlight(name, opts = {}) {
   let k;
   let failed = false;
   before(async () => {
-    k = await Kiln.boot({ name, ...opts });
+    k = await Pilotlight.boot({ name, ...opts });
   }, { timeout: 300000 });
   after(async () => {
     if (!k) return;
@@ -17,7 +17,7 @@ export function useKiln(name, opts = {}) {
   }, { timeout: 120000 });
   const step = (title, fn, { timeout = 120000 } = {}) =>
     test(title, { timeout }, async (t) => {
-      if (!k) throw new Error('Kiln did not boot');
+      if (!k) throw new Error('Pilotlight did not boot');
       try {
         await fn(k, t);
       } catch (e) {
@@ -27,7 +27,7 @@ export function useKiln(name, opts = {}) {
         throw e;
       }
     });
-  return { kiln: () => k, step };
+  return { pilotlight: () => k, step };
 }
 
 /** Fails when the page logged errors since the last check; clears them. */

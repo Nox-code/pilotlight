@@ -1,7 +1,7 @@
 {
   "name": "High contrast",
   "description": "Black and white with yellow, for maximum legibility",
-  "author": "Kiln",
+  "author": "Pilotlight",
   "colors": {
     "surface": "#000000",
     "sidebar": "#0a0a0a",

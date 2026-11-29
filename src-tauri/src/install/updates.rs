@@ -2,7 +2,7 @@
 //! already parses) and a monthly refresh of the CA bundle PHP uses.
 //!
 //! Versioned tools (PHP, Apache, Nginx, Node, MariaDB, PostgreSQL, Redis, Memcached) are offered
-//! the newest release on the same line (PHP 8.4.x, Node 22.x), installed side by side; Kiln never
+//! the newest release on the same line (PHP 8.4.x, Node 22.x), installed side by side; Pilotlight never
 //! switches to it on its own. Single-copy tools (Composer, Mailpit, cloudflared, Adminer) are
 //! replaced in place, with a backup. HeidiSQL is left alone: its saved sessions live in its folder.
 
@@ -135,7 +135,7 @@ mod tests {
     #[test]
     fn php_offers_the_newer_patch_on_each_installed_line_only() {
         let cat = [pkg(Tool::Php, "8.5.14", "php-8.5.14-nts-Win32-vs17-x64"), pkg(Tool::Php, "8.4.28", "php-8.4.28-nts-Win32-vs17-x64"), pkg(Tool::Php, "8.3.30", "php-8.3.30-nts-Win32-vs16-x64")];
-        // Laragon's TS build of 8.4 and Kiln's NTS 8.5, nothing on 8.3
+        // Laragon's TS build of 8.4 and Pilotlight's NTS 8.5, nothing on 8.3
         let installed = ["php-8.5.12-1-nts-Win32-vs17-x64".to_string(), "php-8.4.10-Win32-vs17-x64".to_string()];
         let u = newer_on_line(Tool::Php, &installed, &cat);
         assert_eq!(u.iter().map(|u| (u.current.as_str(), u.version.as_str())).collect::<Vec<_>>(), [("8.5.12", "8.5.14"), ("8.4.10", "8.4.28")]);

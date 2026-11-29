@@ -110,12 +110,12 @@
   /** The builder gets the full width; the list comes back when you leave it. */
   const inEditor = $derived(selected === 'new' || (editing && !!current && !current.error));
 
-  const SCOPE: Record<ActionScope, string> = { global: 'Kiln', site: 'Site', service: 'Service' };
+  const SCOPE: Record<ActionScope, string> = { global: 'Pilotlight', site: 'Site', service: 'Service' };
   const SCOPE_FILTERS: [ActionScope | 'all', string][] = [
     ['all', 'All'],
     ['site', 'Site'],
     ['service', 'Service'],
-    ['global', 'Kiln'],
+    ['global', 'Pilotlight'],
   ];
 
   /** The row's Run button: runs straight away when there is only one place to run it, else opens its page. */
@@ -340,7 +340,7 @@
             <div class="flex flex-col gap-1.5 rounded-panel border border-line bg-sidebar px-4 py-3.5">
               <span class={label}>How a run works</span>
               <ol class="flex flex-wrap items-center gap-x-5 gap-y-2">
-                {#each ['Steps run in order', 'Kiln checks each one: exit code, output, files, a URL or a port', 'The first failure stops the run'] as t, i (t)}
+                {#each ['Steps run in order', 'Pilotlight checks each one: exit code, output, files, a URL or a port', 'The first failure stops the run'] as t, i (t)}
                   <li class="flex items-center gap-2">
                     <span class="mono flex size-5.5 items-center justify-center rounded-full bg-card-hi text-xs text-muted">{i + 1}</span>{t}
                   </li>

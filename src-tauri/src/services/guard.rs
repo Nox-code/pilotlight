@@ -15,7 +15,7 @@ pub fn is_laragon_name(name: &str) -> bool {
     name.eq_ignore_ascii_case("laragon.exe")
 }
 
-/// The guard only exists when Kiln runs against a Laragon install.
+/// The guard only exists when Pilotlight runs against a Laragon install.
 pub fn guard_applies(mode: Mode) -> bool {
     mode == Mode::Laragon
 }
@@ -29,7 +29,7 @@ pub fn blocks(mode: Mode, laragon_is_running: bool) -> bool {
 pub fn check(mode: Mode) -> Result<(), crate::error::CmdError> {
     if guard_applies(mode) && laragon_running() {
         return Err(crate::error::CmdError::LaragonRunning(
-            "Laragon is running. Quit Laragon first so it does not fight Kiln over the same services.".into(),
+            "Laragon is running. Quit Laragon first so it does not fight Pilotlight over the same services.".into(),
         ));
     }
     Ok(())

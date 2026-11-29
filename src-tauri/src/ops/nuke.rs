@@ -33,7 +33,7 @@ pub fn run(state: &AppState, clean_path: bool) -> CmdResult<NukeReport> {
 pub fn run_with(state: &AppState, clean_path: bool, edit_path: PathEditFn) -> CmdResult<NukeReport> {
     let dirs = dirs_of(state);
 
-    // stop what Kiln manages first (graceful where the manifest allows), then sweep the rest
+    // stop what Pilotlight manages first (graceful where the manifest allows), then sweep the rest
     let listeners = crate::ports::listeners();
     let stopped = state.supervisor.running_names();
     state.supervisor.stop_everything(&state.resolved(), &|p| listeners.get(&p).copied());
@@ -66,7 +66,7 @@ pub fn run_with(state: &AppState, clean_path: bool, edit_path: PathEditFn) -> Cm
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{AppPaths, KilnJson};
+    use crate::config::{AppPaths, PilotlightJson};
     use crate::env::PathEditOutcome;
     use std::path::Path;
 
@@ -78,7 +78,7 @@ mod tests {
         std::fs::create_dir_all(root.path().join("bin/apache/httpd-2.4.0/bin")).unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let state = AppState::new(paths, KilnJson { root: r.clone(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() });
+        let state = AppState::new(paths, PilotlightJson { root: r.clone(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() });
 
         let before = format!("{r}\\bin\\php\\php-8.4.0;{r}\\bin\\apache\\httpd-2.4.0\\bin;{r}\\bin\\git\\cmd;C:\\Python;{r}\\bin");
         let edit = |_: &Path, f: &dyn Fn(&str) -> String| {

@@ -78,7 +78,7 @@ pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::
     }
     state.supervisor.set_kill_on_close(!prefs.keep_services_on_exit);
     if prefs.launch_at_login != state.cfg().prefs.launch_at_login {
-        let exe = std::env::current_exe().map_err(|e| CmdError::Io(format!("cannot find kiln.exe: {e}")))?;
+        let exe = std::env::current_exe().map_err(|e| CmdError::Io(format!("cannot find pilotlight.exe: {e}")))?;
         crate::util::autostart::set(prefs.launch_at_login, &exe, &state.paths.backups)?;
     }
     {
@@ -90,7 +90,7 @@ pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::
         let previous = std::mem::replace(&mut cfg.prefs, prefs);
         if let Err(e) = config::save(&state.paths, &cfg) {
             cfg.prefs = previous;
-            return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+            return Err(CmdError::Io(format!("cannot save pilotlight.json: {e}")));
         }
     }
     if let Some(w) = app.get_webview_window("main") {
@@ -119,7 +119,7 @@ fn set_root_op(state: &AppState, root: &str) -> CmdResult<AppConfig> {
         cfg.root = root;
         if let Err(e) = config::save(&state.paths, &cfg) {
             cfg.root = previous;
-            return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+            return Err(CmdError::Io(format!("cannot save pilotlight.json: {e}")));
         }
     }
     state.reload();
@@ -215,7 +215,7 @@ pub fn cancel_install() {
     crate::install::cancel();
 }
 
-/// Puts Kiln's copy of a tool on the user PATH (backup first).
+/// Puts Pilotlight's copy of a tool on the user PATH (backup first).
 #[tauri::command]
 pub async fn add_tool_to_path(app: AppHandle, tool: Tool) -> CmdResult<SetupState> {
     blocking(app, move |s| {
@@ -588,7 +588,7 @@ pub async fn run_artisan(app: AppHandle, site: String, line: String) -> CmdResul
     blocking(app, move |s| crate::ops::artisan::run(s, &site, &crate::ops::artisan::split_args(&line))).await
 }
 
-/// Points the site's APP_URL at its Kiln domain (.env backed up first).
+/// Points the site's APP_URL at its Pilotlight domain (.env backed up first).
 #[tauri::command]
 pub async fn fix_app_url(app: AppHandle, site: String) -> CmdResult<SitesState> {
     blocking(app, move |s| {
@@ -673,7 +673,7 @@ pub async fn set_sites_https(app: AppHandle, on: bool) -> CmdResult<SitesState> 
 }
 
 #[tauri::command]
-pub async fn untrust_kiln_ca(app: AppHandle) -> CmdResult<SitesState> {
+pub async fn untrust_pilotlight_ca(app: AppHandle) -> CmdResult<SitesState> {
     blocking(app, |s| {
         let _op = s.try_op()?;
         crate::ops::sites::untrust_ca(s)
@@ -757,7 +757,7 @@ fn open_path_blocking(target: &str) -> CmdResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{AppPaths, KilnJson};
+    use crate::config::{AppPaths, PilotlightJson};
 
     fn apache_fixture(laragon: bool) -> (tempfile::TempDir, tempfile::TempDir, AppState) {
         let root = tempfile::tempdir().unwrap();
@@ -779,7 +779,7 @@ Version=php-8.4.0-nts
         }
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() });
+        let state = AppState::new(paths, PilotlightJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() });
         (root, home, state)
     }
 
@@ -791,7 +791,7 @@ Version=php-8.4.0-nts
         assert!(matches!(err, CmdError::Invalid(_)), "{err:?}");
         assert_eq!(std::fs::read_to_string(conf).unwrap(), "Listen 80
 ");
-        assert!(!root.path().join("etc/kiln/apache-php.conf").exists());
+        assert!(!root.path().join("etc/pilotlight/apache-php.conf").exists());
     }
 
     #[test]
@@ -799,7 +799,7 @@ Version=php-8.4.0-nts
         let (root, _h, state) = apache_fixture(false);
         let st = ensure_apache_include_op(&state).unwrap();
         assert!(st.included);
-        assert!(root.path().join("etc/kiln/apache-php.conf").is_file());
+        assert!(root.path().join("etc/pilotlight/apache-php.conf").is_file());
     }
 
     fn fs(p: &str) -> (bool, bool) {
@@ -993,7 +993,7 @@ pub fn qr_svg(text: String) -> CmdResult<String> {
     crate::util::qr::svg(&text).map_err(CmdError::invalid)
 }
 
-/// Starts Kiln's MySQL (or PostgreSQL) and waits until it answers.
+/// Starts Pilotlight's MySQL (or PostgreSQL) and waits until it answers.
 #[tauri::command]
 pub async fn start_database_server(app: AppHandle, engine: Option<DbEngine>) -> CmdResult<()> {
     blocking(app, move |s| {
@@ -1008,7 +1008,7 @@ pub async fn open_heidisql(app: AppHandle, database: Option<String>) -> CmdResul
     blocking(app, move |s| crate::ops::databases::open_heidisql(s, database.as_deref())).await
 }
 
-/// Opens Adminer in the browser on a server (logged in to Kiln's own servers).
+/// Opens Adminer in the browser on a server (logged in to Pilotlight's own servers).
 #[tauri::command]
 pub async fn open_adminer(app: AppHandle, engine: Option<DbEngine>, database: Option<String>) -> CmdResult<()> {
     blocking(app, move |s| crate::ops::databases::open_adminer(s, engine.unwrap_or_default(), database.as_deref())).await
@@ -1107,7 +1107,7 @@ pub async fn set_action_hidden(app: AppHandle, id: String, hidden: bool) -> CmdR
             }
             if let Err(e) = config::save(&s.paths, &cfg) {
                 cfg.hidden_actions = before;
-                return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+                return Err(CmdError::Io(format!("cannot save pilotlight.json: {e}")));
             }
         }
         Ok(crate::actions::store::list(&s.paths.actions, &s.cfg().hidden_actions))
@@ -1306,7 +1306,7 @@ pub async fn site_redis(app: AppHandle, site: String) -> CmdResult<SiteRedis> {
     blocking(app, move |s| crate::ops::redis::site_status(s, &site)).await
 }
 
-/// Points a site's .env at Kiln's Redis (and its cache, when `cache`), backup first.
+/// Points a site's .env at Pilotlight's Redis (and its cache, when `cache`), backup first.
 #[tauri::command]
 pub async fn fix_site_redis(app: AppHandle, site: String, cache: bool) -> CmdResult<SiteRedisFix> {
     blocking(app, move |s| {
@@ -1347,7 +1347,7 @@ pub async fn list_themes(app: AppHandle) -> CmdResult<ThemesState> {
 /// `None` when the user cancelled; else the new theme's id.
 #[tauri::command]
 pub async fn import_theme(app: AppHandle) -> CmdResult<Option<String>> {
-    blocking(app, |s| match crate::util::win::pick_file("Import a Kiln theme", "Kiln themes (*.json)", "*.json") {
+    blocking(app, |s| match crate::util::win::pick_file("Import a Pilotlight theme", "Pilotlight themes (*.json)", "*.json") {
         Some(p) => crate::themes::import(&s.paths.themes, &p).map(Some),
         None => Ok(None),
     })

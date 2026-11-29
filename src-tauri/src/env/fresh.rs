@@ -1,5 +1,5 @@
 //! The environment a NEW process would get, read from the registry (READ ONLY: machine values are
-//! never written). Kiln's own environment is a snapshot from when it started, so tools installed
+//! never written). Pilotlight's own environment is a snapshot from when it started, so tools installed
 //! since (Node through nvm, Git through winget...) are only visible through this.
 
 use std::path::{Path, PathBuf};
@@ -104,7 +104,7 @@ pub fn expand(s: &str, lookup: &dyn Fn(&str) -> Option<String>) -> String {
     out
 }
 
-/// A variable as a new process would see it: user value, else machine value, else Kiln's own.
+/// A variable as a new process would see it: user value, else machine value, else Pilotlight's own.
 pub fn var(name: &str) -> Option<String> {
     let raw = reg_string(Hive::User, USER_ENV, name)
         .or_else(|| reg_string(Hive::Machine, MACHINE_ENV, name))
@@ -120,7 +120,7 @@ fn shallow_var(name: &str) -> Option<String> {
         .map(|v| expand(&v, &|n| std::env::var(n).ok()))
 }
 
-/// Machine PATH then user PATH, expanded: what a new terminal gets. Falls back to Kiln's own
+/// Machine PATH then user PATH, expanded: what a new terminal gets. Falls back to Pilotlight's own
 /// PATH when the registry cannot be read.
 pub fn path() -> String {
     let machine = reg_string(Hive::Machine, MACHINE_ENV, "Path");

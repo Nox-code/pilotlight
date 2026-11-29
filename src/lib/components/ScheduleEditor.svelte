@@ -120,7 +120,7 @@
       <fieldset class="flex flex-col gap-2">
         <legend class="{label} mb-1.5">What</legend>
         {#if def.run.kind === 'dbBackups'}
-          <p class="text-sm">Dump each user database into Kiln's backups folder. A dump is kept only when the database changed, and the oldest automatic ones are removed past the number set on the Databases page.</p>
+          <p class="text-sm">Dump each user database into Pilotlight's backups folder. A dump is kept only when the database changed, and the oldest automatic ones are removed past the number set on the Databases page.</p>
         {:else}
           <div class="flex gap-4">
             <label class="flex items-center gap-1.5"><input type="radio" class="accent-accent" checked={def.run.kind === 'command'} onchange={() => setKind('command')} /> A command</label>
@@ -239,7 +239,7 @@
         </div>
         <label class="flex items-center gap-1.5">
           <input type="checkbox" class="accent-accent" bind:checked={def.catchUp} />
-          Run once when a run was missed (PC asleep or Kiln closed)
+          Run once when a run was missed (PC asleep or Pilotlight closed)
         </label>
         <p class="-mt-1 pl-5 text-xs text-muted">Useful for daily jobs such as backups. Missed runs are never replayed one by one.</p>
       </fieldset>

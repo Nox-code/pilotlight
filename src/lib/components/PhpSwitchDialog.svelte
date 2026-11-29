@@ -25,7 +25,7 @@
 <Dialog open={php.pendingSwitch !== null} title="Switch PHP version" onclose={cancel} width="36rem">
   <p>
     Switch to <span class="font-semibold">PHP {target?.version ?? php.pendingSwitch}</span>? This changes your
-    machine setup, not just Kiln:
+    machine setup, not just Pilotlight:
   </p>
   <ul class="mt-3 list-disc space-y-1.5 pl-6 text-fg">
     <li>
@@ -35,7 +35,7 @@
         No services are running, so none will be restarted.
       {/if}
     </li>
-    <li>Any php, apache and mysql processes under the stack root will be killed, even ones Kiln did not start.</li>
+    <li>Any php, apache and mysql processes under the stack root will be killed, even ones Pilotlight did not start.</li>
     <li>The <span class="mono">bin\php</span> entry in your user PATH will be replaced.</li>
     <li>Apache PHP config files will be rewritten (backups are kept).</li>
   </ul>

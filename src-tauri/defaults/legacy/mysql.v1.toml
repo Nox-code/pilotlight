@@ -10,7 +10,7 @@ health = "tcp"
 start_timeout_ms = 30000
 
 # Graceful stop without a password: mysqld's monitor process waits on this named event
-# (`{pid}` is the mysqld Kiln launched). If it does not exit in time Kiln terminates the job.
+# (`{pid}` is the mysqld Pilotlight launched). If it does not exit in time Pilotlight terminates the job.
 [stop]
 event = "mysqld{pid}_shutdown"
 timeout_ms = 30000

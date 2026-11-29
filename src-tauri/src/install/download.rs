@@ -11,7 +11,7 @@ use sha1::Sha1;
 
 use crate::error::CmdError;
 
-const USER_AGENT: &str = concat!("Kiln/", env!("CARGO_PKG_VERSION"), " (local PHP stack manager)");
+const USER_AGENT: &str = concat!("Pilotlight/", env!("CARGO_PKG_VERSION"), " (local PHP stack manager)");
 
 fn agent(total: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()

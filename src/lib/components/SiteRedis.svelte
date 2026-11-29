@@ -40,7 +40,7 @@
     try {
       const r = await api.fixSiteRedis(site.name, cache);
       st = r.state;
-      toasts.push('success', r.notes.length ? r.notes.join('. ') : `${site.domain} already uses Kiln's Redis`);
+      toasts.push('success', r.notes.length ? r.notes.join('. ') : `${site.domain} already uses Pilotlight's Redis`);
     } catch (e) {
       toasts.push('error', `Redis: ${errorMessage(e)}`);
     } finally {
@@ -75,7 +75,7 @@
       {#if !st.installed}
         <li class="flex items-start gap-2">
           <Icon name="alert" size={14} class="mt-0.5 shrink-0 text-accent" />
-          <span class="flex-1 text-muted">This app uses Redis, and Kiln's Redis is not installed.</span>
+          <span class="flex-1 text-muted">This app uses Redis, and Pilotlight's Redis is not installed.</span>
           <Button size="sm" onclick={() => nav.go('setup')}>Open Setup</Button>
         </li>
       {:else}
@@ -91,7 +91,7 @@
           <li class="flex items-start gap-2">
             <Icon name="alert" size={14} class="mt-0.5 shrink-0 text-accent" />
             <span class="flex-1 text-muted">
-              {clientWrong ? `REDIS_CLIENT is ${st.client}, which this site cannot use; ${client} is there.` : `REDIS_HOST / REDIS_PORT point somewhere other than Kiln's Redis (port ${st.port}).`}
+              {clientWrong ? `REDIS_CLIENT is ${st.client}, which this site cannot use; ${client} is there.` : `REDIS_HOST / REDIS_PORT point somewhere other than Pilotlight's Redis (port ${st.port}).`}
             </span>
             <Button size="sm" disabled={busy} onclick={() => fix(false)}>Fix .env</Button>
           </li>
@@ -103,7 +103,7 @@
             <Button size="sm" icon="play" onclick={() => services.start('redis')}>Start Redis</Button>
           </li>
         {:else if uses && client && !clientWrong && st.pointsHere}
-          <li class="flex items-center gap-2 text-muted"><Icon name="check" size={14} class="text-ok" />Uses Kiln's Redis on port {st.port} through {st.client}.</li>
+          <li class="flex items-center gap-2 text-muted"><Icon name="check" size={14} class="text-ok" />Uses Pilotlight's Redis on port {st.port} through {st.client}.</li>
         {/if}
       {/if}
     </ul>

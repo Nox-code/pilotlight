@@ -9,7 +9,7 @@ port = 80
 health = "http"
 pid_file = "{root}/bin/apache/{version}/logs/httpd.pid"
 
-# PHP is wired through mod_fcgid. After a PHP switch Kiln updates these.
+# PHP is wired through mod_fcgid. After a PHP switch Pilotlight updates these.
 [[php_hooks]]
 kind = "rewrite"
 file = "{root}/etc/apache2/fcgid.conf"
@@ -18,7 +18,7 @@ only = "laragon"
 [[php_hooks]]
 kind = "template"
 template = "{home}/templates/apache-php.conf.tpl"
-output = "{root}/etc/kiln/apache-php.conf"
+output = "{root}/etc/pilotlight/apache-php.conf"
 only = "standalone"
 
 [[logs]]

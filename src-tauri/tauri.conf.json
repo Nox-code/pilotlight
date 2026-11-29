@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Kiln",
-  "version": "0.32.0",
-  "identifier": "dev.kiln.manager",
+  "productName": "Pilotlight",
+  "version": "0.33.0",
+  "identifier": "dev.pilotlight.manager",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",

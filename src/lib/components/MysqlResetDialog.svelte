@@ -86,7 +86,7 @@
     </label>
     {#if mismatch}<p class="text-sm text-danger">The passwords don't match.</p>{/if}
     <p class="text-xs text-faint">
-      Kiln saves root and this password as its MySQL login. Sites you already made keep their old DB_PASSWORD in .env.
+      Pilotlight saves root and this password as its MySQL login. Sites you already made keep their old DB_PASSWORD in .env.
     </p>
     {#if resetting}
       <p class="flex items-center gap-2 text-sm" role="status"><span class="size-2 animate-pulse rounded-full bg-accent"></span> Restarting MySQL...</p>

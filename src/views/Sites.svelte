@@ -126,7 +126,7 @@
         {#if st.caTrusted}
           <span class="inline-flex items-center gap-1.5 text-sm text-ok"><Icon name="check" size={14} /> On, certificate trusted</span>
         {:else}
-          <span class="text-sm text-accent">On, but Windows does not trust Kiln's certificate yet</span>
+          <span class="text-sm text-accent">On, but Windows does not trust Pilotlight's certificate yet</span>
           <Button size="sm" variant="primary" disabled={sites.applying} onclick={() => sites.setHttps(true)}>Trust it</Button>
         {/if}
         <span class="min-w-0 flex-1 text-xs text-faint">
@@ -147,7 +147,7 @@
     {#if st.hostsMissing.length > 0}
       <p class="text-sm text-muted">
         Apply adds {st.hostsMissing.length} name{st.hostsMissing.length === 1 ? '' : 's'} to the Windows hosts file, in a
-        block Kiln manages. Windows asks for administrator permission once.
+        block Pilotlight manages. Windows asks for administrator permission once.
       </p>
     {/if}
     {#if needsInclude}

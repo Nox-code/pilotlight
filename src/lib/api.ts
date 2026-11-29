@@ -136,7 +136,7 @@ export const api = {
   setSitePhp: (name: string, folder: string | null) => invoke<SitesState>('set_site_php', { name, folder }),
   setSitesHttps: (on: boolean) => invoke<SitesState>('set_sites_https', { on }),
   setWebServer: (server: WebServer) => invoke<WebServerReport>('set_web_server', { server }),
-  untrustKilnCa: () => invoke<SitesState>('untrust_kiln_ca'),
+  untrustPilotlightCa: () => invoke<SitesState>('untrust_pilotlight_ca'),
   mailState: () => invoke<MailState>('mail_state'),
   mailUnread: () => invoke<number | null>('mail_unread'),
   fixPhpMail: (folders: string[] = []) => invoke<MailFixReport>('fix_php_mail', { folders }),

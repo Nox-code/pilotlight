@@ -1,7 +1,7 @@
 //! Windows Job Objects: every service (and script) runs inside one, so the whole process tree
-//! can be listed and killed. By default it dies with Kiln (`KILL_ON_JOB_CLOSE`); with the
-//! "leave services running" setting that flag is cleared so services outlive Kiln, and the next
-//! Kiln adopts them into a fresh job ([`Job::adopt`]).
+//! can be listed and killed. By default it dies with Pilotlight (`KILL_ON_JOB_CLOSE`); with the
+//! "leave services running" setting that flag is cleared so services outlive Pilotlight, and the next
+//! Pilotlight adopts them into a fresh job ([`Job::adopt`]).
 
 use std::io;
 use std::mem::{size_of, zeroed};
@@ -35,7 +35,7 @@ impl Job {
         Self::new(true)
     }
 
-    /// A new job; `kill_on_close` decides whether its processes die with the last handle (Kiln).
+    /// A new job; `kill_on_close` decides whether its processes die with the last handle (Pilotlight).
     pub fn new(kill_on_close: bool) -> io::Result<Job> {
         // SAFETY: null attributes and name are allowed; the result is checked.
         let h = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
@@ -65,7 +65,7 @@ impl Job {
         Ok(())
     }
 
-    /// A new job holding already-running processes (a service left running by an earlier Kiln).
+    /// A new job holding already-running processes (a service left running by an earlier Pilotlight).
     /// `pids` should be the whole tree: later children join automatically, earlier ones do not.
     /// Fails if any of them cannot be assigned (e.g. it belongs to another user).
     pub fn adopt(pids: &[u32], kill_on_close: bool) -> io::Result<Job> {

@@ -33,7 +33,7 @@ pub fn build_inputs(entries: &[crate::services::manifest::ServiceEntry], managed
         .collect()
 }
 
-/// Tells the UI (toast) and, when Kiln is hidden or minimised, Windows (notification) that
+/// Tells the UI (toast) and, when Pilotlight is hidden or minimised, Windows (notification) that
 /// running services died.
 fn report_crashes(app: &AppHandle, state: &AppState, names: &[String]) {
     use tauri_plugin_notification::NotificationExt;
@@ -61,7 +61,7 @@ fn report_crashes(app: &AppHandle, state: &AppState, names: &[String]) {
                 .notification()
                 .builder()
                 .title(format!("{} stopped unexpectedly", c.label))
-                .body(c.error.clone().unwrap_or_else(|| "Open Kiln to see its log.".into()))
+                .body(c.error.clone().unwrap_or_else(|| "Open Pilotlight to see its log.".into()))
                 .show();
         }
     }
@@ -70,11 +70,11 @@ fn report_crashes(app: &AppHandle, state: &AppState, names: &[String]) {
 /// Starts the loop on its own thread. The supervisor's change callback already emits
 /// `services://changed`, so `poll_exits` needs no extra event here.
 pub fn spawn(app: AppHandle) {
-    let spawned = std::thread::Builder::new().name("kiln-monitor".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name("pilotlight-monitor".into()).spawn(move || {
         let mut sampler = match Sampler::new() {
             Ok(s) => s,
             Err(e) => {
-                eprintln!("kiln: monitor disabled: {e}");
+                eprintln!("pilotlight: monitor disabled: {e}");
                 return;
             }
         };
@@ -102,7 +102,7 @@ pub fn spawn(app: AppHandle) {
         }
     });
     if let Err(e) = spawned {
-        eprintln!("kiln: cannot start monitor thread: {e}");
+        eprintln!("pilotlight: cannot start monitor thread: {e}");
     }
 }
 

@@ -150,7 +150,7 @@ pub fn configure_httpd(conf: &str, srvroot: &str, www: &str, laragon: Option<&st
     s.push_str(eol);
     if let Some(r) = laragon {
         let block = [
-            "# Added by Kiln: Laragon's shared Apache config".to_string(),
+            "# Added by Pilotlight: Laragon's shared Apache config".to_string(),
             format!("IncludeOptional \"{r}/etc/apache2/alias/*.conf\""),
             format!("IncludeOptional \"{r}/etc/apache2/sites-enabled/*.conf\""),
             format!("Include \"{r}/etc/apache2/fcgid.conf\""),
@@ -181,9 +181,9 @@ pub fn setup_apache(dir: &Path, root: &Path, www: &Path, laragon: bool, fcgid_so
         Err(e) => o.warnings.push(format!("Could not read {}: {e}", conf.display())),
     }
     if let Some(so) = fcgid_so {
-        // standalone loads it from etc\kiln\modules; Laragon's fcgid.conf names its own copy,
+        // standalone loads it from etc\pilotlight\modules; Laragon's fcgid.conf names its own copy,
         // so the new Apache also gets one in its modules folder
-        let targets = [root.join("etc").join("kiln").join("modules").join("mod_fcgid.so"), dir.join("modules").join("mod_fcgid.so")];
+        let targets = [root.join("etc").join("pilotlight").join("modules").join("mod_fcgid.so"), dir.join("modules").join("mod_fcgid.so")];
         for t in targets {
             if let Some(d) = t.parent() {
                 let _ = std::fs::create_dir_all(d);
@@ -207,8 +207,8 @@ pub fn setup_apache(dir: &Path, root: &Path, www: &Path, laragon: bool, fcgid_so
 
 // ---- Nginx --------------------------------------------------------------------------------
 
-/// Replaces the stock nginx.conf (a sample server for `html\`) with Kiln's, which includes
-/// Kiln's site folder, then checks the config with `nginx -t`.
+/// Replaces the stock nginx.conf (a sample server for `html\`) with Pilotlight's, which includes
+/// Pilotlight's site folder, then checks the config with `nginx -t`.
 pub fn setup_nginx(dir: &Path, root: &Path, backups: &Path) -> Outcome {
     let mut o = Outcome::default();
     let conf = dir.join("conf").join("nginx.conf");
@@ -216,7 +216,7 @@ pub fn setup_nginx(dir: &Path, root: &Path, backups: &Path) -> Outcome {
         let _ = backup_file(&conf, backups);
     }
     match write_atomic(&conf, crate::sites::nginx::render_main_config(root).as_bytes()) {
-        Ok(()) => o.notes.push("nginx.conf loads the server blocks Kiln writes for your sites.".into()),
+        Ok(()) => o.notes.push("nginx.conf loads the server blocks Pilotlight writes for your sites.".into()),
         Err(e) => o.warnings.push(format!("Could not write nginx.conf: {e}")),
     }
     let _ = std::fs::create_dir_all(crate::sites::nginx::conf_dir(root));
@@ -238,11 +238,11 @@ pub fn setup_nginx(dir: &Path, root: &Path, backups: &Path) -> Outcome {
 /// my.ini for a fresh server (pure). Paths with forward slashes.
 pub fn render_my_ini(basedir: &str, datadir: &str, port: u16) -> String {
     format!(
-        "# Written by Kiln\r\n[client]\r\nport={port}\r\n\r\n[mysqld]\r\nport={port}\r\nbind-address=127.0.0.1\r\nbasedir=\"{basedir}\"\r\ndatadir=\"{datadir}\"\r\ncharacter-set-server=utf8mb4\r\ncollation-server=utf8mb4_unicode_ci\r\nmax_allowed_packet=64M\r\n"
+        "# Written by Pilotlight\r\n[client]\r\nport={port}\r\n\r\n[mysqld]\r\nport={port}\r\nbind-address=127.0.0.1\r\nbasedir=\"{basedir}\"\r\ndatadir=\"{datadir}\"\r\ncharacter-set-server=utf8mb4\r\ncollation-server=utf8mb4_unicode_ci\r\nmax_allowed_packet=64M\r\n"
     )
 }
 
-/// Data folder for a new server: `data\mysql-8` (what Kiln's MySQL manifest reads its log
+/// Data folder for a new server: `data\mysql-8` (what Pilotlight's MySQL manifest reads its log
 /// from) when free, otherwise one named after the version, so an existing folder is never
 /// touched. MariaDB always gets its own.
 pub fn pick_datadir(data: &Path, mariadb: bool, version: &str) -> PathBuf {
@@ -322,7 +322,7 @@ pub fn setup_db(dir: &Path, data_root: &Path, mariadb: bool, version: &str, emit
 
 // ---- PostgreSQL ---------------------------------------------------------------------------
 
-/// The port Kiln's PostgreSQL listens on.
+/// The port Pilotlight's PostgreSQL listens on.
 pub const PG_PORT: u16 = 5432;
 /// The superuser `initdb` creates (EDB's and Laragon's name).
 pub const PG_SUPERUSER: &str = "postgres";
@@ -341,14 +341,14 @@ pub fn pick_pg_datadir(data: &Path, version: &str) -> PathBuf {
 }
 
 /// The config file in the version folder (pure). It reads the data folder's own
-/// postgresql.conf first, then pins what Kiln relies on: where the data is, this computer
-/// only, the port, and the log on the console (Kiln's console log). Every file the data folder
+/// postgresql.conf first, then pins what Pilotlight relies on: where the data is, this computer
+/// only, the port, and the log on the console (Pilotlight's console log). Every file the data folder
 /// holds is named, since nothing else tells PostgreSQL where they are: `pg_hosts.conf` from 19
 /// on (older versions refuse that setting).
 pub fn render_pg_conf(datadir: &str, port: u16, major: u32) -> String {
     let hosts = if major >= 19 { format!("hosts_file = '{datadir}/pg_hosts.conf'\r\n") } else { String::new() };
     format!(
-        "# Written by Kiln. PostgreSQL starts with this file (postgres --config-file=...).\r\n\
+        "# Written by Pilotlight. PostgreSQL starts with this file (postgres --config-file=...).\r\n\
 # Settings in the data folder's postgresql.conf apply, except the ones set again below.\r\n\
 data_directory = '{datadir}'\r\n\
 hba_file = '{datadir}/pg_hba.conf'\r\n\
@@ -362,7 +362,7 @@ logging_collector = off\r\n"
     )
 }
 
-/// The data folder a Kiln-written config points at (pure).
+/// The data folder a Pilotlight-written config points at (pure).
 pub fn pg_conf_datadir(conf: &str) -> Option<String> {
     conf.lines().find_map(|l| {
         let (k, v) = l.split('#').next()?.split_once('=')?;
@@ -480,9 +480,9 @@ pub fn setup_node(dir: &Path) -> Outcome {
 // ---- Redis / Memcached --------------------------------------------------------------------
 
 /// The config the Redis manifest starts it with (Laragon's file name). Only this computer can
-/// connect; the log goes to stdout, so Kiln's console log is the log; data (dump.rdb) stays in
+/// connect; the log goes to stdout, so Pilotlight's console log is the log; data (dump.rdb) stays in
 /// the version folder.
-pub const REDIS_CONF: &str = "# Written by Kiln: Redis for local development. Edit freely; Kiln does not rewrite it.\r\n\
+pub const REDIS_CONF: &str = "# Written by Pilotlight: Redis for local development. Edit freely; Pilotlight does not rewrite it.\r\n\
 # The full list of settings, with their defaults, is in redis.conf next to this file.\r\n\
 bind 127.0.0.1 -::1\r\n\
 protected-mode yes\r\n\
@@ -517,7 +517,7 @@ pub fn setup_memcached(dir: &Path) -> Outcome {
     o
 }
 
-/// Kiln's `index.php` for Adminer: local only, logs in to Kiln's own servers from the
+/// Pilotlight's `index.php` for Adminer: local only, logs in to Pilotlight's own servers from the
 /// Databases page's links, then includes `adminer.php`.
 pub const ADMINER_INDEX: &str = include_str!("../../defaults/adminer-index.php");
 
@@ -538,7 +538,7 @@ pub fn setup_adminer(dir: &Path, backups: &Path) -> Outcome {
         }
     }
     match crate::util::fs::write_atomic(&index, ADMINER_INDEX.as_bytes()) {
-        Ok(()) => o.notes.push("Wrote Kiln's index.php: Adminer answers this PC only and logs in to Kiln's servers from the Databases page.".into()),
+        Ok(()) => o.notes.push("Wrote Pilotlight's index.php: Adminer answers this PC only and logs in to Pilotlight's servers from the Databases page.".into()),
         Err(e) => o.warnings.push(format!("Could not write {}: {e}", index.display())),
     }
     o
@@ -595,10 +595,10 @@ mod tests {
 
     #[test]
     fn httpd_conf_points_at_the_stack() {
-        let out = configure_httpd(STOCK, "C:/kiln/bin/apache/httpd-2.4.71", "C:/kiln/www", None);
-        assert!(out.contains("Define SRVROOT \"C:/kiln/bin/apache/httpd-2.4.71\"\r\n"));
-        assert!(out.contains("DocumentRoot \"C:/kiln/www\"\r\n<Directory \"C:/kiln/www\">"));
-        assert!(out.contains("<Directory \"C:/kiln/www\">\r\n    Options Indexes FollowSymLinks\r\n    AllowOverride All\r\n"));
+        let out = configure_httpd(STOCK, "C:/pilotlight/bin/apache/httpd-2.4.71", "C:/pilotlight/www", None);
+        assert!(out.contains("Define SRVROOT \"C:/pilotlight/bin/apache/httpd-2.4.71\"\r\n"));
+        assert!(out.contains("DocumentRoot \"C:/pilotlight/www\"\r\n<Directory \"C:/pilotlight/www\">"));
+        assert!(out.contains("<Directory \"C:/pilotlight/www\">\r\n    Options Indexes FollowSymLinks\r\n    AllowOverride All\r\n"));
         assert!(out.contains("<Directory />\r\n    AllowOverride none\r\n"), "root directory stays locked down");
         assert!(out.contains("cgi-bin\">\r\n    AllowOverride None\r\n"), "only the www block changes");
         assert!(out.contains("\r\nLoadModule rewrite_module modules/mod_rewrite.so\r\n"));
@@ -608,7 +608,7 @@ mod tests {
         assert!(out.contains("DirectoryIndex index.php index.html"));
         assert!(!out.contains("etc/apache2"));
         // idempotent
-        assert_eq!(configure_httpd(&out, "C:/kiln/bin/apache/httpd-2.4.71", "C:/kiln/www", None), out);
+        assert_eq!(configure_httpd(&out, "C:/pilotlight/bin/apache/httpd-2.4.71", "C:/pilotlight/www", None), out);
     }
 
     #[test]
@@ -623,12 +623,12 @@ mod tests {
     #[test]
     fn php_ini_mail_and_ca() {
         let ini = "[PHP]\r\nengine=On\r\n[mail function]\r\nSMTP = localhost\r\nsmtp_port = 25\r\n[curl]\r\n;curl.cainfo =\r\n";
-        let out = php_ini_tweaks(ini, Some("C:\\kiln\\etc\\ssl\\cacert.pem"));
+        let out = php_ini_tweaks(ini, Some("C:\\pilotlight\\etc\\ssl\\cacert.pem"));
         assert!(out.contains("SMTP =127.0.0.1\r\n"), "{out}");
         assert!(out.contains("smtp_port =1025\r\n"));
-        assert!(out.contains("curl.cainfo=\"C:/kiln/etc/ssl/cacert.pem\"\r\n"));
-        assert!(out.contains("[openssl]\r\nopenssl.cafile=\"C:/kiln/etc/ssl/cacert.pem\"\r\n"));
-        assert_eq!(php_ini_tweaks(&out, Some("C:\\kiln\\etc\\ssl\\cacert.pem")), out);
+        assert!(out.contains("curl.cainfo=\"C:/pilotlight/etc/ssl/cacert.pem\"\r\n"));
+        assert!(out.contains("[openssl]\r\nopenssl.cafile=\"C:/pilotlight/etc/ssl/cacert.pem\"\r\n"));
+        assert_eq!(php_ini_tweaks(&out, Some("C:\\pilotlight\\etc\\ssl\\cacert.pem")), out);
     }
 
     #[test]

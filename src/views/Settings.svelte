@@ -23,7 +23,7 @@
     config
       ? [
           { label: 'Stack root', path: config.root },
-          { label: 'Kiln home', path: config.home },
+          { label: 'Pilotlight home', path: config.home },
           { label: 'Services', path: config.servicesDir },
           { label: 'Scripts', path: config.scriptsDir },
           { label: 'Logs', path: config.logsDir },
@@ -46,7 +46,7 @@
     ev.preventDefault();
     const value = rootInput.trim();
     if (value === '') {
-      rootError = 'Enter the folder that contains your bin folder, for example C:\\kiln or C:\\laragon.';
+      rootError = 'Enter the folder that contains your bin folder, for example C:\\pilotlight or C:\\laragon.';
       return;
     }
     saving = true;
@@ -70,7 +70,7 @@
 
   let savingPrefs = $state(false);
 
-  /** Saves one changed preference; on failure the UI snaps back to what kiln.json holds. */
+  /** Saves one changed preference; on failure the UI snaps back to what pilotlight.json holds. */
   async function savePrefs(patch: Partial<Prefs>) {
     if (!config) return;
     const before = config.prefs;
@@ -153,8 +153,8 @@
       <section class="rounded-panel border border-accent/50 bg-accent-dim p-5" aria-labelledby="onboard">
         <h2 id="onboard" class="text-xl">Choose your root folder</h2>
         <p class="mt-1.5 max-w-prose text-fg">
-          Kiln looks for <span class="mono">bin\&lt;service&gt;\&lt;version&gt;</span> inside one root folder, such as
-          <span class="mono">C:\kiln</span> or an existing <span class="mono">C:\laragon</span>. Kiln never downloads
+          Pilotlight looks for <span class="mono">bin\&lt;service&gt;\&lt;version&gt;</span> inside one root folder, such as
+          <span class="mono">C:\pilotlight</span> or an existing <span class="mono">C:\laragon</span>. Pilotlight never downloads
           binaries: put Apache, MySQL, PHP and the rest there first, then enter the folder below.
         </p>
       </section>
@@ -164,7 +164,7 @@
       <div class="flex items-start gap-3 rounded-panel border border-accent/40 bg-accent-dim px-4 py-3" role="alert">
         <span class="mt-0.5 text-accent"><Icon name="alert" size={16} /></span>
         <p class="text-fg">
-          Kiln cannot write next to its own exe, so it keeps its data in
+          Pilotlight cannot write next to its own exe, so it keeps its data in
           <span class="mono break-all select-text">{config.home}</span> instead.
         </p>
       </div>
@@ -188,7 +188,7 @@
             class="mono h-9 min-w-0 flex-1 rounded-ctl border bg-surface px-3 text-fg placeholder:text-faint {rootError
               ? 'border-danger'
               : 'border-line'}"
-            placeholder="C:\kiln"
+            placeholder="C:\pilotlight"
             aria-label="Stack root folder"
             aria-invalid={rootError ? 'true' : undefined}
             aria-describedby="root-msg"
@@ -202,7 +202,7 @@
           {#if rootError}
             {rootError}
           {:else if config.rootValid}
-            Root is valid. {config.mode === 'laragon' ? 'laragon.ini found, so Kiln keeps it in step.' : 'No laragon.ini here, so Kiln manages everything itself.'}
+            Root is valid. {config.mode === 'laragon' ? 'laragon.ini found, so Pilotlight keeps it in step.' : 'No laragon.ini here, so Pilotlight manages everything itself.'}
           {:else}
             Enter a folder to get started.
           {/if}
@@ -269,7 +269,7 @@
             onchange={(e) => savePrefs({ mysqlPassword: e.currentTarget.value })}
           />
           <Button size="sm" variant="ghost" icon="restart" onclick={() => (resetOpen = true)}>Reset root password...</Button>
-          <span id="mysql-hint" class="w-full text-xs text-faint">Used by New site and actions; kept in kiln.json as plain text.</span>
+          <span id="mysql-hint" class="w-full text-xs text-faint">Used by New site and actions; kept in pilotlight.json as plain text.</span>
         </div>
         <label for="ngrok-token" class="text-muted">ngrok authtoken</label>
         <div class="flex flex-wrap items-center gap-2">
@@ -285,7 +285,7 @@
             onchange={(e) => savePrefs({ ngrokAuthtoken: e.currentTarget.value.trim() })}
           />
           <span id="ngrok-hint" class="w-full text-xs text-faint">
-            Only for sharing a site through ngrok (the Cloudflare tunnel needs no account). From dashboard.ngrok.com; kept in kiln.json as
+            Only for sharing a site through ngrok (the Cloudflare tunnel needs no account). From dashboard.ngrok.com; kept in pilotlight.json as
             plain text and handed to ngrok in its environment.
           </span>
         </div>
@@ -307,8 +307,8 @@
             onchange={(e) => savePrefs({ launchAtLogin: e.currentTarget.checked })}
           />
           <span>
-            Start Kiln when I sign in to Windows
-            <span class="block text-xs text-faint">Kiln opens hidden in the tray. Stored in your user's Run key (HKCU).</span>
+            Start Pilotlight when I sign in to Windows
+            <span class="block text-xs text-faint">Pilotlight opens hidden in the tray. Stored in your user's Run key (HKCU).</span>
           </span>
         </label>
         <label class="flex items-start gap-2.5 py-1">
@@ -319,7 +319,7 @@
             onchange={(e) => savePrefs({ startOnLaunch: e.currentTarget.checked })}
           />
           <span>
-            Start all services when Kiln opens
+            Start all services when Pilotlight opens
             <span class="block text-xs text-faint">Same as Start all. Skipped while Laragon is running.</span>
           </span>
         </label>
@@ -332,7 +332,7 @@
           />
           <span>
             Notify me when a service crashes
-            <span class="block text-xs text-faint">A Windows notification while Kiln is hidden; inside Kiln you always get a message.</span>
+            <span class="block text-xs text-faint">A Windows notification while Pilotlight is hidden; inside Pilotlight you always get a message.</span>
           </span>
         </label>
         <div class="my-1 border-t border-line"></div>
@@ -355,14 +355,14 @@
           <span>notifications</span>
           <Button size="sm" variant="ghost" icon="bell" onclick={() => toasts.open()}>Show them</Button>
           <span class="block w-full text-xs text-faint">
-            Every message Kiln shows is kept for the bell in the top bar, so errors can be read and copied later. 0 keeps none.
+            Every message Pilotlight shows is kept for the bell in the top bar, so errors can be read and copied later. 0 keeps none.
           </span>
         </label>
       </fieldset>
     </section>
 
     <section aria-labelledby="behaviour-h">
-      <h2 id="behaviour-h" class="mb-2 text-lg">Closing Kiln</h2>
+      <h2 id="behaviour-h" class="mb-2 text-lg">Closing Pilotlight</h2>
       <fieldset class="flex flex-col gap-1 rounded-panel border border-line bg-card p-4" disabled={savingPrefs}>
         <legend class="sr-only">When you close the window</legend>
         <p class="mb-1 text-muted">When you close the window:</p>
@@ -388,12 +388,12 @@
             onchange={() => savePrefs({ closeToTray: false })}
           />
           <span>
-            Quit Kiln
+            Quit Pilotlight
             <span class="block text-xs text-faint">Same as Quit in the tray menu.</span>
           </span>
         </label>
         <div class="my-2 border-t border-line"></div>
-        <p class="mb-1 text-muted">When Kiln quits (or crashes):</p>
+        <p class="mb-1 text-muted">When Pilotlight quits (or crashes):</p>
         <label class="flex items-start gap-2.5 py-1">
           <input
             type="radio"
@@ -403,8 +403,8 @@
             onchange={() => savePrefs({ keepServicesOnExit: false })}
           />
           <span>
-            Stop the services Kiln runs
-            <span class="block text-xs text-faint">Gracefully on Quit. If Kiln crashes, Windows ends them at once.</span>
+            Stop the services Pilotlight runs
+            <span class="block text-xs text-faint">Gracefully on Quit. If Pilotlight crashes, Windows ends them at once.</span>
           </span>
         </label>
         <label class="flex items-start gap-2.5 py-1">
@@ -418,7 +418,7 @@
           <span>
             Leave them running
             <span class="block text-xs text-faint">
-              Your sites stay up without Kiln. The next time Kiln opens it takes them back over, so Stop works as usual.
+              Your sites stay up without Pilotlight. The next time Pilotlight opens it takes them back over, so Stop works as usual.
             </span>
           </span>
         </label>
@@ -431,7 +431,7 @@
             onchange={(e) => savePrefs({ killStackOnQuit: e.currentTarget.checked })}
           />
           <span>
-            Also kill stack processes Kiln did not start
+            Also kill stack processes Pilotlight did not start
             <span class="block text-xs text-faint">Like Nuke, but leaves your PATH alone.</span>
           </span>
         </label>
@@ -476,7 +476,7 @@
               {#if !t.builtin}<span class="rounded-full bg-card-hi px-1.5 text-xs font-normal text-muted">{t.replacesBuiltin ? 'edited' : 'yours'}</span>{/if}
             </span>
             {#if t.description}<span class="text-xs text-muted">{t.description}</span>{/if}
-            {#if t.author && t.author !== 'Kiln'}<span class="text-xs text-faint">by {t.author}</span>{/if}
+            {#if t.author && t.author !== 'Pilotlight'}<span class="text-xs text-faint">by {t.author}</span>{/if}
           </button>
         {/each}
       </div>
@@ -510,7 +510,7 @@
     <section aria-labelledby="manifests-h">
       <h2 id="manifests-h" class="mb-2 text-lg">Service manifests</h2>
       <p class="mb-3 max-w-prose text-muted">
-        Edit a manifest in the services folder, then reload to pick up the change without restarting Kiln.
+        Edit a manifest in the services folder, then reload to pick up the change without restarting Pilotlight.
       </p>
       <Button icon="restart" disabled={reloading} onclick={reload}>Reload manifests</Button>
     </section>

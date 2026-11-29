@@ -1,5 +1,5 @@
-//! Kiln's PostgreSQL server as the Databases page and the new-site wizard see it: the stack's
-//! own `psql.exe` / `pg_dump.exe` next to the service's `postgres.exe`, user `postgres`. Kiln's
+//! Pilotlight's PostgreSQL server as the Databases page and the new-site wizard see it: the stack's
+//! own `psql.exe` / `pg_dump.exe` next to the service's `postgres.exe`, user `postgres`. Pilotlight's
 //! installer sets the server up to trust that user from this PC only (like MySQL's root with
 //! no password), so there is no login to enter.
 
@@ -34,7 +34,7 @@ impl SqlFile {
     fn new(sql: &str) -> CmdResult<Self> {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("kiln-psql-{}-{n}.sql", std::process::id()));
+        let path = std::env::temp_dir().join(format!("pilotlight-psql-{}-{n}.sql", std::process::id()));
         std::fs::write(&path, sql)?;
         Ok(SqlFile(path))
     }
@@ -204,7 +204,7 @@ pub fn starting_up(stderr: &str) -> bool {
     stderr.contains("the database system is starting up") || stderr.contains("not yet accepting connections") || stderr.contains("in recovery mode")
 }
 
-/// Starts Kiln's PostgreSQL service and waits until it takes queries: its port opens before
+/// Starts Pilotlight's PostgreSQL service and waits until it takes queries: its port opens before
 /// that, and after an unclean stop recovery can take a while longer.
 pub fn start_server(state: &AppState) -> CmdResult<()> {
     let svc = state.service(SERVICE)?;
@@ -278,11 +278,11 @@ mod tests {
     }
 
     /// Live: a scratch stack made by `install::tests::live_serve` (its `home` and `stack`).
-    /// Installs PostgreSQL into it if missing (`KILN_LIVE_PG=19.0` picks a version: 19.0's zip
+    /// Installs PostgreSQL into it if missing (`PILOTLIGHT_LIVE_PG=19.0` picks a version: 19.0's zip
     /// is 70 MB, the others about 390 MB), starts it on 5432, runs what the Databases page does,
     /// then stops it and checks the server logged a clean shutdown. Starts nothing else; no
     /// hosts, no sites apply.
-    /// `KILN_LIVE_SERVE=<that folder> cargo test live_postgres -- --ignored --nocapture`
+    /// `PILOTLIGHT_LIVE_SERVE=<that folder> cargo test live_postgres -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn live_postgres() {
@@ -292,14 +292,14 @@ mod tests {
         use std::sync::atomic::AtomicBool;
         const PG: DbEngine = DbEngine::Postgresql;
 
-        let base = PathBuf::from(std::env::var("KILN_LIVE_SERVE").unwrap());
+        let base = PathBuf::from(std::env::var("PILOTLIGHT_LIVE_SERVE").unwrap());
         let paths = AppPaths::from_home(base.join("home"), false);
         crate::seed::seed_defaults(&paths).unwrap();
         let cfg = crate::config::load(&paths).unwrap();
         let state = AppState::new(paths, cfg);
         let root = state.root();
         if crate::install::detect::version_folders(&root.join("bin").join("postgresql"), "bin\\postgres.exe").is_empty() {
-            let r = crate::install::install(&state, Tool::Postgresql, std::env::var("KILN_LIVE_PG").ok(), &|p| {
+            let r = crate::install::install(&state, Tool::Postgresql, std::env::var("PILOTLIGHT_LIVE_PG").ok(), &|p| {
                 if let Some(l) = p.line {
                     println!("  [{}] {l}", p.phase);
                 }
@@ -379,7 +379,7 @@ mod tests {
         check("restore a dropped database", db::restore(&state, &file, true).is_ok_and(|r| r.backup.is_none()));
         check("restored again", conn.query_on("kl_pg", "SELECT count(*) FROM t").unwrap_or_default().trim() == "1");
 
-        // killed with writes in flight (as when Kiln or the PC dies): the next start recovers
+        // killed with writes in flight (as when Pilotlight or the PC dies): the next start recovers
         // first, and start_server must not return before queries work
         conn.query_on("kl_pg", "INSERT INTO t SELECT g, 'bulk' FROM generate_series(2, 20000) g").unwrap();
         state.supervisor.terminate_unchecked(SERVICE);

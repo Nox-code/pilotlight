@@ -1,8 +1,8 @@
-# PHP as a FastCGI server for Nginx, using the stack's selected PHP. Kiln turns it on together
-# with Nginx (Apache runs PHP itself through mod_fcgid). Kiln runs this command several times
+# PHP as a FastCGI server for Nginx, using the stack's selected PHP. Pilotlight turns it on together
+# with Nginx (Apache runs PHP itself through mod_fcgid). Pilotlight runs this command several times
 # as a pool: the port below is the first one, the others count up from it (skipping Xdebug's
 # 9003), and a site pinned to another PHP version gets processes of its own. The process count
-# and PHP_FCGI_MAX_REQUESTS are settings on the PHP page; Kiln restarts a process that exits.
+# and PHP_FCGI_MAX_REQUESTS are settings on the PHP page; Pilotlight restarts a process that exits.
 name = "php-fcgi"
 label = "PHP FastCGI"
 enabled = false
@@ -14,6 +14,6 @@ port = 9001
 health = "tcp"
 
 [env]
-# php-cgi exits after 500 requests by default; Kiln sets this from the PHP page (0 = never)
+# php-cgi exits after 500 requests by default; Pilotlight sets this from the PHP page (0 = never)
 PHP_FCGI_MAX_REQUESTS = "0"
 PHPRC = "{php_dir}"

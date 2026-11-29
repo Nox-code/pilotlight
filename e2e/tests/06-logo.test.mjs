@@ -1,9 +1,9 @@
 // The sidebar logo: still while nothing runs, lit (flicker, glow, embers) while a service runs,
 // paused while the window is unfocused.
 import assert from 'node:assert/strict';
-import { noPageErrors, useKiln } from '../lib/test.mjs';
+import { noPageErrors, usePilotlight } from '../lib/test.mjs';
 
-const { step } = useKiln('logo');
+const { step } = usePilotlight('logo');
 
 /** What the logo's flame, glow and first ember are doing. */
 const logo = (k) =>

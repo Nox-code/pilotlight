@@ -65,7 +65,7 @@ pub fn set(state: &AppState, processes: u32, max_requests: u32) -> CmdResult<Php
         cfg.prefs.php_max_requests = max_requests;
         if let Err(e) = config::save(&state.paths, &cfg) {
             cfg.prefs = before;
-            return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+            return Err(CmdError::Io(format!("cannot save pilotlight.json: {e}")));
         }
     }
     state.reload();

@@ -125,7 +125,7 @@
   {/if}
 
   {#if include && !include.included}
-    <Banner tone="info" title="Kiln's Apache include is missing">
+    <Banner tone="info" title="Pilotlight's Apache include is missing">
       <span class="mono break-all">{include.includePath}</span> is not included in the main config.
       {#snippet actions()}
         <Button size="sm" disabled={!include?.mainConfig || includeBusy} onclick={() => (includeAsk = true)}>Add Include line</Button>
@@ -177,7 +177,7 @@
 
 <Dialog open={includeAsk} title="Add Include line" onclose={() => (includeAsk = false)}>
   <p>
-    Kiln will add an <code>Include</code> line for <span class="mono break-all">{include?.includePath}</span> to
+    Pilotlight will add an <code>Include</code> line for <span class="mono break-all">{include?.includePath}</span> to
     <span class="mono break-all">{include?.mainConfig}</span>.
   </p>
   {#snippet footer()}

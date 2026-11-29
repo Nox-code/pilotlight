@@ -18,13 +18,13 @@ pub fn version_folders(dir: &Path, exe: &str) -> Vec<String> {
     v
 }
 
-/// `nvm` / `kiln` / `path`: where an exe found on PATH comes from.
+/// `nvm` / `pilotlight` / `path`: where an exe found on PATH comes from.
 pub fn source_of(exe: &Path, root: &Path, nvm_dirs: &[String]) -> String {
     let p = exe.to_string_lossy();
     if nvm_dirs.iter().any(|d| !d.is_empty() && is_under_or_same(&p, d)) {
         "nvm".into()
     } else if !root.as_os_str().is_empty() && is_under_or_same(&p, &root.to_string_lossy()) {
-        "kiln".into()
+        "pilotlight".into()
     } else {
         "path".into()
     }
@@ -108,7 +108,7 @@ pub fn dbeaver_exe() -> Option<PathBuf> {
     dirs.into_iter().map(|d| d.join("dbeaver.exe")).find(|p| p.is_file())
 }
 
-/// The Kiln-managed Node folder in use under `source` (`auto`, `system`, `kiln`), or `None`
+/// The Pilotlight-managed Node folder in use under `source` (`auto`, `system`, `pilotlight`), or `None`
 /// when processes should use whatever PATH has (pure apart from the listing).
 pub fn node_effective(root: &Path, selected: Option<&str>, source: &str, system: bool) -> Option<PathBuf> {
     let dir = root.join("bin").join("nodejs");
@@ -116,7 +116,7 @@ pub fn node_effective(root: &Path, selected: Option<&str>, source: &str, system:
     let pick = selected.filter(|s| folders.iter().any(|f| f == s)).map(str::to_string).or_else(|| folders.first().cloned());
     match source {
         "system" => None,
-        "kiln" => pick.map(|f| dir.join(f)),
+        "pilotlight" => pick.map(|f| dir.join(f)),
         _ if system => None,
         _ => pick.map(|f| dir.join(f)),
     }
@@ -161,8 +161,8 @@ pub fn tools(c: &Ctx) -> Vec<ToolStatus> {
         }
         s.can_add_to_path = s.selected.is_some() && s.on_path.is_none();
         if let (Some(p), Some(_)) = (&s.on_path, &s.selected) {
-            if p.source != "kiln" {
-                s.note.get_or_insert(format!("A new terminal runs another PHP ({}). Switching versions on the PHP page puts Kiln's first.", p.path));
+            if p.source != "pilotlight" {
+                s.note.get_or_insert(format!("A new terminal runs another PHP ({}). Switching versions on the PHP page puts Pilotlight's first.", p.path));
             }
         }
     }
@@ -227,7 +227,7 @@ pub fn tools(c: &Ctx) -> Vec<ToolStatus> {
         let current = s.selected.clone().or_else(|| s.installed.first().cloned()).unwrap_or_default();
         if !bin.join("postgresql").join(&current).join(crate::install::post::PG_CONF).is_file() {
             s.health = ToolHealth::Warn;
-            s.note = Some(format!("{current} has no postgresql.conf from Kiln, so its service cannot start. Install a version from here to get one set up."));
+            s.note = Some(format!("{current} has no postgresql.conf from Pilotlight, so its service cannot start. Install a version from here to get one set up."));
         }
     }
     out.push(s);
@@ -249,7 +249,7 @@ pub fn tools(c: &Ctx) -> Vec<ToolStatus> {
     } else if let Some(p) = crate::env::fresh::which("cloudflared.exe") {
         s.health = ToolHealth::Ok;
         s.on_path = Some(PathTool { version: run_version(&p, "--version"), source: "system".into(), path: p.to_string_lossy().into_owned() });
-        s.note = Some("Found on PATH; Kiln uses that one.".into());
+        s.note = Some("Found on PATH; Pilotlight uses that one.".into());
     }
     out.push(s);
 
@@ -285,7 +285,7 @@ pub fn tools(c: &Ctx) -> Vec<ToolStatus> {
         (true, false) => {
             s.installed = vec!["adminer.php".into()];
             s.health = ToolHealth::Warn;
-            s.note = Some("Kiln's index.php is missing from bin\\adminer, so it is not served. Install it again.".into());
+            s.note = Some("Pilotlight's index.php is missing from bin\\adminer, so it is not served. Install it again.".into());
         }
         _ => {}
     }
@@ -309,27 +309,27 @@ pub fn tools(c: &Ctx) -> Vec<ToolStatus> {
         s.can_add_to_path = s.on_path.is_none();
     } else if s.on_path.is_some() {
         s.health = ToolHealth::Ok;
-        s.note = Some("Found on PATH; Kiln uses that one.".into());
+        s.note = Some("Found on PATH; Pilotlight uses that one.".into());
     }
     out.push(s);
 
-    // Node: system (PATH / nvm) or Kiln-managed
+    // Node: system (PATH / nvm) or Pilotlight-managed
     let mut s = status(Tool::Node, "Node.js", "Vite, npm and front-end builds", dl);
     s.installed = version_folders(&bin.join("nodejs"), "node.exe");
     s.on_path = on_path("node.exe", Some("-v"), c.root, &nvm);
-    let system = s.on_path.as_ref().is_some_and(|p| p.source != "kiln");
+    let system = s.on_path.as_ref().is_some_and(|p| p.source != "pilotlight");
     s.selected = sel("node").filter(|f| s.installed.contains(f)).or_else(|| s.installed.first().cloned());
     let eff = node_effective(c.root, sel("node").as_deref(), c.node_source, system);
     match (&s.on_path, &eff) {
         (_, Some(d)) => {
             s.health = ToolHealth::Ok;
-            s.note = Some(format!("Kiln uses its own Node {} for terminals and site processes.", parse_version(&d.file_name().unwrap_or_default().to_string_lossy())));
+            s.note = Some(format!("Pilotlight uses its own Node {} for terminals and site processes.", parse_version(&d.file_name().unwrap_or_default().to_string_lossy())));
             s.can_add_to_path = s.on_path.is_none();
         }
         (Some(p), None) => {
             s.health = ToolHealth::Ok;
             let from = if p.source == "nvm" { "nvm's active Node" } else { "Node from PATH" };
-            s.note = Some(format!("Kiln uses {from}{}.", p.version.as_ref().map(|v| format!(" ({v})")).unwrap_or_default()));
+            s.note = Some(format!("Pilotlight uses {from}{}.", p.version.as_ref().map(|v| format!(" ({v})")).unwrap_or_default()));
         }
         (None, None) if c.node_source == "system" => {
             s.health = ToolHealth::Missing;
@@ -361,7 +361,7 @@ pub fn tools(c: &Ctx) -> Vec<ToolStatus> {
     if s.on_path.is_some() || bundled.is_file() {
         s.health = ToolHealth::Ok;
         if s.on_path.is_none() {
-            s.note = Some("Using the copy in bin\\git (Kiln terminals have it on PATH).".into());
+            s.note = Some("Using the copy in bin\\git (Pilotlight terminals have it on PATH).".into());
         }
     }
     out.push(s);
@@ -397,10 +397,10 @@ mod tests {
 
     #[test]
     fn sources_of_path_hits() {
-        let root = Path::new("C:\\kiln");
+        let root = Path::new("C:\\pilotlight");
         let nvm = vec!["C:\\nvm4w\\nodejs".to_string(), "C:\\Users\\me\\AppData\\Roaming\\nvm".to_string()];
         assert_eq!(source_of(Path::new("C:\\nvm4w\\nodejs\\node.exe"), root, &nvm), "nvm");
-        assert_eq!(source_of(Path::new("C:\\kiln\\bin\\nodejs\\node-v24\\node.exe"), root, &nvm), "kiln");
+        assert_eq!(source_of(Path::new("C:\\pilotlight\\bin\\nodejs\\node-v24\\node.exe"), root, &nvm), "pilotlight");
         assert_eq!(source_of(Path::new("C:\\Program Files\\nodejs\\node.exe"), root, &nvm), "path");
         assert_eq!(source_of(Path::new("C:\\Program Files\\nodejs\\node.exe"), Path::new(""), &[]), "path");
     }
@@ -408,7 +408,7 @@ mod tests {
     #[test]
     fn version_folders_sort_numerically() {
         let d = tempfile::tempdir().unwrap();
-        for n in ["node-v9.11.2-win-x64", "node-v20.19.0-win-x64", "node-v22.1.0-win-x64", ".node-v99.kiln-tmp"] {
+        for n in ["node-v9.11.2-win-x64", "node-v20.19.0-win-x64", "node-v22.1.0-win-x64", ".node-v99.pilotlight-tmp"] {
             std::fs::create_dir_all(d.path().join(n)).unwrap();
             std::fs::write(d.path().join(n).join("node.exe"), b"").unwrap();
         }
@@ -425,11 +425,11 @@ mod tests {
             std::fs::write(nodejs.join(n).join("node.exe"), b"").unwrap();
         }
         let newest = Some(nodejs.join("node-v22.1.0-win-x64"));
-        assert_eq!(node_effective(d.path(), None, "auto", false), newest, "auto, no system node: Kiln's newest");
+        assert_eq!(node_effective(d.path(), None, "auto", false), newest, "auto, no system node: Pilotlight's newest");
         assert_eq!(node_effective(d.path(), None, "auto", true), None, "auto with a system node: PATH wins");
         assert_eq!(node_effective(d.path(), None, "system", false), None);
-        assert_eq!(node_effective(d.path(), Some("node-v20.19.0-win-x64"), "kiln", true), Some(nodejs.join("node-v20.19.0-win-x64")));
-        assert_eq!(node_effective(d.path(), Some("gone"), "kiln", true), newest, "a missing selection falls back to the newest");
-        assert_eq!(node_effective(&d.path().join("nope"), None, "kiln", false), None);
+        assert_eq!(node_effective(d.path(), Some("node-v20.19.0-win-x64"), "pilotlight", true), Some(nodejs.join("node-v20.19.0-win-x64")));
+        assert_eq!(node_effective(d.path(), Some("gone"), "pilotlight", true), newest, "a missing selection falls back to the newest");
+        assert_eq!(node_effective(&d.path().join("nope"), None, "pilotlight", false), None);
     }
 }

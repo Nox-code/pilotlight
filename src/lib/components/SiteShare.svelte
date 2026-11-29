@@ -139,13 +139,13 @@
       </div>
       {#if showQr && qr}
         <div class="w-44 self-start rounded-ctl bg-white p-1" role="img" aria-label="QR code for {live.url}">
-          <!-- eslint-disable-next-line svelte/no-at-html-tags -- SVG made by Kiln's own QR encoder from the URL -->
+          <!-- eslint-disable-next-line svelte/no-at-html-tags -- SVG made by Pilotlight's own QR encoder from the URL -->
           {@html qr}
         </div>
       {/if}
       <p class="text-xs text-muted">
         Anyone with this address can open {site.domain} while it is shared. A new address can take a minute to reach every DNS: if a
-        browser says it cannot find it, wait and reload. It changes every time you share, and stops when Kiln quits.
+        browser says it cannot find it, wait and reload. It changes every time you share, and stops when Pilotlight quits.
       </p>
     {:else if live.error}
       <p class="flex items-start gap-2 text-sm text-danger"><Icon name="alert" size={14} class="mt-0.5" />{live.error}</p>

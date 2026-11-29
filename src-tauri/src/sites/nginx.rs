@@ -1,5 +1,5 @@
-//! Nginx side of Sites (pure text in, text out). Kiln keeps every file it writes in
-//! `{root}\etc\kiln\nginx\` and adds one `include` for that folder to the `http {}` block of
+//! Nginx side of Sites (pure text in, text out). Pilotlight keeps every file it writes in
+//! `{root}\etc\pilotlight\nginx\` and adds one `include` for that folder to the `http {}` block of
 //! Nginx's own config. PHP goes over FastCGI to an `upstream` of the `php-fcgi` service's
 //! processes (see `services::php_pool`), written to [`UPSTREAM_FILE`] in the same folder.
 
@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 
 use super::MARKER;
 
-/// Where Kiln's Nginx server blocks go (both modes: Laragon leaves its Nginx unconfigured).
+/// Where Pilotlight's Nginx server blocks go (both modes: Laragon leaves its Nginx unconfigured).
 pub fn conf_dir(root: &Path) -> PathBuf {
-    root.join("etc").join("kiln").join("nginx")
+    root.join("etc").join("pilotlight").join("nginx")
 }
 
 /// The include argument for Nginx's main config.
@@ -18,12 +18,12 @@ pub fn include_glob(root: &Path) -> String {
 }
 
 /// The upstreams of the PHP pool.
-pub const UPSTREAM_FILE: &str = "00-kiln-php.conf";
+pub const UPSTREAM_FILE: &str = "00-pilotlight-php.conf";
 
 use crate::services::php_pool::{self, Upstream, MAIN_UPSTREAM};
 
 /// Sorts first, so Nginx picks it as the default server for unknown names.
-pub const DEFAULT_FILE: &str = "00-kiln-default.conf";
+pub const DEFAULT_FILE: &str = "00-pilotlight-default.conf";
 
 fn fwd(p: &Path) -> String {
     p.to_string_lossy().replace('\\', "/")
@@ -62,7 +62,7 @@ pub fn render_site(domain: &str, doc_root: &Path, port: u16, ssl: Option<(&Path,
     out
 }
 
-/// A tool Kiln serves for this PC only, such as Adminer (pure): local addresses only.
+/// A tool Pilotlight serves for this PC only, such as Adminer (pure): local addresses only.
 pub fn render_tool(domain: &str, doc_root: &Path, port: u16) -> String {
     let block = server(&port.to_string(), domain, &fwd(doc_root), false, None, MAIN_UPSTREAM);
     let local = "    allow 127.0.0.1;\r\n    allow ::1;\r\n    deny all;\r\n";
@@ -74,7 +74,7 @@ pub fn render_default(www: &Path, port: u16) -> String {
     format!("{MARKER}\r\n\r\n{}", server(&format!("{port} default_server"), "localhost _", &fwd(www), false, None, MAIN_UPSTREAM))
 }
 
-/// Everything Kiln's Nginx folder should hold (file name -> content). `pinned_of` gives the
+/// Everything Pilotlight's Nginx folder should hold (file name -> content). `pinned_of` gives the
 /// PHP folder a site is pinned to; it uses that folder's upstream when `upstreams` has one.
 /// Without upstreams (no PHP yet) the main one still points at port 9001, so the config loads.
 pub fn desired(
@@ -102,11 +102,11 @@ pub fn desired(
     out
 }
 
-/// The config Kiln writes for an Nginx it installed (pure): no sample server, just the
-/// basics and Kiln's folder.
+/// The config Pilotlight writes for an Nginx it installed (pure): no sample server, just the
+/// basics and Pilotlight's folder.
 pub fn render_main_config(root: &Path) -> String {
     format!(
-        "# Written by Kiln. Sites live in {dir}; edit those through Kiln's Sites page.\r\nworker_processes  1;\r\n\r\nevents {{\r\n    worker_connections  1024;\r\n}}\r\n\r\nhttp {{\r\n    include       mime.types;\r\n    default_type  application/octet-stream;\r\n    sendfile        on;\r\n    keepalive_timeout  65;\r\n    server_names_hash_bucket_size 128;\r\n\r\n    include \"{glob}\";\r\n}}\r\n",
+        "# Written by Pilotlight. Sites live in {dir}; edit those through Pilotlight's Sites page.\r\nworker_processes  1;\r\n\r\nevents {{\r\n    worker_connections  1024;\r\n}}\r\n\r\nhttp {{\r\n    include       mime.types;\r\n    default_type  application/octet-stream;\r\n    sendfile        on;\r\n    keepalive_timeout  65;\r\n    server_names_hash_bucket_size 128;\r\n\r\n    include \"{glob}\";\r\n}}\r\n",
         dir = fwd(&conf_dir(root)),
         glob = include_glob(root)
     )
@@ -179,7 +179,7 @@ pub fn add_include(conf: &str, glob: &str) -> Option<String> {
     }
     let at = close_line?;
     let mut out: Vec<String> = lines.iter().map(|s| s.to_string()).collect();
-    out.insert(at, format!("    # Added by Kiln: its Sites page writes server blocks here{eol}    include \"{glob}\";{eol}"));
+    out.insert(at, format!("    # Added by Pilotlight: its Sites page writes server blocks here{eol}    include \"{glob}\";{eol}"));
     Some(out.concat())
 }
 
@@ -191,12 +191,12 @@ mod tests {
 
     #[test]
     fn include_goes_inside_http_once() {
-        let glob = "C:/kiln/etc/kiln/nginx/*.conf";
+        let glob = "C:/pilotlight/etc/pilotlight/nginx/*.conf";
         let out = add_include(STOCK, glob).unwrap();
-        assert!(out.ends_with("    }\r\n    # Added by Kiln: its Sites page writes server blocks here\r\n    include \"C:/kiln/etc/kiln/nginx/*.conf\";\r\n}\r\n"), "{out}");
-        assert!(includes(&out, "c:\\KILN\\etc\\kiln\\nginx\\*.conf"));
+        assert!(out.ends_with("    }\r\n    # Added by Pilotlight: its Sites page writes server blocks here\r\n    include \"C:/pilotlight/etc/pilotlight/nginx/*.conf\";\r\n}\r\n"), "{out}");
+        assert!(includes(&out, "c:\\PILOTLIGHT\\etc\\pilotlight\\nginx\\*.conf"));
         assert_eq!(add_include(&out, glob).unwrap(), out, "idempotent");
-        assert!(!includes("# include \"C:/kiln/etc/kiln/nginx/*.conf\";", glob), "commented out does not count");
+        assert!(!includes("# include \"C:/pilotlight/etc/pilotlight/nginx/*.conf\";", glob), "commented out does not count");
         assert_eq!(add_include("events {}\n", glob), None);
     }
 
@@ -206,15 +206,15 @@ mod tests {
         assert!(s.starts_with(MARKER));
         assert!(s.contains("listen 80;\r\n    server_name blog.test *.blog.test;\r\n    root \"C:/www/blog/public\";"));
         assert!(s.contains("try_files $uri $uri/ /index.php?$query_string;"));
-        assert!(s.contains("fastcgi_pass kiln_php;"));
+        assert!(s.contains("fastcgi_pass pilotlight_php;"));
         assert!(!s.contains("443"));
-        let tls = render_site("blog.test", Path::new("C:\\www\\blog"), 8080, Some((Path::new("C:\\c\\blog.crt"), Path::new("C:\\c\\blog.key"))), "kiln_php_x");
-        assert!(tls.contains("fastcgi_pass kiln_php_x;"));
+        let tls = render_site("blog.test", Path::new("C:\\www\\blog"), 8080, Some((Path::new("C:\\c\\blog.crt"), Path::new("C:\\c\\blog.key"))), "pilotlight_php_x");
+        assert!(tls.contains("fastcgi_pass pilotlight_php_x;"));
         assert!(tls.contains("listen 8080;") && tls.contains("listen 443 ssl;") && tls.contains("ssl_certificate \"C:/c/blog.crt\";"));
         let d = render_default(Path::new("C:\\www"), 80);
         assert!(d.contains("listen 80 default_server;") && d.contains("try_files $uri $uri/ =404;"));
-        let main = render_main_config(Path::new("C:\\kiln"));
-        assert!(includes(&main, &include_glob(Path::new("C:\\kiln"))));
+        let main = render_main_config(Path::new("C:\\pilotlight"));
+        assert!(includes(&main, &include_glob(Path::new("C:\\pilotlight"))));
         assert!(!main.contains("server {"));
     }
 
@@ -226,11 +226,11 @@ mod tests {
         let pinned = |s: &crate::sites::Found| (s.name == "old").then(|| "php-8.3".to_string());
         let want = desired(&sites, Path::new("C:/www"), 80, &|_| None, &ups, &pinned);
         let get = |name: &str| want.iter().find(|(n, _)| n.contains(name)).map(|(_, c)| c.clone()).unwrap();
-        assert!(get("old.test").contains("fastcgi_pass kiln_php_php_8_3;"));
-        assert!(get("new.test").contains("fastcgi_pass kiln_php;"));
-        assert!(get(UPSTREAM_FILE).contains("upstream kiln_php_php_8_3 {"));
+        assert!(get("old.test").contains("fastcgi_pass pilotlight_php_php_8_3;"));
+        assert!(get("new.test").contains("fastcgi_pass pilotlight_php;"));
+        assert!(get(UPSTREAM_FILE).contains("upstream pilotlight_php_php_8_3 {"));
         // no PHP yet: the main upstream still exists, so Nginx loads its config
         let bare = desired(&sites, Path::new("C:/www"), 80, &|_| None, &[], &|_| None);
-        assert!(bare.iter().any(|(n, c)| n == UPSTREAM_FILE && c.contains("upstream kiln_php {\r\n    server 127.0.0.1:9001 max_fails=0;")));
+        assert!(bare.iter().any(|(n, c)| n == UPSTREAM_FILE && c.contains("upstream pilotlight_php {\r\n    server 127.0.0.1:9001 max_fails=0;")));
     }
 }

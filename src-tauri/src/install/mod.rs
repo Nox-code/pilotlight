@@ -38,16 +38,16 @@ pub fn display_name(p: &Path) -> String {
 }
 
 /// Node source preference values.
-pub const NODE_SOURCES: &[&str] = &["auto", "system", "kiln"];
+pub const NODE_SOURCES: &[&str] = &["auto", "system", "pilotlight"];
 
-/// Proposed stack folder for a machine with none: `C:\kiln`, or `C:\kiln-stack` if `C:\kiln`
+/// Proposed stack folder for a machine with none: `C:\pilotlight`, or `C:\pilotlight-stack` if `C:\pilotlight`
 /// is taken by something that is not a stack.
 pub fn suggested_root() -> String {
-    let a = Path::new("C:\\kiln");
+    let a = Path::new("C:\\pilotlight");
     if !a.exists() || a.join("bin").is_dir() {
         return a.to_string_lossy().into_owned();
     }
-    "C:\\kiln-stack".into()
+    "C:\\pilotlight-stack".into()
 }
 
 pub fn setup_state(state: &AppState) -> SetupState {
@@ -57,7 +57,7 @@ pub fn setup_state(state: &AppState) -> SetupState {
     let winget = detect::winget_available();
     let ctx = detect::Ctx { root: &root, root_valid, versions: &cfg.versions, node_source: &cfg.prefs.node_source, winget, web_server: &cfg.prefs.web_server };
     let tools = detect::tools(&ctx);
-    let system = detect::system_node().is_some_and(|p| detect::source_of(&p, &root, &detect::nvm_dirs()) != "kiln");
+    let system = detect::system_node().is_some_and(|p| detect::source_of(&p, &root, &detect::nvm_dirs()) != "pilotlight");
     SetupState {
         root: cfg.root.clone(),
         root_valid,
@@ -91,7 +91,7 @@ fn fetch(tool: Tool) -> CmdResult<Vec<Pkg>> {
         Tool::Postgresql => return postgres_catalog(&get(catalog::POSTGRES_INDEX)?),
         Tool::Mysql | Tool::Mariadb => {
             // MariaDB LTS lines. MySQL is installed from a zip the user downloads: dev.mysql.com
-            // refuses automated clients (HTTP 403), and Kiln does not pretend to be a browser.
+            // refuses automated clients (HTTP 403), and Pilotlight does not pretend to be a browser.
             catalog::mariadb_majors(&get(catalog::MARIADB_MAJORS)?).and_then(|majors| {
                 let mut out = Vec::new();
                 for m in majors {
@@ -167,7 +167,7 @@ fn installed_marker(root: &Path, p: &Pkg) -> PathBuf {
     match p.tool {
         Tool::Mailpit => target(root, p).join("mailpit.exe"),
         Tool::Heidisql => target(root, p).join("heidisql.exe"),
-        // Kiln's index.php, not adminer.php: installing again rewrites a lost one
+        // Pilotlight's index.php, not adminer.php: installing again rewrites a lost one
         Tool::Adminer => target(root, p).with_file_name("index.php"),
         _ => target(root, p),
     }
@@ -461,7 +461,7 @@ fn configure(state: &AppState, run: &Run, tool: Tool, dest: &Path, folder: &str,
         }
         Tool::Composer => post::setup_composer(dest.parent().unwrap_or(dest)),
         Tool::Heidisql => post::Outcome {
-            notes: vec!["Opens from the Databases page with Kiln's MySQL login. Portable: its saved sessions stay in bin\\heidisql.".into()],
+            notes: vec!["Opens from the Databases page with Pilotlight's MySQL login. Portable: its saved sessions stay in bin\\heidisql.".into()],
             warnings: Vec::new(),
         },
         Tool::Adminer => {
@@ -499,8 +499,8 @@ fn configure(state: &AppState, run: &Run, tool: Tool, dest: &Path, folder: &str,
     };
     let mut notes = o.notes;
     warnings.extend(o.warnings);
-    if tool == Tool::Apache && state.mode() == Mode::Standalone && !root.join("etc").join("kiln").join("modules").join("mod_fcgid.so").exists() {
-        warnings.push("mod_fcgid.so is missing, so Apache cannot run PHP. Put it in etc\\kiln\\modules (from apachelounge.com).".into());
+    if tool == Tool::Apache && state.mode() == Mode::Standalone && !root.join("etc").join("pilotlight").join("modules").join("mod_fcgid.so").exists() {
+        warnings.push("mod_fcgid.so is missing, so Apache cannot run PHP. Put it in etc\\pilotlight\\modules (from apachelounge.com).".into());
     }
     // standalone: wire PHP into Apache as soon as both exist, whichever was installed second
     if state.mode() == Mode::Standalone && matches!(tool, Tool::Apache | Tool::Php) {
@@ -511,11 +511,11 @@ fn configure(state: &AppState, run: &Run, tool: Tool, dest: &Path, folder: &str,
         state.reload();
         if other_present {
             match crate::commands::ensure_apache_include_op(state) {
-                Ok(_) => notes.push("Apache runs PHP through Kiln's config.".into()),
+                Ok(_) => notes.push("Apache runs PHP through Pilotlight's config.".into()),
                 Err(e) => warnings.push(format!("Could not wire PHP into Apache: {e}. The PHP page offers the Include line.")),
             }
         } else if tool == Tool::Apache {
-            notes.push("Install PHP next; Kiln wires it into Apache automatically.".into());
+            notes.push("Install PHP next; Pilotlight wires it into Apache automatically.".into());
         }
     }
     InstallReport { tool, version: version.to_string(), path: dest.to_string_lossy().into_owned(), notes, warnings }
@@ -579,7 +579,7 @@ pub fn install_from_zip(state: &AppState, tool: Tool, zip: &Path, emit: &dyn Fn(
             return Err(CmdError::invalid(format!("that zip has no {exe}; is it the right download?")));
         }
         let mut fcgid = None;
-        if tool == Tool::Apache && !root.join("etc").join("kiln").join("modules").join("mod_fcgid.so").exists() {
+        if tool == Tool::Apache && !root.join("etc").join("pilotlight").join("modules").join("mod_fcgid.so").exists() {
             if let Ok(Some(p)) = catalog_for(Tool::Apache, false).map(|l| l.into_iter().next()) {
                 if let Some(extra) = p.extra.as_deref() {
                     fcgid = fetch_fcgid(&run, extra, &state.paths.home.join("downloads"));
@@ -661,7 +661,7 @@ fn now_secs() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-/// When the CA bundle is checked: `Status` only reports, `IfDue` checks monthly (Kiln's start),
+/// When the CA bundle is checked: `Status` only reports, `IfDue` checks monthly (Pilotlight's start),
 /// `Now` checks regardless (Setup's "Check now").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CacertCheck {
@@ -752,9 +752,9 @@ fn winget(run: &Run, tool: Tool) -> CmdResult<InstallReport> {
     }
     let mut notes = vec![if already { format!("{id} is already installed and up to date.") } else { format!("Installed {id}.") }];
     match tool {
-        Tool::Nvm => notes.push("Open a new terminal and run `nvm install lts` then `nvm use lts`; Kiln picks up the active Node.".into()),
-        Tool::Git => notes.push("New terminals (and Kiln's) have git on PATH.".into()),
-        Tool::Dbeaver => notes.push("Open it from the Databases page to connect to Kiln's MySQL or PostgreSQL.".into()),
+        Tool::Nvm => notes.push("Open a new terminal and run `nvm install lts` then `nvm use lts`; Pilotlight picks up the active Node.".into()),
+        Tool::Git => notes.push("New terminals (and Pilotlight's) have git on PATH.".into()),
+        Tool::Dbeaver => notes.push("Open it from the Databases page to connect to Pilotlight's MySQL or PostgreSQL.".into()),
         _ => {}
     }
     Ok(InstallReport { tool, version: String::new(), path: String::new(), notes, warnings: Vec::new() })
@@ -784,7 +784,7 @@ pub fn path_entry(state: &AppState, tool: Tool) -> CmdResult<(PathBuf, PathBuf)>
         Tool::Mysql | Tool::Mariadb => (bin.join("mysql").join(pick("mysql", "bin\\mysqld.exe")?).join("bin"), bin.join("mysql")),
         Tool::Postgresql => (bin.join("postgresql").join(pick("postgresql", "bin\\postgres.exe")?).join("bin"), bin.join("postgresql")),
         Tool::Composer => (bin.join("composer"), bin.join("composer")),
-        _ => return Err(CmdError::invalid("this tool is not put on PATH by Kiln")),
+        _ => return Err(CmdError::invalid("this tool is not put on PATH by Pilotlight")),
     })
 }
 
@@ -804,11 +804,11 @@ pub fn add_to_path(state: &AppState, tool: Tool) -> CmdResult<()> {
 pub fn node_dir(state: &AppState) -> Option<PathBuf> {
     let cfg = state.cfg();
     let root = cfg.root_path();
-    let system = detect::system_node().is_some_and(|p| detect::source_of(&p, &root, &detect::nvm_dirs()) != "kiln");
+    let system = detect::system_node().is_some_and(|p| detect::source_of(&p, &root, &detect::nvm_dirs()) != "pilotlight");
     detect::node_effective(&root, cfg.versions.get("node").map(String::as_str), &cfg.prefs.node_source, system)
 }
 
-/// Selects a Kiln-managed Node version. Returns a note when the user PATH was re-pointed.
+/// Selects a Pilotlight-managed Node version. Returns a note when the user PATH was re-pointed.
 pub fn set_node_version(state: &AppState, folder: &str, edit_path: crate::ops::PathEditFn) -> CmdResult<Option<String>> {
     let root = state.root();
     if !detect::version_folders(&root.join("bin").join("nodejs"), "node.exe").iter().any(|f| f == folder) {
@@ -816,9 +816,9 @@ pub fn set_node_version(state: &AppState, folder: &str, edit_path: crate::ops::P
     }
     let mut cfg = state.cfg_mut();
     cfg.versions.insert("node".into(), folder.into());
-    config::save(&state.paths, &cfg).map_err(|e| CmdError::Io(format!("cannot save kiln.json: {e}")))?;
+    config::save(&state.paths, &cfg).map_err(|e| CmdError::Io(format!("cannot save pilotlight.json: {e}")))?;
     drop(cfg);
-    // keep a Kiln Node PATH entry in step with the selection
+    // keep a Pilotlight Node PATH entry in step with the selection
     Ok(follow_path(state, Tool::Node, edit_path))
 }
 
@@ -846,7 +846,7 @@ pub fn follow_path(state: &AppState, tool: Tool, edit_path: crate::ops::PathEdit
 pub fn create_root(path: &str) -> CmdResult<PathBuf> {
     let p = PathBuf::from(path.trim().trim_matches('"'));
     if !p.is_absolute() {
-        return Err(CmdError::invalid("give a full path, like C:\\kiln"));
+        return Err(CmdError::invalid("give a full path, like C:\\pilotlight"));
     }
     if p.exists() && std::fs::read_dir(&p).map(|mut r| r.next().is_some()).unwrap_or(false) && !p.join("bin").is_dir() {
         return Err(CmdError::invalid(format!("{} already has files in it and is not a stack folder; pick an empty or new folder", p.display())));
@@ -886,21 +886,21 @@ mod tests {
 
     /// Real downloads into a scratch stack. Starts no services (MySQL/MariaDB only run their
     /// data-folder initialiser against the scratch data folder).
-    /// `KILN_LIVE_INSTALL=<empty scratch folder> KILN_LIVE_TOOLS=php,composer,node,mailpit,apache,mariadb,mysql
+    /// `PILOTLIGHT_LIVE_INSTALL=<empty scratch folder> PILOTLIGHT_LIVE_TOOLS=php,composer,node,mailpit,apache,mariadb,mysql
     ///  cargo test live_install -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn live_install() {
-        use crate::config::{AppPaths, KilnJson};
-        let base = PathBuf::from(std::env::var("KILN_LIVE_INSTALL").unwrap());
+        use crate::config::{AppPaths, PilotlightJson};
+        let base = PathBuf::from(std::env::var("PILOTLIGHT_LIVE_INSTALL").unwrap());
         let home = base.join("home");
         std::fs::create_dir_all(&home).unwrap();
         let root = create_root(&base.join("stack").to_string_lossy()).unwrap();
         let paths = AppPaths::from_home(home, false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let cfg = KilnJson { root: root.to_string_lossy().into_owned(), ..Default::default() };
+        let cfg = PilotlightJson { root: root.to_string_lossy().into_owned(), ..Default::default() };
         let state = AppState::new(paths, cfg);
-        for t in std::env::var("KILN_LIVE_TOOLS").unwrap().split(',') {
+        for t in std::env::var("PILOTLIGHT_LIVE_TOOLS").unwrap().split(',') {
             let tool: Tool = serde_json::from_str(&format!("\"{t}\"")).unwrap();
             let version = if tool == Tool::Mariadb {
                 list_available(&state, tool, false).unwrap().into_iter().find(|v| v.folder.starts_with("mariadb")).map(|v| v.version)
@@ -924,13 +924,13 @@ mod tests {
     /// Fresh stack end to end: install PHP, Apache and MariaDB, start them through the real
     /// lifecycle on spare ports (Apache 8089, database 3307), fetch a PHP page, query the
     /// database, stop. The scratch root has its own exe paths, so nothing else gets adopted.
-    /// `KILN_LIVE_SERVE=<empty scratch folder> cargo test live_serve -- --ignored --nocapture`
+    /// `PILOTLIGHT_LIVE_SERVE=<empty scratch folder> cargo test live_serve -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn live_serve() {
-        use crate::config::{AppPaths, KilnJson};
+        use crate::config::{AppPaths, PilotlightJson};
         use crate::types::ServiceState;
-        let base = PathBuf::from(std::env::var("KILN_LIVE_SERVE").unwrap());
+        let base = PathBuf::from(std::env::var("PILOTLIGHT_LIVE_SERVE").unwrap());
         let home = base.join("home");
         std::fs::create_dir_all(&home).unwrap();
         let root = create_root(&base.join("stack").to_string_lossy()).unwrap();
@@ -948,7 +948,7 @@ mod tests {
         };
         set_port("apache", "80", "8089");
         set_port("mysql", "3306", "3307");
-        let state = AppState::new(paths, KilnJson { root: root.to_string_lossy().into_owned(), ..Default::default() });
+        let state = AppState::new(paths, PilotlightJson { root: root.to_string_lossy().into_owned(), ..Default::default() });
         let say = |p: InstallProgress| {
             if let Some(l) = p.line {
                 if p.phase != "download" {
@@ -970,7 +970,7 @@ mod tests {
         std::fs::write(&conf, text).unwrap();
         let my_ini = root.join("bin").join("mysql").join(&cfg.versions["mysql"]).join("my.ini");
         std::fs::write(&my_ini, std::fs::read_to_string(&my_ini).unwrap().replace("port=3306", "port=3307")).unwrap();
-        std::fs::write(root.join("www").join("index.php"), "<?php echo 'kiln-ok ', PHP_VERSION, ' ', extension_loaded('pdo_mysql') ? 'pdo' : 'nopdo';").unwrap();
+        std::fs::write(root.join("www").join("index.php"), "<?php echo 'pilotlight-ok ', PHP_VERSION, ' ', extension_loaded('pdo_mysql') ? 'pdo' : 'nopdo';").unwrap();
 
         state.reload();
         let wait = |name: &str| {
@@ -999,7 +999,7 @@ mod tests {
         match download::get_text("http://127.0.0.1:8089/index.php") {
             Ok(body) => {
                 println!("GET /index.php -> {body}");
-                if !body.starts_with("kiln-ok ") {
+                if !body.starts_with("pilotlight-ok ") {
                     failures.push(format!("PHP page: {body}"));
                 }
             }
@@ -1025,13 +1025,13 @@ mod tests {
     /// The Nginx path end to end: install PHP and Nginx into an empty folder, switch the sites
     /// to Nginx through the real `set_web_server`, start php-fcgi + Nginx (port 8089), fetch the
     /// default server, a site by Host header and a pretty URL through its front controller.
-    /// `KILN_LIVE_SERVE=<empty scratch folder> cargo test live_serve_nginx -- --ignored --nocapture`
+    /// `PILOTLIGHT_LIVE_SERVE=<empty scratch folder> cargo test live_serve_nginx -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn live_serve_nginx() {
-        use crate::config::{AppPaths, KilnJson};
+        use crate::config::{AppPaths, PilotlightJson};
         use crate::types::ServiceState;
-        let base = PathBuf::from(std::env::var("KILN_LIVE_SERVE").unwrap());
+        let base = PathBuf::from(std::env::var("PILOTLIGHT_LIVE_SERVE").unwrap());
         let home = base.join("home");
         std::fs::create_dir_all(&home).unwrap();
         let root = create_root(&base.join("stack").to_string_lossy()).unwrap();
@@ -1042,7 +1042,7 @@ mod tests {
         let t: String = t.split_inclusive('\n').map(|l| if l.trim_end() == "port = 80" { l.replacen("80", "8089", 1) } else { l.to_string() }).collect();
         assert!(t.contains("port = 8089"));
         std::fs::write(&ng, t).unwrap();
-        let state = AppState::new(paths, KilnJson { root: root.to_string_lossy().into_owned(), ..Default::default() });
+        let state = AppState::new(paths, PilotlightJson { root: root.to_string_lossy().into_owned(), ..Default::default() });
         let say = |p: InstallProgress| {
             if let (Some(l), true) = (p.line, p.phase != "download") {
                 println!("  [{}] {l}", p.phase);
@@ -1057,7 +1057,7 @@ mod tests {
         let www = root.join("www");
         std::fs::create_dir_all(www.join("demo").join("public")).unwrap();
         std::fs::write(www.join("demo/public/index.php"), "<?php echo 'demo ', $_SERVER['REQUEST_URI'], ' ', PHP_VERSION;").unwrap();
-        std::fs::write(www.join("index.php"), "<?php echo 'kiln-ok ', PHP_VERSION;").unwrap();
+        std::fs::write(www.join("index.php"), "<?php echo 'pilotlight-ok ', PHP_VERSION;").unwrap();
 
         // Apache is not installed: switching back to it must refuse
         let (_, warnings) = crate::ops::sites::set_web_server(&state, "nginx").unwrap();
@@ -1069,7 +1069,7 @@ mod tests {
         // no Sites apply here: that also updates the hosts file; requests use a Host header
         let files: Vec<_> = std::fs::read_dir(crate::sites::nginx::conf_dir(&root)).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
         println!("nginx site files: {files:?}");
-        assert!(files.contains(&"00-kiln.demo.test.conf".to_string()));
+        assert!(files.contains(&"00-pilotlight.demo.test.conf".to_string()));
 
         let mut failures = Vec::new();
         for name in ["php-fcgi", "nginx"] {
@@ -1094,7 +1094,7 @@ mod tests {
                 Err(e) => format!("ERR {e}"),
             }
         };
-        for (host, path, want) in [("localhost", "/index.php", "200 kiln-ok "), ("demo.test", "/", "200 demo / "), ("demo.test", "/posts/42?x=1", "200 demo /posts/42?x=1 "), ("demo.test", "/.env", "403")] {
+        for (host, path, want) in [("localhost", "/index.php", "200 pilotlight-ok "), ("demo.test", "/", "200 demo / "), ("demo.test", "/posts/42?x=1", "200 demo /posts/42?x=1 "), ("demo.test", "/.env", "403")] {
             let got = get(host, path);
             println!("GET {host}{path} -> {got}");
             if !got.starts_with(want) {
@@ -1117,11 +1117,11 @@ mod tests {
     #[test]
     fn install_from_zip_checks_the_contents_and_cleans_up() {
         use std::io::Write;
-        use crate::config::{AppPaths, KilnJson};
+        use crate::config::{AppPaths, PilotlightJson};
         let d = tempfile::tempdir().unwrap();
         let root = create_root(&d.path().join("stack").to_string_lossy()).unwrap();
         let paths = AppPaths::from_home(d.path().join("home"), false);
-        let state = AppState::new(paths, KilnJson { root: root.to_string_lossy().into_owned(), ..Default::default() });
+        let state = AppState::new(paths, PilotlightJson { root: root.to_string_lossy().into_owned(), ..Default::default() });
         let zip_with = |name: &str, entries: &[&str]| {
             let p = d.path().join(name);
             let mut w = ::zip::ZipWriter::new(std::fs::File::create(&p).unwrap());

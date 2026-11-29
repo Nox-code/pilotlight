@@ -178,7 +178,7 @@ pub struct Site {
     pub laravel: bool,
     /// `storage\logs\*.log` for Laravel sites (newest first).
     pub logs: Vec<LogSource>,
-    /// Apache has a current vhost for it (Kiln's, or Laragon's own `auto.*.conf`).
+    /// Apache has a current vhost for it (Pilotlight's, or Laragon's own `auto.*.conf`).
     pub vhost: bool,
     /// The hosts file maps the domain.
     pub hosts: bool,
@@ -216,9 +216,9 @@ pub struct SiteProc {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SitesState {
-    /// Sites also answer on https:// (Kiln's local CA).
+    /// Sites also answer on https:// (Pilotlight's local CA).
     pub https: bool,
-    /// With HTTPS on: whether Windows trusts Kiln's CA for this user.
+    /// With HTTPS on: whether Windows trusts Pilotlight's CA for this user.
     pub ca_trusted: Option<bool>,
     pub tld: String,
     pub dir: String,
@@ -227,7 +227,7 @@ pub struct SitesState {
     /// Vhost files to write or remove before Apache matches the folder list.
     pub pending: usize,
     pub hosts_missing: Vec<String>,
-    /// Standalone mode: whether httpd.conf includes Kiln's sites folder.
+    /// Standalone mode: whether httpd.conf includes Pilotlight's sites folder.
     pub include: Option<ApacheIncludeStatus>,
     /// The active web server (see `web_server`) has a manifest. Named for history.
     pub has_apache: bool,
@@ -349,7 +349,7 @@ pub struct NukeFailure {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NukeReport {
-    /// Services Kiln was running and stopped first.
+    /// Services Pilotlight was running and stopped first.
     pub stopped: Vec<String>,
     pub killed: Vec<ProcessRef>,
     pub failed: Vec<NukeFailure>,
@@ -448,19 +448,19 @@ pub enum NewSiteFix {
     CreatePhpIni { folder: String },
     /// Ask for the MySQL login (saved in Settings) and check again.
     MysqlLogin { user: String },
-    /// Kiln's MySQL service is stopped: start it and check again.
+    /// Pilotlight's MySQL service is stopped: start it and check again.
     StartMysql,
-    /// Kiln's PostgreSQL service is stopped: start it and check again.
+    /// Pilotlight's PostgreSQL service is stopped: start it and check again.
     StartPostgres,
 }
 
-/// Whether Kiln can talk to the MySQL/MariaDB server.
+/// Whether Pilotlight can talk to the MySQL/MariaDB server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DbServerState {
     /// No MySQL service with a mysql.exe client is configured.
     NoServer,
-    /// Kiln's service is stopped and nothing answers on its port.
+    /// Pilotlight's service is stopped and nothing answers on its port.
     Stopped,
     /// It should be up (starting or running) but does not answer.
     Unreachable,
@@ -478,7 +478,7 @@ pub struct DbServer {
     pub user: String,
     /// "MariaDB 12.3.3" or "MySQL 8.3.0" once it answered.
     pub version: Option<String>,
-    /// It answers, but Kiln's own service is not running: some other server owns the port.
+    /// It answers, but Pilotlight's own service is not running: some other server owns the port.
     pub external: bool,
     /// HeidiSQL is in `{root}\bin\heidisql`.
     pub heidisql: bool,
@@ -507,7 +507,7 @@ pub struct SiteDb {
     pub domain: String,
     pub database: String,
     pub exists: bool,
-    /// Why Kiln's server is not the one it uses (another host or port), if so.
+    /// Why Pilotlight's server is not the one it uses (another host or port), if so.
     pub problem: Option<String>,
 }
 
@@ -536,7 +536,7 @@ pub struct DatabasesState {
     pub backups: Vec<DbBackupFile>,
     /// Automatic backups keep this many per database.
     pub backup_keep: u32,
-    /// Database tools Kiln can open on this server.
+    /// Database tools Pilotlight can open on this server.
     pub tools: DbTools,
 }
 
@@ -596,7 +596,7 @@ pub struct SharesState {
     pub ngrok: Option<String>,
     /// ngrok has an authtoken (Settings or its own config).
     pub ngrok_token: bool,
-    /// Shares started since Kiln opened (running, starting or crashed).
+    /// Shares started since Pilotlight opened (running, starting or crashed).
     pub shares: Vec<ShareInfo>,
 }
 
@@ -611,7 +611,7 @@ pub struct ThemeInfo {
     pub light: bool,
     /// Role (`surface`, `card-hi`...) -> `#rrggbb`.
     pub colors: std::collections::BTreeMap<String, String>,
-    /// Shipped with Kiln (not from the themes folder).
+    /// Shipped with Pilotlight (not from the themes folder).
     pub builtin: bool,
     /// The file it came from, for the user's own.
     pub path: Option<String>,
@@ -636,11 +636,11 @@ pub struct ThemesState {
     pub dir: String,
 }
 
-/// What a Laravel site's .env says about Redis, and whether it can use Kiln's.
+/// What a Laravel site's .env says about Redis, and whether it can use Pilotlight's.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SiteRedis {
-    /// Kiln's Redis is installed (in the stack's bin folder).
+    /// Pilotlight's Redis is installed (in the stack's bin folder).
     pub installed: bool,
     pub running: bool,
     pub port: u16,
@@ -655,7 +655,7 @@ pub struct SiteRedis {
     pub cache: Option<String>,
     pub session: Option<String>,
     pub queue: Option<String>,
-    /// REDIS_HOST and REDIS_PORT point at Kiln's Redis.
+    /// REDIS_HOST and REDIS_PORT point at Pilotlight's Redis.
     pub points_here: bool,
 }
 
@@ -675,7 +675,7 @@ pub struct ServiceVersionReport {
     pub path: Option<String>,
 }
 
-/// Kiln's Node version was switched.
+/// Pilotlight's Node version was switched.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NodeVersionReport {
@@ -998,7 +998,7 @@ pub struct PathTool {
     pub path: String,
     /// `node -v` and friends; `None` when it would not run.
     pub version: Option<String>,
-    /// `nvm` when the exe sits under nvm's folders, `kiln` when under the stack root, else `path`.
+    /// `nvm` when the exe sits under nvm's folders, `pilotlight` when under the stack root, else `path`.
     pub source: String,
 }
 
@@ -1025,7 +1025,7 @@ pub struct ToolStatus {
     pub health: ToolHealth,
     /// Version folders under the stack root (newest first), or the single install for unversioned tools.
     pub installed: Vec<String>,
-    /// The folder Kiln uses, when it picks one.
+    /// The folder Pilotlight uses, when it picks one.
     pub selected: Option<String>,
     /// The copy a new terminal would run.
     pub on_path: Option<PathTool>,
@@ -1033,7 +1033,7 @@ pub struct ToolStatus {
     pub note: Option<String>,
     /// `download` (into the stack root), `winget`, or `none`.
     pub install: String,
-    /// "Add to PATH" makes sense: Kiln's copy is installed and a new terminal would not find it.
+    /// "Add to PATH" makes sense: Pilotlight's copy is installed and a new terminal would not find it.
     pub can_add_to_path: bool,
 }
 
@@ -1046,9 +1046,9 @@ pub struct SetupState {
     /// Proposed stack folder when none is set yet.
     pub suggested_root: String,
     pub tools: Vec<ToolStatus>,
-    /// `auto`, `system` or `kiln`.
+    /// `auto`, `system` or `pilotlight`.
     pub node_source: String,
-    /// The Node folder Kiln-started processes use, if any (`None` = whatever PATH has).
+    /// The Node folder Pilotlight-started processes use, if any (`None` = whatever PATH has).
     pub node_effective: Option<String>,
     pub winget: bool,
 }
@@ -1154,7 +1154,7 @@ pub struct ScheduleInfo {
     pub def: crate::schedule::ScheduleDef,
     /// "Every 5 minutes", "Daily at 03:00".
     pub description: String,
-    /// Where it runs: a site's domain, a service's label, or "Kiln".
+    /// Where it runs: a site's domain, a service's label, or "Pilotlight".
     pub place: String,
     /// The command line, or "Back up all databases (action)".
     pub what: String,
@@ -1165,7 +1165,7 @@ pub struct ScheduleInfo {
     pub last: Option<RunRecord>,
     /// The last finished run failed.
     pub failing: bool,
-    /// Runs skipped since Kiln started because the previous one was still going.
+    /// Runs skipped since Pilotlight started because the previous one was still going.
     pub skipped: u64,
     /// Why it cannot run now (site gone, action missing...).
     pub problem: Option<String>,
@@ -1195,7 +1195,7 @@ pub struct CronicalState {
     pub jobs: Vec<CronicalJob>,
     /// Cronical.exe from this Laragon is running (jobs would run twice).
     pub running: bool,
-    /// It runs as a Windows service (Kiln cannot stop that for you).
+    /// It runs as a Windows service (Pilotlight cannot stop that for you).
     pub service: Option<String>,
 }
 
@@ -1274,7 +1274,7 @@ pub struct PhpPoolState {
 
 // ---- config files ---------------------------------------------------------------------------
 
-/// A config file Kiln can edit, with the check it runs before a restart.
+/// A config file Pilotlight can edit, with the check it runs before a restart.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigFile {
@@ -1323,7 +1323,7 @@ pub struct ApacheModule {
     /// The module file as written (`modules/mod_rewrite.so`).
     pub file: String,
     pub enabled: bool,
-    /// Whether that file exists (`None`: the path uses a variable Kiln does not expand).
+    /// Whether that file exists (`None`: the path uses a variable Pilotlight does not expand).
     pub exists: Option<bool>,
 }
 

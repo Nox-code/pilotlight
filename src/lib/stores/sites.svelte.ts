@@ -56,7 +56,7 @@ class SitesStore {
     }
   }
 
-  /** HTTPS on/off. On: Windows may ask to install Kiln's certificate. */
+  /** HTTPS on/off. On: Windows may ask to install Pilotlight's certificate. */
   async setHttps(on: boolean): Promise<void> {
     if (this.applying) return;
     this.applying = true;
@@ -74,8 +74,8 @@ class SitesStore {
 
   async untrust(): Promise<void> {
     try {
-      this.state = await api.untrustKilnCa();
-      toasts.push('success', "Kiln's certificate was removed from Windows and HTTPS is off");
+      this.state = await api.untrustPilotlightCa();
+      toasts.push('success', "Pilotlight's certificate was removed from Windows and HTTPS is off");
     } catch (e) {
       toasts.push('error', `HTTPS: ${errorMessage(e)}`);
     }

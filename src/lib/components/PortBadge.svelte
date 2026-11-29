@@ -16,7 +16,7 @@
         ? 'border-ok/40 bg-ok-dim text-ok'
         : 'border-danger/40 bg-danger-dim text-danger',
   );
-  const word = $derived(status.kind === 'free' ? 'free' : status.kind === 'ours' ? 'in use by Kiln' : 'conflict');
+  const word = $derived(status.kind === 'free' ? 'free' : status.kind === 'ours' ? 'in use by Pilotlight' : 'conflict');
 </script>
 
 <div class="flex flex-wrap items-center gap-2">

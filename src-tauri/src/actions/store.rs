@@ -1,6 +1,6 @@
-//! Where actions come from: built-ins compiled into Kiln, and `KILN_HOME\actions\<id>.toml`
+//! Where actions come from: built-ins compiled into Pilotlight, and `PILOTLIGHT_HOME\actions\<id>.toml`
 //! files. A file with a built-in's id replaces it ("edited built-in"); deleting that file brings
-//! the built-in back. Built-ins can also be hidden (kept in kiln.json).
+//! the built-in back. Built-ins can also be hidden (kept in pilotlight.json).
 
 use std::path::{Path, PathBuf};
 

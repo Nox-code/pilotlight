@@ -30,7 +30,7 @@
 <div class="flex flex-col gap-4">
   {#if laragonRunning}
     <Banner tone="warn" title="Laragon is running">
-      Close Laragon before starting services from Kiln, so the two don't fight over the same ports.
+      Close Laragon before starting services from Pilotlight, so the two don't fight over the same ports.
     </Banner>
   {/if}
 
@@ -42,7 +42,7 @@
     <p class="text-muted" aria-live="polite">Loading services...</p>
   {:else if visible.length === 0}
     <EmptyState icon="dashboard" title="No services found">
-      Choose a root folder in Settings and Kiln will list the services it finds.
+      Choose a root folder in Settings and Pilotlight will list the services it finds.
     </EmptyState>
   {:else}
     {#if active.length > 0}

@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after } from 'node:test';
-import { noPageErrors, useKiln } from '../lib/test.mjs';
+import { noPageErrors, usePilotlight } from '../lib/test.mjs';
 
-const { step } = useKiln('updates');
+const { step } = usePilotlight('updates');
 
 /** Undo list: everything this file changed in the shared scratch stack. */
 const undo = [];

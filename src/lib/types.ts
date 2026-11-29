@@ -26,9 +26,9 @@ export interface AppConfig {
   mode: Mode;
   /** Chosen version folder per service name, e.g. { php: "php-8.3.6-nts-Win32-vs16-x64" }. */
   versions: Record<string, string>;
-  /** KILN_HOME: folder holding kiln.json, services, scripts, templates, backups, logs, webview. */
+  /** PILOTLIGHT_HOME: folder holding pilotlight.json, services, scripts, templates, backups, logs, webview. */
   home: string;
-  /** True when the exe folder was not writable and %LOCALAPPDATA%\Kiln is used instead. */
+  /** True when the exe folder was not writable and %LOCALAPPDATA%\Pilotlight is used instead. */
   homeFallback: boolean;
   servicesDir: string;
   scriptsDir: string;
@@ -38,9 +38,9 @@ export interface AppConfig {
   prefs: Prefs;
 }
 
-/** `prefs` in kiln.json (Settings). */
+/** `prefs` in pilotlight.json (Settings). */
 export interface Prefs {
-  /** The window close button hides Kiln to the tray (true) or quits it (false). */
+  /** The window close button hides Pilotlight to the tray (true) or quits it (false). */
   closeToTray: boolean;
   /** On quit, also kill orphan stack processes under the root (PATH untouched). */
   killStackOnQuit: boolean;
@@ -56,19 +56,19 @@ export interface Prefs {
   sitesHttps: boolean;
   /** "Open terminal" program. */
   terminal: 'powershell' | 'pwsh' | 'cmd';
-  /** Windows notification when a running service crashes while Kiln is hidden. */
+  /** Windows notification when a running service crashes while Pilotlight is hidden. */
   notifyCrash: boolean;
-  /** Start every enabled service when Kiln opens. */
+  /** Start every enabled service when Pilotlight opens. */
   startOnLaunch: boolean;
-  /** Start Kiln (hidden in the tray) when signing in to Windows. */
+  /** Start Pilotlight (hidden in the tray) when signing in to Windows. */
   launchAtLogin: boolean;
-  /** Quitting leaves services running; the next Kiln takes them over. */
+  /** Quitting leaves services running; the next Pilotlight takes them over. */
   keepServicesOnExit: boolean;
   /** MySQL login the new site wizard uses and writes to .env. */
   mysqlUser: string;
   /** Password for mysqlUser; empty = none. */
   mysqlPassword: string;
-  /** Node for Kiln's terminals and site processes: PATH/nvm when present (auto), always PATH, or Kiln's own. */
+  /** Node for Pilotlight's terminals and site processes: PATH/nvm when present (auto), always PATH, or Pilotlight's own. */
   nodeSource: NodeSource;
   /** Which web server serves the sites; changed through setWebServer. */
   webServer: WebServer;
@@ -86,7 +86,7 @@ export interface Prefs {
 
 export type WebServer = 'apache' | 'nginx';
 
-export type NodeSource = 'auto' | 'system' | 'kiln';
+export type NodeSource = 'auto' | 'system' | 'pilotlight';
 export interface CrashNotice {
   name: string;
   label: string;
@@ -209,9 +209,9 @@ export interface SiteProc {
   log: LogSource;
 }
 export interface SitesState {
-  /** Sites also answer on https:// (Kiln's local CA). */
+  /** Sites also answer on https:// (Pilotlight's local CA). */
   https: boolean;
-  /** With HTTPS on: whether Windows trusts Kiln's CA for this user. */
+  /** With HTTPS on: whether Windows trusts Pilotlight's CA for this user. */
   caTrusted: boolean | null;
   tld: string;
   dir: string;
@@ -297,7 +297,7 @@ export interface NukeFailure {
   error: string;
 }
 export interface NukeReport {
-  /** Services Kiln was running and stopped first. */
+  /** Services Pilotlight was running and stopped first. */
   stopped: string[];
   killed: ProcessRef[];
   failed: NukeFailure[];
@@ -353,7 +353,7 @@ export interface DbServer {
   user: string;
   /** "MariaDB 12.3.3", "MySQL 8.3.0" or "PostgreSQL 18.7" once it answered. */
   version: string | null;
-  /** It answers, but Kiln's own service is not running: another server owns the port. */
+  /** It answers, but Pilotlight's own service is not running: another server owns the port. */
   external: boolean;
   heidisql: boolean;
   canDump: boolean;
@@ -391,7 +391,7 @@ export interface DatabasesState {
   /** This server's backups, newest first. */
   backups: DbBackupFile[];
   backupKeep: number;
-  /** Database tools Kiln can open on this server. */
+  /** Database tools Pilotlight can open on this server. */
   tools: DbTools;
 }
 
@@ -448,7 +448,7 @@ export interface ThemeInfo {
   light: boolean;
   /** Role (`surface`, `card-hi`...) -> `#rrggbb`. */
   colors: Record<string, string>;
-  /** Shipped with Kiln (not from the themes folder). */
+  /** Shipped with Pilotlight (not from the themes folder). */
   builtin: boolean;
   /** The file it came from, for the user's own. */
   path: string | null;
@@ -467,7 +467,7 @@ export interface ThemesState {
   dir: string;
 }
 
-/** What a Laravel site's .env says about Redis, and whether it can use Kiln's. */
+/** What a Laravel site's .env says about Redis, and whether it can use Pilotlight's. */
 export interface SiteRedis {
   installed: boolean;
   running: boolean;
@@ -482,7 +482,7 @@ export interface SiteRedis {
   cache: string | null;
   session: string | null;
   queue: string | null;
-  /** REDIS_HOST and REDIS_PORT point at Kiln's Redis. */
+  /** REDIS_HOST and REDIS_PORT point at Pilotlight's Redis. */
   pointsHere: boolean;
 }
 
@@ -498,13 +498,13 @@ export interface ServiceVersionReport {
   path: string | null;
 }
 
-/** Kiln's Node version was switched. */
+/** Pilotlight's Node version was switched. */
 export interface NodeVersionReport {
   setup: SetupState;
   path: string | null;
 }
 
-/** A saved stack setup (kiln.json `profiles`). */
+/** A saved stack setup (pilotlight.json `profiles`). */
 export interface Profile {
   id: string;
   name: string;
@@ -788,7 +788,7 @@ export type Tool = 'php' | 'apache' | 'nginx' | 'mysql' | 'mariadb' | 'postgresq
 export interface PathTool {
   path: string;
   version: string | null;
-  /** nvm, kiln (under the stack root), path, or system (registry). */
+  /** nvm, pilotlight (under the stack root), path, or system (registry). */
   source: string;
 }
 
@@ -879,10 +879,10 @@ export interface WebServerReport {
 export type ScheduleRun =
   | { kind: 'command'; command: string }
   | { kind: 'action'; action: string; inputs?: Record<string, string> }
-  /** Kiln's automatic database backups (id `db-backups`, turned on from the Databases page). */
+  /** Pilotlight's automatic database backups (id `db-backups`, turned on from the Databases page). */
   | { kind: 'dbBackups' };
 export type ScheduleWhen = { kind: 'every'; seconds: number } | { kind: 'cron'; expr: string };
-/** As kept in kiln.json; `id` is empty for a new one. */
+/** As kept in pilotlight.json; `id` is empty for a new one. */
 export interface ScheduleDef {
   id: string;
   label: string;
@@ -893,7 +893,7 @@ export interface ScheduleDef {
   paused: boolean;
   /** null: the interval, at least a minute, at most an hour. */
   timeoutSecs?: number | null;
-  /** Run once as soon as Kiln can when a run was missed. */
+  /** Run once as soon as Pilotlight can when a run was missed. */
   catchUp: boolean;
 }
 export type RunOutcome = 'ok' | 'failed' | 'timeout' | 'cancelled';
@@ -1020,7 +1020,7 @@ export interface ApacheModule {
   name: string;
   file: string;
   enabled: boolean;
-  /** null: the path uses a variable Kiln does not expand. */
+  /** null: the path uses a variable Pilotlight does not expand. */
   exists: boolean | null;
 }
 

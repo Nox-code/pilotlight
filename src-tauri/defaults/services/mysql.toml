@@ -10,8 +10,8 @@ health = "tcp"
 start_timeout_ms = 30000
 
 # Graceful stop without a password: the server waits on a named event (`{pid}` is the mysqld
-# Kiln launched). MySQL names it mysqld{pid}_shutdown, MariaDB MySQLShutdown{pid}; Kiln sets
-# whichever exists. If it does not exit in time Kiln terminates the job.
+# Pilotlight launched). MySQL names it mysqld{pid}_shutdown, MariaDB MySQLShutdown{pid}; Pilotlight sets
+# whichever exists. If it does not exit in time Pilotlight terminates the job.
 [stop]
 event = ["mysqld{pid}_shutdown", "MySQLShutdown{pid}"]
 timeout_ms = 30000

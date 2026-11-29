@@ -1,7 +1,7 @@
 //! The Config page: the main config file of each service (httpd.conf, nginx.conf, my.ini,
 //! php.ini, postgresql.conf, ...) to read and save, and Apache's `LoadModule` lines to turn on
 //! and off. Every save goes the same way: back up, write, run the server's own syntax check
-//! when it has one, restart the service if Kiln runs it, and put the old file back (and the
+//! when it has one, restart the service if Pilotlight runs it, and put the old file back (and the
 //! service up again) when the check or the restart fails.
 
 use std::path::{Path, PathBuf};

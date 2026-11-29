@@ -179,13 +179,13 @@ pub fn with_start_all(state: &AppState) -> Vec<String> {
     state.cfg().site_procs.iter().flat_map(|(s, defs)| defs.iter().filter(|d| d.with_start_all).map(move |d| key(s, &d.id))).collect()
 }
 
-fn save(state: &AppState, change: impl FnOnce(&mut crate::config::KilnJson) -> CmdResult<()>) -> CmdResult<()> {
+fn save(state: &AppState, change: impl FnOnce(&mut crate::config::PilotlightJson) -> CmdResult<()>) -> CmdResult<()> {
     let mut cfg = state.cfg_mut();
     let before = cfg.site_procs.clone();
     change(&mut cfg)?;
     if let Err(e) = crate::config::save(&state.paths, &cfg) {
         cfg.site_procs = before;
-        return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+        return Err(CmdError::Io(format!("cannot save pilotlight.json: {e}")));
     }
     Ok(())
 }
@@ -260,7 +260,7 @@ mod tests {
 
     #[test]
     fn a_site_process_runs_in_the_site_folder_and_vite_cleanup_removes_the_hot_file() {
-        use crate::config::{AppPaths, KilnJson};
+        use crate::config::{AppPaths, PilotlightJson};
         use crate::types::ServiceState;
         let root = tempfile::tempdir().unwrap();
         let home = tempfile::tempdir().unwrap();
@@ -268,7 +268,7 @@ mod tests {
         std::fs::create_dir_all(site.join("public")).unwrap();
         std::fs::create_dir_all(root.path().join("bin")).unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
-        let cfg = KilnJson { root: root.path().to_string_lossy().into_owned(), ..Default::default() };
+        let cfg = PilotlightJson { root: root.path().to_string_lossy().into_owned(), ..Default::default() };
         let state = AppState::new(paths, cfg);
 
         // "rem vite" makes it count as a Vite process without needing node

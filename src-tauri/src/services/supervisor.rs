@@ -61,7 +61,7 @@ struct Entry {
     started_at: Option<u64>,
     last_error: Option<String>,
     child: Option<Child>,
-    /// The process Kiln launched, or the root of an adopted tree (no `child` then).
+    /// The process Pilotlight launched, or the root of an adopted tree (no `child` then).
     root_pid: Option<u32>,
     job: Option<Arc<Job>>,
     generation: u64,
@@ -76,7 +76,7 @@ struct Entry {
 /// One process of a pool service.
 struct Slot {
     member: PoolMember,
-    /// `None` for an adopted process (watched through its port) until Kiln restarts it.
+    /// `None` for an adopted process (watched through its port) until Pilotlight restarts it.
     child: Option<Child>,
     started: Option<Instant>,
     failures: u8,
@@ -157,7 +157,7 @@ fn respawn_dead(e: &mut Entry, listeners: &mut Option<HashMap<u16, u32>>) -> Opt
 fn spawn_pool_watcher(inner: &Arc<Inner>, name: &str, generation: u64) -> CmdResult<()> {
     let (inner, name) = (inner.clone(), name.to_string());
     std::thread::Builder::new()
-        .name(format!("kiln-pool-{name}"))
+        .name(format!("pilotlight-pool-{name}"))
         .spawn(move || pool_loop(inner, name, generation))
         .map(|_| ())
         .map_err(|e| CmdError::Io(format!("cannot start the pool watcher: {e}")))
@@ -257,7 +257,7 @@ impl Entry {
     }
 }
 
-/// A snapshot of one managed (started by Kiln) service.
+/// A snapshot of one managed (started by Pilotlight) service.
 #[derive(Debug, Clone)]
 pub struct Managed {
     pub name: String,
@@ -271,7 +271,7 @@ struct Inner {
     entries: Mutex<HashMap<String, Entry>>,
     on_change: Mutex<Option<Arc<ChangeFn>>>,
     next_generation: AtomicU64,
-    /// New jobs get `KILL_ON_JOB_CLOSE` (services die with Kiln) unless "leave running" is on.
+    /// New jobs get `KILL_ON_JOB_CLOSE` (services die with Pilotlight) unless "leave running" is on.
     kill_on_close: AtomicBool,
 }
 
@@ -303,13 +303,13 @@ impl Supervisor {
         *lock(&self.inner.on_change) = Some(Arc::new(f));
     }
 
-    /// Whether services die with Kiln. Applies to running services' jobs straight away.
+    /// Whether services die with Pilotlight. Applies to running services' jobs straight away.
     pub fn set_kill_on_close(&self, on: bool) {
         self.inner.kill_on_close.store(on, Ordering::SeqCst);
         for e in lock(&self.inner.entries).values() {
             if let Some(j) = &e.job {
                 if let Err(err) = j.set_kill_on_close(on) {
-                    eprintln!("kiln: cannot update a service job: {err}");
+                    eprintln!("pilotlight: cannot update a service job: {err}");
                 }
             }
         }
@@ -317,12 +317,12 @@ impl Supervisor {
 
     // ---- queries ------------------------------------------------------------------------
 
-    /// Statuses of every service Kiln has started (running, starting, stopping or crashed).
+    /// Statuses of every service Pilotlight has started (running, starting, stopping or crashed).
     pub fn statuses(&self) -> Vec<ServiceStatus> {
         statuses_of(&self.inner)
     }
 
-    /// Status of one service; `stopped` if Kiln is not managing it.
+    /// Status of one service; `stopped` if Pilotlight is not managing it.
     pub fn status(&self, name: &str) -> ServiceStatus {
         lock(&self.inner.entries).get(name).map(|e| e.status(name)).unwrap_or_else(|| stopped_status(name))
     }
@@ -374,7 +374,7 @@ impl Supervisor {
         }
         rotate_if_large(&svc.console_log, MAX_CONSOLE_BYTES)?;
         let mut log = OpenOptions::new().create(true).append(true).open(&svc.console_log)?;
-        writeln!(log, "\n=== kiln: starting {} at {} ===", svc.name, now_ms())?;
+        writeln!(log, "\n=== pilotlight: starting {} at {} ===", svc.name, now_ms())?;
         let log_err = log.try_clone()?;
 
         if let Some(pid_file) = &svc.pid_file {
@@ -438,7 +438,7 @@ impl Supervisor {
         let ports: Vec<u16> = if svc.pool.is_empty() { svc.port.into_iter().collect() } else { svc.pool.iter().map(|m| m.port).collect() };
         let (name, kind, path, timeout) = (svc.name.clone(), svc.health, svc.health_path.clone(), svc.start_timeout_ms);
         std::thread::Builder::new()
-            .name(format!("kiln-health-{name}"))
+            .name(format!("pilotlight-health-{name}"))
             .spawn(move || health_loop(inner, name, generation, kind, ports, path, timeout))
             .map_err(|e| CmdError::Io(format!("cannot start health thread: {e}")))?;
         if !svc.pool.is_empty() {
@@ -447,8 +447,8 @@ impl Supervisor {
         Ok(status)
     }
 
-    /// Takes over a service that is already running outside Kiln (left running by an earlier
-    /// Kiln): `pids` is its whole process tree, `root` the process at the top. It becomes
+    /// Takes over a service that is already running outside Pilotlight (left running by an earlier
+    /// Pilotlight): `pids` is its whole process tree, `root` the process at the top. It becomes
     /// `running` straight away; stop, graceful shutdown and crash detection work as usual.
     pub fn adopt(&self, svc: &ResolvedService, root: u32, pids: &[u32]) -> CmdResult<ServiceStatus> {
         if let Some(e) = lock(&self.inner.entries).get(&svc.name) {
@@ -532,7 +532,7 @@ impl Supervisor {
         Ok(stopped_status(&svc.name))
     }
 
-    /// Stops everything Kiln started, highest `order` first. Services without a matching
+    /// Stops everything Pilotlight started, highest `order` first. Services without a matching
     /// manifest are terminated directly.
     pub fn stop_everything(&self, services: &[ResolvedService], port_owner: PortOwner) {
         let mut names: Vec<String> = lock(&self.inner.entries).keys().cloned().collect();
@@ -716,7 +716,7 @@ fn health_loop(inner: Arc<Inner>, name: String, generation: u64, kind: HealthKin
                     None
                 } else {
                     let why = match foreign {
-                        Some((p, pid)) => format!("port {p} answered, but from PID {pid}, which Kiln did not start"),
+                        Some((p, pid)) => format!("port {p} answered, but from PID {pid}, which Pilotlight did not start"),
                         None => format!("did not become healthy within {timeout_ms} ms"),
                     };
                     Some(begin_crash(&name, e, why))
@@ -926,7 +926,7 @@ mod tests {
         let m = sup.managed();
         assert_eq!(m.len(), 1);
         assert_eq!(m[0].root_pid, sup.status("pinger").pid);
-        assert!(std::fs::read_to_string(&s.console_log).unwrap().contains("=== kiln: starting pinger"));
+        assert!(std::fs::read_to_string(&s.console_log).unwrap().contains("=== pilotlight: starting pinger"));
 
         let st = sup.stop(&s, &no_owner).unwrap();
         assert_eq!(st.state, ServiceState::Stopped);
@@ -1114,7 +1114,7 @@ mod tests {
     fn event_stop_signals_the_pid_named_event_and_skips_missing_ones() {
         use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
         let dir = tempfile::tempdir().unwrap();
-        let tag = format!("dev.kiln.test.stop.{}", std::process::id());
+        let tag = format!("dev.pilotlight.test.stop.{}", std::process::id());
         let mut s = ping(dir.path(), "evstop");
         s.stop = Some(ResolvedStop { action: StopAction::Event(vec![format!("{tag}.{{pid}}")]), timeout_ms: 300, require_port_owner: false });
         let sup = Supervisor::new();

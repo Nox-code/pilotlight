@@ -1,9 +1,9 @@
-//! Actions: named, chainable commands defined in TOML files in `KILN_HOME\actions` (portable:
-//! copy the folder or one file to share them). Kiln ships built-in actions too; a user file with
+//! Actions: named, chainable commands defined in TOML files in `PILOTLIGHT_HOME\actions` (portable:
+//! copy the folder or one file to share them). Pilotlight ships built-in actions too; a user file with
 //! the same id replaces one.
 //!
 //! An action has a scope (global, site, service), guards (`when`) that decide where it can run,
-//! optional inputs, and steps. Each step's success is decided by Kiln, not by the command: the
+//! optional inputs, and steps. Each step's success is decided by Pilotlight, not by the command: the
 //! exit code plus any `expect` checks (output contains / lacks, files exist, a URL answers, a
 //! port listens). A failed step stops the chain unless it says `on_fail = "continue"`.
 //!
@@ -114,7 +114,7 @@ pub struct Step {
     pub expect: Expect,
 }
 
-/// How Kiln decides whether a step worked. With nothing set: exit code 0.
+/// How Pilotlight decides whether a step worked. With nothing set: exit code 0.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Expect {

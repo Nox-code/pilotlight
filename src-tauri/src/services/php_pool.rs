@@ -14,7 +14,7 @@ use super::manifest::ResolvedService;
 /// Xdebug 3's default client port: never handed to a php-cgi.
 pub const XDEBUG_PORT: u16 = 9003;
 /// The upstream every site uses unless it is pinned to another PHP version.
-pub const MAIN_UPSTREAM: &str = "kiln_php";
+pub const MAIN_UPSTREAM: &str = "pilotlight_php";
 /// The service this applies to.
 pub const SERVICE: &str = "php-fcgi";
 /// Bounds for the process count (per PHP version).
@@ -42,7 +42,7 @@ pub struct Upstream {
     pub alias: bool,
 }
 
-/// `kiln_php_<folder>` with everything but ASCII letters and digits turned into `_`.
+/// `pilotlight_php_<folder>` with everything but ASCII letters and digits turned into `_`.
 pub fn upstream_name(folder: &str) -> String {
     let slug: String = folder.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
     format!("{MAIN_UPSTREAM}_{slug}")
@@ -151,10 +151,10 @@ pub fn configure(svc: &mut ResolvedService, processes: u32, max_requests: u32, p
     svc.env.insert("PHP_FCGI_MAX_REQUESTS".into(), max_requests.to_string());
 }
 
-/// Kiln's Nginx file with one `upstream` per entry (pure). `max_fails=0`: a process that is
+/// Pilotlight's Nginx file with one `upstream` per entry (pure). `max_fails=0`: a process that is
 /// restarting (after its request count) is skipped for that request, never marked down.
 pub fn render_upstreams(marker: &str, upstreams: &[Upstream]) -> String {
-    let mut out = format!("{marker}\r\n# PHP processes started by Kiln's php-fcgi service (Settings on the PHP page).\r\n");
+    let mut out = format!("{marker}\r\n# PHP processes started by Pilotlight's php-fcgi service (Settings on the PHP page).\r\n");
     for u in upstreams {
         out += &format!("\r\nupstream {} {{\r\n", u.name);
         for p in &u.ports {
@@ -174,11 +174,11 @@ mod tests {
         let u = plan(9001, 4, "php-8.4", &["php-8.3".into(), "php-8.4".into(), "php-8.3".into()]);
         assert_eq!(u.len(), 3);
         assert_eq!((u[0].name.as_str(), u[0].ports.clone()), (MAIN_UPSTREAM, vec![9001, 9002, 9004, 9005]));
-        assert_eq!((u[1].name.as_str(), u[1].ports.clone(), u[1].alias), ("kiln_php_php_8_3", vec![9006, 9007, 9008, 9009], false));
+        assert_eq!((u[1].name.as_str(), u[1].ports.clone(), u[1].alias), ("pilotlight_php_php_8_3", vec![9006, 9007, 9008, 9009], false));
         assert!(u[2].alias && u[2].ports == u[0].ports, "a pin to the stack's PHP shares its processes");
         assert_eq!(all_ports(&u).len(), 8);
-        assert_eq!(upstream_for(&u, Some("php-8.3")), "kiln_php_php_8_3");
-        assert_eq!(upstream_for(&u, Some("php-8.4")), "kiln_php_php_8_4");
+        assert_eq!(upstream_for(&u, Some("php-8.3")), "pilotlight_php_php_8_3");
+        assert_eq!(upstream_for(&u, Some("php-8.4")), "pilotlight_php_php_8_4");
         assert_eq!(upstream_for(&u, Some("gone")), MAIN_UPSTREAM);
         assert_eq!(upstream_for(&u, None), MAIN_UPSTREAM);
         assert_eq!(plan(9001, 0, "x", &[])[0].ports, [9001], "clamped to at least one");
@@ -210,7 +210,7 @@ mod tests {
         let u = plan(9001, 2, "a", &["b".into()]);
         let t = render_upstreams("# MARK", &u);
         assert!(t.starts_with("# MARK\r\n"));
-        assert!(t.contains("upstream kiln_php {\r\n    server 127.0.0.1:9001 max_fails=0;\r\n    server 127.0.0.1:9002 max_fails=0;\r\n}"));
-        assert!(t.contains("upstream kiln_php_b {\r\n    server 127.0.0.1:9004 max_fails=0;"));
+        assert!(t.contains("upstream pilotlight_php {\r\n    server 127.0.0.1:9001 max_fails=0;\r\n    server 127.0.0.1:9002 max_fails=0;\r\n}"));
+        assert!(t.contains("upstream pilotlight_php_b {\r\n    server 127.0.0.1:9004 max_fails=0;"));
     }
 }

@@ -2037,32 +2037,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kiln"
-version = "0.32.0"
-dependencies = [
- "getrandom 0.3.4",
- "pem 3.0.6",
- "qrcode",
- "rcgen",
- "serde",
- "serde_json",
- "sha1",
- "sha2 0.11.1",
- "sysinfo",
- "tauri",
- "tauri-build",
- "tauri-plugin-notification",
- "tauri-plugin-single-instance",
- "tempfile",
- "thiserror 2.0.21",
- "toml 1.2.0+spec-1.1.0",
- "ureq",
- "windows-sys 0.61.2",
- "x509-parser",
- "zip",
-]
-
-[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2763,6 +2737,32 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e57fef6bc5981e38c2ce2d63bfa546861309f875b8a75f092d1d54ae2d64f266"
 dependencies = [
  "siphasher",
+]
+
+[[package]]
+name = "pilotlight"
+version = "0.33.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "pem 3.0.6",
+ "qrcode",
+ "rcgen",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2 0.11.1",
+ "sysinfo",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-notification",
+ "tauri-plugin-single-instance",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml 1.2.0+spec-1.1.0",
+ "ureq",
+ "windows-sys 0.61.2",
+ "x509-parser",
+ "zip",
 ]
 
 [[package]]

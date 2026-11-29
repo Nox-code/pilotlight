@@ -1,4 +1,4 @@
-//! Kiln backend (see docs/plan.md).
+//! Pilotlight backend (see docs/plan.md).
 
 pub mod actions;
 pub mod commands;
@@ -43,8 +43,8 @@ pub fn apply_window_theme(window: &tauri::WebviewWindow, paths: &AppPaths, prefs
 
 static QUITTING: AtomicBool = AtomicBool::new(false);
 
-/// Quits Kiln (tray Quit, or the close button when `closeToTray` is off): hides the window,
-/// stops everything Kiln started and, with `killStackOnQuit`, kills orphan stack processes too
+/// Quits Pilotlight (tray Quit, or the close button when `closeToTray` is off): hides the window,
+/// stops everything Pilotlight started and, with `killStackOnQuit`, kills orphan stack processes too
 /// (Nuke without the PATH edit). Runs off the UI thread; repeated calls are ignored.
 pub fn quit_app(app: &tauri::AppHandle) {
     if QUITTING.swap(true, Ordering::SeqCst) {
@@ -54,17 +54,17 @@ pub fn quit_app(app: &tauri::AppHandle) {
         let _ = w.hide();
     }
     let app = app.clone();
-    let _ = std::thread::Builder::new().name("kiln-quit".into()).spawn(move || {
+    let _ = std::thread::Builder::new().name("pilotlight-quit".into()).spawn(move || {
         let state = app.state::<AppState>();
         state.scheduler.shut_down(&schedule::dir(&state));
         ops::share::stop_all(&state);
         let prefs = state.cfg().prefs;
-        // with keepServicesOnExit the jobs no longer kill on close: services outlive Kiln and the
-        // next Kiln adopts them, so there is nothing to stop here
+        // with keepServicesOnExit the jobs no longer kill on close: services outlive Pilotlight and the
+        // next Pilotlight adopts them, so there is nothing to stop here
         if !prefs.keep_services_on_exit {
             if prefs.kill_stack_on_quit {
                 if let Err(e) = ops::nuke::run(&state, false) {
-                    eprintln!("kiln: kill stack on quit: {e}");
+                    eprintln!("pilotlight: kill stack on quit: {e}");
                 }
             } else {
                 let listeners = crate::ports::listeners();
@@ -76,7 +76,7 @@ pub fn quit_app(app: &tauri::AppHandle) {
 }
 
 /// The first time the window hides to the tray, says so in a Windows notification. Recorded in
-/// kiln.json only once the notification was handed to Windows, so a failure retries next time.
+/// pilotlight.json only once the notification was handed to Windows, so a failure retries next time.
 fn tray_hint_once(app: &tauri::AppHandle) {
     use tauri_plugin_notification::NotificationExt;
     let state = app.state::<AppState>();
@@ -86,21 +86,21 @@ fn tray_hint_once(app: &tauri::AppHandle) {
     let shown = app
         .notification()
         .builder()
-        .title("Kiln is still running")
-        .body("Kiln is still running in the tray. Change this in Settings.")
+        .title("Pilotlight is still running")
+        .body("Pilotlight is still running in the tray. Change this in Settings.")
         .show();
     if let Err(e) = shown {
-        eprintln!("kiln: cannot show tray hint: {e}");
+        eprintln!("pilotlight: cannot show tray hint: {e}");
         return;
     }
     let mut cfg = state.cfg_mut();
     cfg.prefs.tray_hint_shown = true;
     if let Err(e) = config::save(&state.paths, &cfg) {
-        eprintln!("kiln: cannot save kiln.json: {e}");
+        eprintln!("pilotlight: cannot save pilotlight.json: {e}");
     }
 }
 
-/// Keeps the login entry pointing at this exe (a portable Kiln may have moved) and, when asked,
+/// Keeps the login entry pointing at this exe (a portable Pilotlight may have moved) and, when asked,
 /// starts every enabled service in the background.
 fn startup_tasks(app: &tauri::AppHandle) {
     let prefs = app.state::<AppState>().cfg().prefs;
@@ -109,14 +109,14 @@ fn startup_tasks(app: &tauri::AppHandle) {
         let state = app.state::<AppState>();
         if let Ok(exe) = std::env::current_exe() {
             if let Err(e) = util::autostart::set(true, &exe, &state.paths.backups) {
-                eprintln!("kiln: cannot refresh the login entry: {e}");
+                eprintln!("pilotlight: cannot refresh the login entry: {e}");
             }
         }
     }
     if !prefs.start_on_launch {
-        // take back services an earlier Kiln left running, so they can be stopped from here
+        // take back services an earlier Pilotlight left running, so they can be stopped from here
         let handle = app.clone();
-        let _ = std::thread::Builder::new().name("kiln-adopt".into()).spawn(move || {
+        let _ = std::thread::Builder::new().name("pilotlight-adopt".into()).spawn(move || {
             let state = handle.state::<AppState>();
             let Ok(_op) = state.try_op() else { return };
             if !ops::lifecycle::adopt_running(&state).is_empty() {
@@ -128,20 +128,20 @@ fn startup_tasks(app: &tauri::AppHandle) {
     // sandbox, whose homes are fresh copies (every run would be "due").
     if !util::sandbox::active() {
         let handle = app.clone();
-        let _ = std::thread::Builder::new().name("kiln-cacert".into()).spawn(move || {
+        let _ = std::thread::Builder::new().name("pilotlight-cacert".into()).spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(60));
             match install::check_cacert(&handle.state::<AppState>(), install::CacertCheck::IfDue) {
                 Ok(st) if st.backup.is_some() => {
                     let _ = handle.emit("setup://cacert", st);
                 }
                 Ok(_) => {}
-                Err(e) => eprintln!("kiln: CA bundle check failed: {e}"),
+                Err(e) => eprintln!("pilotlight: CA bundle check failed: {e}"),
             }
         });
     }
     if prefs.start_on_launch {
         let handle = app.clone();
-        let _ = std::thread::Builder::new().name("kiln-autostart".into()).spawn(move || {
+        let _ = std::thread::Builder::new().name("pilotlight-autostart".into()).spawn(move || {
             let state = handle.state::<AppState>();
             if !config::validate_root(&state.root()) {
                 return;
@@ -155,8 +155,8 @@ fn startup_tasks(app: &tauri::AppHandle) {
                 let _ = handle
                     .notification()
                     .builder()
-                    .title("Kiln could not start everything")
-                    .body(format!("Not started: {}. Open Kiln for details.", failed.join(", ")))
+                    .title("Pilotlight could not start everything")
+                    .body(format!("Not started: {}. Open Pilotlight for details.", failed.join(", ")))
                     .show();
             }
             tray::refresh(&handle);
@@ -169,7 +169,7 @@ static START_HIDDEN: AtomicBool = AtomicBool::new(false);
 /// The window has been shown once (by the frontend's ready signal or the fallback timer).
 static REVEALED: AtomicBool = AtomicBool::new(false);
 
-/// Shows the main window the first time, unless Kiln started hidden in the tray. The window is
+/// Shows the main window the first time, unless Pilotlight started hidden in the tray. The window is
 /// created hidden so it never paints the wrong theme before the frontend has applied it.
 pub fn reveal_main(app: &tauri::AppHandle) {
     if START_HIDDEN.load(Ordering::SeqCst) || REVEALED.swap(true, Ordering::SeqCst) {
@@ -180,8 +180,8 @@ pub fn reveal_main(app: &tauri::AppHandle) {
 
 pub fn run() {
     let mut builder = tauri::Builder::default();
-    // must be first: a second kiln.exe hands over to this one (which shows its window) and exits.
-    // A sandboxed Kiln (the e2e harness) runs next to the user's own copy instead.
+    // must be first: a second pilotlight.exe hands over to this one (which shows its window) and exits.
+    // A sandboxed Pilotlight (the e2e harness) runs next to the user's own copy instead.
     if !util::sandbox::active() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             REVEALED.store(true, Ordering::SeqCst);
@@ -196,7 +196,7 @@ pub fn run() {
             let first_run = if util::sandbox::active() { paths.home.join("no-stack") } else { PathBuf::from(config::FIRST_RUN_ROOT) };
             let cfg = config::load_or_quarantine(&paths.config_file, &first_run);
             if let Err(e) = seed::seed_defaults(&paths) {
-                eprintln!("kiln: cannot seed defaults: {e}");
+                eprintln!("pilotlight: cannot seed defaults: {e}");
             }
             let webview_dir = paths.webview.clone();
             let (light, (r, g, b)) = themes::look(&paths.themes, &cfg.prefs.theme);
@@ -210,7 +210,7 @@ pub fn run() {
             // started by the Windows login entry: stay in the tray until the user opens the window
             START_HIDDEN.store(std::env::args().any(|a| a == util::autostart::TRAY_ARG), Ordering::SeqCst);
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title(if util::sandbox::active() { "Kiln (sandbox)" } else { "Kiln" })
+                .title(if util::sandbox::active() { "Pilotlight (sandbox)" } else { "Pilotlight" })
                 .visible(false)
                 .inner_size(1240.0, 800.0)
                 .min_inner_size(960.0, 600.0)
@@ -238,9 +238,9 @@ pub fn run() {
             ops::monitor_loop::spawn(app.handle().clone());
             schedule::runner::spawn(app.handle().clone());
             startup_tasks(app.handle());
-            // fallback if the frontend never says it is ready (a script error must not leave Kiln invisible)
+            // fallback if the frontend never says it is ready (a script error must not leave Pilotlight invisible)
             let handle = app.handle().clone();
-            let _ = std::thread::Builder::new().name("kiln-reveal".into()).spawn(move || {
+            let _ = std::thread::Builder::new().name("pilotlight-reveal".into()).spawn(move || {
                 std::thread::sleep(std::time::Duration::from_secs(4));
                 reveal_main(&handle);
             });
@@ -300,7 +300,7 @@ pub fn run() {
             commands::save_config,
             commands::apache_modules,
             commands::set_apache_module,
-            commands::untrust_kiln_ca,
+            commands::untrust_pilotlight_ca,
             commands::mail_state,
             commands::mail_unread,
             commands::fix_php_mail,
@@ -368,5 +368,5 @@ pub fn run() {
             commands::stop_cronical,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Kiln");
+        .expect("error while running Pilotlight");
 }

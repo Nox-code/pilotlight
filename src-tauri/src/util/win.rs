@@ -156,7 +156,7 @@ mod tests {
     fn signal_event_sets_an_existing_event_and_never_creates_one() {
         use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
         use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
-        let name = format!("dev.kiln.test.event.{}", std::process::id());
+        let name = format!("dev.pilotlight.test.event.{}", std::process::id());
         assert!(signal_event(&name).is_err(), "missing event must be an error");
         let w = wide(&name);
         // SAFETY: manual-reset, initially unset, named event; `w` outlives the call.

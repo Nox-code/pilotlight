@@ -64,7 +64,7 @@ fn web_main_config(state: &AppState) -> Option<PathBuf> {
     state.resolved().into_iter().find(|s| s.name == name).and_then(|s| s.main_config)
 }
 
-/// Whether the active web server's main config pulls in Kiln's site files.
+/// Whether the active web server's main config pulls in Pilotlight's site files.
 fn include_status(state: &AppState) -> Option<crate::types::ApacheIncludeStatus> {
     let root = state.root();
     if web_server(state) == "nginx" {
@@ -76,7 +76,7 @@ fn include_status(state: &AppState) -> Option<crate::types::ApacheIncludeStatus>
     (state.mode() == Mode::Standalone).then(|| php::apache_include::status(apache_main_config(state).as_deref(), &sites::standalone_include(&root)))
 }
 
-/// Adds the include line for Kiln's site files to the active web server's main config
+/// Adds the include line for Pilotlight's site files to the active web server's main config
 /// (backup first). Returns whether the file changed.
 fn ensure_include(state: &AppState) -> CmdResult<bool> {
     let root = state.root();
@@ -109,12 +109,12 @@ fn restart_web_if_running(state: &AppState) -> CmdResult<bool> {
     Ok(false)
 }
 
-/// The sites Kiln sees right now.
+/// The sites Pilotlight sees right now.
 pub fn found(state: &AppState) -> Vec<Found> {
     sites::scan(&sites_dir(state), &tld(state))
 }
 
-/// Kiln's own tools served as sites for this PC only: Adminer at `adminer.<tld>` once
+/// Pilotlight's own tools served as sites for this PC only: Adminer at `adminer.<tld>` once
 /// `bindminer\index.php` exists. A site folder with the same name wins (the tool is left out).
 /// Not in the Sites list, never shared.
 pub fn tool_sites(state: &AppState, list: &[Found]) -> Vec<Found> {
@@ -148,12 +148,12 @@ pub fn site_php_dir(state: &AppState, name: &str) -> Option<PathBuf> {
     dir.join("php-cgi.exe").is_file().then_some(dir)
 }
 
-/// Kiln's CA when HTTPS is on (created on first use).
+/// Pilotlight's CA when HTTPS is on (created on first use).
 pub fn https_ca(state: &AppState) -> Option<sites::certs::Ca> {
     if !state.cfg().prefs.sites_https {
         return None;
     }
-    sites::certs::ensure_ca(&state.paths.home, &tld(state)).map_err(|e| eprintln!("kiln: {e}")).ok()
+    sites::certs::ensure_ca(&state.paths.home, &tld(state)).map_err(|e| eprintln!("pilotlight: {e}")).ok()
 }
 
 fn desired(state: &AppState, list: &[Found]) -> (PathBuf, Vec<(String, String)>) {
@@ -163,12 +163,12 @@ fn desired(state: &AppState, list: &[Found]) -> (PathBuf, Vec<(String, String)>)
     let ca = https_ca(state);
     let laragon_ssl = (root.join("etc/ssl/laragon.crt"), root.join("etc/ssl/laragon.key"));
     let ssl_of = |f: &Found| match &ca {
-        Some(ca) => sites::certs::site_cert(ca, &f.domain).map_err(|e| eprintln!("kiln: {e}")).ok(),
+        Some(ca) => sites::certs::site_cert(ca, &f.domain).map_err(|e| eprintln!("pilotlight: {e}")).ok(),
         None => (mode == Mode::Laragon && laragon_ssl.0.is_file() && laragon_ssl.1.is_file()).then(|| laragon_ssl.clone()),
     };
     if web_server(state) == "nginx" {
         // Nginx: every site gets a server block; a pinned site's PHP goes to its version's upstream
-        let ssl_nginx = |f: &Found| ca.as_ref().and_then(|ca| sites::certs::site_cert(ca, &f.domain).map_err(|e| eprintln!("kiln: {e}")).ok());
+        let ssl_nginx = |f: &Found| ca.as_ref().and_then(|ca| sites::certs::site_cert(ca, &f.domain).map_err(|e| eprintln!("pilotlight: {e}")).ok());
         let pins = state.cfg().sites_php;
         let pinned_of = |f: &Found| pins.get(&f.name).cloned();
         let mut want = sites::nginx::desired(list, &sites_dir(state), web_port(state), &ssl_nginx, &crate::ops::php_pool::upstreams(state), &pinned_of);
@@ -178,7 +178,7 @@ fn desired(state: &AppState, list: &[Found]) -> (PathBuf, Vec<(String, String)>)
         return (sites::nginx::conf_dir(&root), want);
     }
     // Laragon already serves the sites it made vhosts for: only add ours when the site needs its
-    // own PHP or Kiln's certificates (ours sorts first, so it wins)
+    // own PHP or Pilotlight's certificates (ours sorts first, so it wins)
     let todo: Vec<Found> = list
         .iter()
         .filter(|f| !(mode == Mode::Laragon && dir.join(format!("auto.{}.conf", f.domain)).is_file()) || php_of(&f.name).is_some() || ca.is_some())
@@ -241,7 +241,7 @@ pub fn set_web_server(state: &AppState, choice: &str) -> CmdResult<(SitesState, 
         let before = std::mem::replace(&mut cfg.prefs.web_server, choice.to_string());
         if let Err(e) = config::save(&state.paths, &cfg) {
             cfg.prefs.web_server = before;
-            return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+            return Err(CmdError::Io(format!("cannot save pilotlight.json: {e}")));
         }
     }
     state.reload();
@@ -278,14 +278,14 @@ pub fn set_https(state: &AppState, on: bool) -> CmdResult<SitesState> {
         cfg.prefs.sites_https = on;
         if let Err(e) = config::save(&state.paths, &cfg) {
             cfg.prefs.sites_https = !on;
-            return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+            return Err(CmdError::Io(format!("cannot save pilotlight.json: {e}")));
         }
     }
     sync_vhosts(state)?;
     Ok(status(state))
 }
 
-/// Removes Kiln's CA from the Windows store (HTTPS is switched off first).
+/// Removes Pilotlight's CA from the Windows store (HTTPS is switched off first).
 pub fn untrust_ca(state: &AppState) -> CmdResult<SitesState> {
     if let Ok(ca) = sites::certs::ensure_ca(&state.paths.home, &tld(state)) {
         sites::certs::untrust(&ca)?;
@@ -390,7 +390,7 @@ pub fn apply(state: &AppState) -> CmdResult<SitesApplyReport> {
     let mut config_changed = !plan.is_empty();
 
     // Apache in standalone mode only needs the line once there are sites; Nginx always does
-    // (its default server comes from Kiln's folder too)
+    // (its default server comes from Pilotlight's folder too)
     let tools = tool_sites(state, &list);
     if web_server(state) == "nginx" || (state.mode() == Mode::Standalone && !(list.is_empty() && tools.is_empty())) {
         match ensure_include(state) {
@@ -448,7 +448,7 @@ pub fn set_php(state: &AppState, name: &str, folder: Option<&str>) -> CmdResult<
         };
         if let Err(e) = config::save(&state.paths, &cfg) {
             cfg.sites_php = before;
-            return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+            return Err(CmdError::Io(format!("cannot save pilotlight.json: {e}")));
         }
     }
     state.reload(); // the PHP pool follows the pins
@@ -457,7 +457,7 @@ pub fn set_php(state: &AppState, name: &str, folder: Option<&str>) -> CmdResult<
     Ok(status(state))
 }
 
-/// Opens `http://<domain>` of a site Kiln found (no free-form URLs).
+/// Opens `http://<domain>` of a site Pilotlight found (no free-form URLs).
 pub fn open(state: &AppState, name: &str) -> CmdResult<()> {
     let site = found(state).into_iter().find(|s| s.name == name).ok_or_else(|| CmdError::not_found(format!("no site named {name}")))?;
     let port = apache_port(state);
@@ -496,7 +496,7 @@ pub fn stack_path_dirs(root: &Path, versions: &std::collections::BTreeMap<String
 
 /// PATH for a terminal or site process working in `cwd`: the PHP to use (the site's pinned one
 /// when `cwd` is inside a site, else the stack's) and the stack tools first, other PHP folders
-/// removed, then the PATH a new terminal would get (so tools installed since Kiln started are
+/// removed, then the PATH a new terminal would get (so tools installed since Pilotlight started are
 /// found). Node follows the Setup page's choice. Also returns that PHP's version for titles.
 pub fn stack_path(state: &AppState, cwd: &Path) -> (String, String) {
     let root = state.root();
@@ -521,7 +521,7 @@ pub fn stack_path(state: &AppState, cwd: &Path) -> (String, String) {
     (path, label)
 }
 
-/// The terminal programs Kiln can open.
+/// The terminal programs Pilotlight can open.
 pub const TERMINALS: &[&str] = &["powershell", "pwsh", "cmd"];
 
 fn find_on_path(exe: &str) -> Option<PathBuf> {
@@ -544,7 +544,7 @@ pub fn open_terminal(state: &AppState, cwd: Option<&str>) -> CmdResult<()> {
     };
     let cfg = state.cfg();
     let (path, php_label) = stack_path(state, &cwd);
-    let title = format!("Kiln: PHP {php_label}");
+    let title = format!("Pilotlight: PHP {php_label}");
     let sys = crate::util::win::system_dir();
     let mut cmd = match cfg.prefs.terminal.as_str() {
         "cmd" => {

@@ -460,7 +460,7 @@ impl Runner<'_> {
         let program = format!("{:?}", cmd.get_program());
         let outcome = stream::run(cmd, STEP_TIMEOUT, &CANCEL, &mut |l| self.line(&l)).map_err(|e| CmdError::Io(format!("cannot start {program}: {e}")))?;
         if outcome.timed_out {
-            self.line(&format!("[Kiln stopped it after {} minutes]", STEP_TIMEOUT.as_secs() / 60));
+            self.line(&format!("[Pilotlight stopped it after {} minutes]", STEP_TIMEOUT.as_secs() / 60));
         }
         if outcome.cancelled {
             return Err(CmdError::Cancelled("the new site was cancelled".into()));
@@ -482,7 +482,7 @@ impl Drop for RunningGuard {
 }
 
 const BLANK_INDEX: &str = r#"<?php
-// Created by Kiln. Replace this file with your site.
+// Created by Pilotlight. Replace this file with your site.
 ?><!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>{domain}</title>
@@ -547,14 +547,14 @@ pub fn wp_config(sample: &str, db: &str, user: &str, password: &str, host: &str,
 }
 
 /// A front controller `.htaccess` for Apache (Symfony's skeleton ships none).
-const FRONT_CONTROLLER_HTACCESS: &str = "# Written by Kiln: send everything that is not a file to index.php\r\n<IfModule mod_rewrite.c>\r\n    RewriteEngine On\r\n    RewriteCond %{REQUEST_FILENAME} !-f\r\n    RewriteRule ^ index.php [QSA,L]\r\n</IfModule>\r\n";
+const FRONT_CONTROLLER_HTACCESS: &str = "# Written by Pilotlight: send everything that is not a file to index.php\r\n<IfModule mod_rewrite.c>\r\n    RewriteEngine On\r\n    RewriteCond %{REQUEST_FILENAME} !-f\r\n    RewriteRule ^ index.php [QSA,L]\r\n</IfModule>\r\n";
 
 /// Downloads WordPress into `path` (which must not exist): version check, zip with its SHA-1,
 /// one atomic extract. Returns the version.
 fn fetch_wordpress(state: &AppState, run: &mut Runner, path: &Path) -> CmdResult<String> {
     use crate::install::{catalog::Layout, download};
     run.step("Finding the latest WordPress");
-    let (version, url) = parse_wp_offer(&download::get_text(WP_VERSION_CHECK)?).ok_or_else(|| CmdError::Io("wordpress.org's version check answered something Kiln could not read".into()))?;
+    let (version, url) = parse_wp_offer(&download::get_text(WP_VERSION_CHECK)?).ok_or_else(|| CmdError::Io("wordpress.org's version check answered something Pilotlight could not read".into()))?;
     let sha1 = parse_sha1(&download::get_text(&format!("{url}.sha1"))?).ok_or_else(|| CmdError::Io(format!("no SHA-1 for {url}")))?;
     run.step(&format!("Downloading WordPress {version}"));
     run.line(&url);
@@ -986,25 +986,25 @@ mod tests {
     #[test]
     #[ignore]
     fn live_new_site() {
-        use crate::config::{AppPaths, KilnJson};
-        let home = std::path::PathBuf::from(std::env::var("KILN_LIVE_HOME").unwrap());
+        use crate::config::{AppPaths, PilotlightJson};
+        let home = std::path::PathBuf::from(std::env::var("PILOTLIGHT_LIVE_HOME").unwrap());
         let www = home.join("www");
         std::fs::create_dir_all(&www).unwrap();
         let paths = AppPaths::from_home(home.clone(), false);
-        let mut cfg = KilnJson { root: "C:\\laragon".into(), ..Default::default() };
+        let mut cfg = PilotlightJson { root: "C:\\laragon".into(), ..Default::default() };
         cfg.versions.insert("php".into(), "php-8.4.27-nts-Win32-vs17-x64".into());
-        cfg.versions.insert("mysql".into(), std::env::var("KILN_LIVE_MYSQL").unwrap_or_default());
+        cfg.versions.insert("mysql".into(), std::env::var("PILOTLIGHT_LIVE_MYSQL").unwrap_or_default());
         cfg.prefs.sites_dir = www.to_string_lossy().into_owned();
         let state = AppState::new(paths, cfg);
         let env = preflight(&state);
         for c in &env.checks {
             println!("{:5} {:12} {:?} {} fix={:?}", c.level, c.label, c.gates, c.detail, c.fix);
         }
-        println!("name: {:?}", check_name(&state, "kiln-live").detail);
-        let template = std::env::var("KILN_LIVE_TEMPLATE").unwrap_or_else(|_| "blank".into());
-        let db = std::env::var("KILN_LIVE_DB").unwrap_or_else(|_| "sqlite".into());
-        let req = NewSiteRequest { name: "kiln-live".into(), template, database: db, build_assets: std::env::var("KILN_LIVE_ASSETS").is_ok(), package: std::env::var("KILN_LIVE_PACKAGE").ok() };
-        if std::env::var("KILN_LIVE_CANCEL").is_ok() {
+        println!("name: {:?}", check_name(&state, "pilotlight-live").detail);
+        let template = std::env::var("PILOTLIGHT_LIVE_TEMPLATE").unwrap_or_else(|_| "blank".into());
+        let db = std::env::var("PILOTLIGHT_LIVE_DB").unwrap_or_else(|_| "sqlite".into());
+        let req = NewSiteRequest { name: "pilotlight-live".into(), template, database: db, build_assets: std::env::var("PILOTLIGHT_LIVE_ASSETS").is_ok(), package: std::env::var("PILOTLIGHT_LIVE_PACKAGE").ok() };
+        if std::env::var("PILOTLIGHT_LIVE_CANCEL").is_ok() {
             std::thread::spawn(|| {
                 std::thread::sleep(std::time::Duration::from_secs(8));
                 cancel();
@@ -1024,12 +1024,12 @@ mod tests {
     /// Live: WordPress, Symfony and a Composer package in a scratch stack made by
     /// `install::tests::live_serve` (Apache 8089, MariaDB 3307). Installs Composer into it,
     /// starts both services, creates the three sites, checks them, stops everything.
-    /// `KILN_LIVE_SERVE=<that folder> cargo test live_new_templates -- --ignored --nocapture`
+    /// `PILOTLIGHT_LIVE_SERVE=<that folder> cargo test live_new_templates -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn live_new_templates() {
         use crate::config::AppPaths;
-        let base = std::path::PathBuf::from(std::env::var("KILN_LIVE_SERVE").unwrap());
+        let base = std::path::PathBuf::from(std::env::var("PILOTLIGHT_LIVE_SERVE").unwrap());
         let paths = AppPaths::from_home(base.join("home"), false);
         let cfg = crate::config::load(&paths).unwrap();
         let state = AppState::new(paths, cfg);

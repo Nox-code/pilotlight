@@ -1,4 +1,4 @@
-//! Standalone mode: detect and add the `IncludeOptional` line that pulls Kiln's generated
+//! Standalone mode: detect and add the `IncludeOptional` line that pulls Pilotlight's generated
 //! apache-php.conf into Apache's main config.
 
 use std::path::{Path, PathBuf};
@@ -8,9 +8,9 @@ use crate::types::ApacheIncludeStatus;
 use crate::util::fs::{backup_file, write_atomic};
 use crate::util::paths::same_path;
 
-/// `{root}\etc\kiln\apache-php.conf`.
+/// `{root}\etc\pilotlight\apache-php.conf`.
 pub fn include_path(root: &Path) -> PathBuf {
-    root.join("etc").join("kiln").join("apache-php.conf")
+    root.join("etc").join("pilotlight").join("apache-php.conf")
 }
 
 /// The argument of an `Include`/`IncludeOptional` directive on this line, if it is one.
@@ -55,7 +55,7 @@ pub fn append_text(existing: &str, include_path: &str) -> String {
         out.push_str(eol);
     }
     out.push_str(eol);
-    out.push_str("# Added by Kiln");
+    out.push_str("# Added by Pilotlight");
     out.push_str(eol);
     out.push_str(&line);
     out.push_str(eol);
@@ -92,25 +92,25 @@ pub fn ensure(
 mod tests {
     use super::*;
 
-    const INC: &str = "C:\\kiln\\etc\\kiln\\apache-php.conf";
+    const INC: &str = "C:\\pilotlight\\etc\\pilotlight\\apache-php.conf";
 
     #[test]
     fn detects_include_and_includeoptional_with_normalised_paths() {
-        assert!(content_includes("Include \"C:/kiln/etc/kiln/apache-php.conf\"\r\n", INC));
-        assert!(content_includes("  includeoptional \"c:/KILN/etc/kiln/apache-php.conf\"", INC));
-        assert!(content_includes("IncludeOptional C:/kiln/etc/kiln/apache-php.conf", INC));
-        assert!(!content_includes("# Include \"C:/kiln/etc/kiln/apache-php.conf\"", INC));
-        assert!(!content_includes("Include \"C:/kiln/etc/kiln/other.conf\"", INC));
-        assert!(!content_includes("ServerRoot \"C:/kiln/etc/kiln/apache-php.conf\"", INC));
+        assert!(content_includes("Include \"C:/pilotlight/etc/pilotlight/apache-php.conf\"\r\n", INC));
+        assert!(content_includes("  includeoptional \"c:/PILOTLIGHT/etc/pilotlight/apache-php.conf\"", INC));
+        assert!(content_includes("IncludeOptional C:/pilotlight/etc/pilotlight/apache-php.conf", INC));
+        assert!(!content_includes("# Include \"C:/pilotlight/etc/pilotlight/apache-php.conf\"", INC));
+        assert!(!content_includes("Include \"C:/pilotlight/etc/pilotlight/other.conf\"", INC));
+        assert!(!content_includes("ServerRoot \"C:/pilotlight/etc/pilotlight/apache-php.conf\"", INC));
         assert!(!content_includes("", INC));
     }
 
     #[test]
     fn append_matches_line_ending() {
         let crlf = append_text("Listen 80\r\n", INC);
-        assert_eq!(crlf, "\r\n# Added by Kiln\r\nIncludeOptional \"C:/kiln/etc/kiln/apache-php.conf\"\r\n");
+        assert_eq!(crlf, "\r\n# Added by Pilotlight\r\nIncludeOptional \"C:/pilotlight/etc/pilotlight/apache-php.conf\"\r\n");
         let lf = append_text("Listen 80\n", INC);
-        assert_eq!(lf, "\n# Added by Kiln\nIncludeOptional \"C:/kiln/etc/kiln/apache-php.conf\"\n");
+        assert_eq!(lf, "\n# Added by Pilotlight\nIncludeOptional \"C:/pilotlight/etc/pilotlight/apache-php.conf\"\n");
         let no_nl = append_text("Listen 80", INC);
         assert!(no_nl.starts_with("\r\n\r\n# Added"));
     }
@@ -119,7 +119,7 @@ mod tests {
     fn ensure_is_idempotent_keeps_crlf_and_backs_up() {
         let dir = tempfile::tempdir().unwrap();
         let conf = dir.path().join("httpd.conf");
-        let original = "ServerRoot \"C:/kiln/bin/apache\"\r\nListen 80\r\n";
+        let original = "ServerRoot \"C:/pilotlight/bin/apache\"\r\nListen 80\r\n";
         std::fs::write(&conf, original).unwrap();
         let inc = Path::new(INC);
         let bk = dir.path().join("bk");
@@ -133,7 +133,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(backup.unwrap()).unwrap(), original);
         let after = std::fs::read_to_string(&conf).unwrap();
         assert!(after.starts_with(original));
-        assert!(after.ends_with("IncludeOptional \"C:/kiln/etc/kiln/apache-php.conf\"\r\n"));
+        assert!(after.ends_with("IncludeOptional \"C:/pilotlight/etc/pilotlight/apache-php.conf\"\r\n"));
         assert!(!after.replace("\r\n", "").contains('\n'), "no bare LF introduced");
 
         let (st2, backup2) = ensure(&conf, inc, &bk).unwrap();

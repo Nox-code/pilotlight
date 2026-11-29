@@ -14,15 +14,15 @@ use crate::util::paths::same_path;
 #[derive(Debug, Clone)]
 pub struct SampleInput {
     pub name: String,
-    /// The supervisor's view (`Stopped` when Kiln doesn't manage a live process).
+    /// The supervisor's view (`Stopped` when Pilotlight doesn't manage a live process).
     pub state: ServiceState,
-    /// PIDs Kiln manages for this service (job PIDs); empty if stopped.
+    /// PIDs Pilotlight manages for this service (job PIDs); empty if stopped.
     pub pids: Vec<u32>,
     /// Resolved executable path, used to spot an unmanaged instance (`external`).
     pub bin: Option<String>,
     /// Declared ports (main + extra).
     pub ports: Vec<u16>,
-    /// Unix ms at which Kiln started the service.
+    /// Unix ms at which Pilotlight started the service.
     pub started_at_ms: Option<u64>,
 }
 

@@ -1,6 +1,6 @@
 /**
  * Themes are JSON files read by the backend (built-ins from src-tauri/defaults/themes, the
- * user's own from {KILN_HOME}\themes). Applying one sets the `--color-<role>` variables on
+ * user's own from {PILOTLIGHT_HOME}\themes). Applying one sets the `--color-<role>` variables on
  * <html>; the same style string on any element previews a theme there (Settings' cards).
  */
 import { api } from './api';
@@ -16,7 +16,7 @@ export function themeStyle(t: Pick<ThemeInfo, 'light' | 'colors'>): string {
   return [`color-scheme:${t.light ? 'light' : 'dark'}`, ...ROLES.filter((r) => t.colors[r]).map((r) => `--color-${r}:${t.colors[r]}`)].join(';');
 }
 
-const KEY = 'kiln-theme-look';
+const KEY = 'pilotlight-theme-look';
 
 /** Paints the whole window in `t` and caches it, so the next launch paints it before the backend answers. */
 export function applyTheme(t: Look | null | undefined): void {
@@ -28,7 +28,7 @@ export function applyTheme(t: Look | null | undefined): void {
   try {
     localStorage.setItem(KEY, JSON.stringify({ id: t.id, light: t.light, colors: t.colors }));
   } catch {
-    /* storage unavailable: kiln.json still has the choice */
+    /* storage unavailable: pilotlight.json still has the choice */
   }
 }
 

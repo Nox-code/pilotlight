@@ -229,7 +229,7 @@
             {#each services.list as s (s.name)}<option value={s.name}>{s.label}</option>{/each}
             {#if svcName && svcName !== '{service.name}' && !services.list.some((s) => s.name === svcName)}<option value={svcName}>{svcName} (not set up)</option>{/if}
           </select>
-          <span class="text-sm text-muted">Kiln waits until it is {verb === 'stop' ? 'stopped' : 'running'}.</span>
+          <span class="text-sm text-muted">Pilotlight waits until it is {verb === 'stop' ? 'stopped' : 'running'}.</span>
         </div>
       {:else if kind === 'open'}
         <div class="flex flex-col gap-1.5">

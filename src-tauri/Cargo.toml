@@ -1,11 +1,11 @@
 [package]
-name = "kiln"
-version = "0.32.0"
+name = "pilotlight"
+version = "0.33.0"
 description = "Local PHP dev stack manager"
 edition = "2021"
 
 [lib]
-name = "kiln_lib"
+name = "pilotlight_lib"
 crate-type = ["rlib"]
 
 [build-dependencies]

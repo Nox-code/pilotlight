@@ -1,4 +1,4 @@
-# PHP as a FastCGI server for Nginx, using the stack's selected PHP. Kiln turns it on together
+# PHP as a FastCGI server for Nginx, using the stack's selected PHP. Pilotlight turns it on together
 # with Nginx (Apache runs PHP itself through mod_fcgid). One php-cgi process: requests to PHP
 # are handled one at a time, which is fine for local development.
 name = "php-fcgi"

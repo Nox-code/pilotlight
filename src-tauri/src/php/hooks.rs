@@ -232,9 +232,9 @@ mod tests {
 
     #[test]
     fn template_renders_known_placeholders_only() {
-        let t = "PHPRC \"{php_dir}\"\nLoad \"{root}/etc/kiln/m.so\"\nInclude ${SRVROOT}/x {other}\n";
-        let r = render_template(t, "C:\\kiln\\", "C:\\kiln\\bin\\php\\php-8.3");
-        assert_eq!(r, "PHPRC \"C:/kiln/bin/php/php-8.3\"\nLoad \"C:/kiln/etc/kiln/m.so\"\nInclude ${SRVROOT}/x {other}\n");
+        let t = "PHPRC \"{php_dir}\"\nLoad \"{root}/etc/pilotlight/m.so\"\nInclude ${SRVROOT}/x {other}\n";
+        let r = render_template(t, "C:\\pilotlight\\", "C:\\pilotlight\\bin\\php\\php-8.3");
+        assert_eq!(r, "PHPRC \"C:/pilotlight/bin/php/php-8.3\"\nLoad \"C:/pilotlight/etc/pilotlight/m.so\"\nInclude ${SRVROOT}/x {other}\n");
     }
 
     #[test]
@@ -264,13 +264,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tpl = dir.path().join("t.tpl");
         std::fs::write(&tpl, "PHPRC \"{php_dir}\"\n").unwrap();
-        let out = dir.path().join("etc").join("kiln").join("apache-php.conf");
+        let out = dir.path().join("etc").join("pilotlight").join("apache-php.conf");
         let bk = dir.path().join("bk");
-        let o1 = apply_template(&tpl, &out, "C:\\kiln", "C:\\kiln\\bin\\php\\php-8.3", &bk).unwrap();
+        let o1 = apply_template(&tpl, &out, "C:\\pilotlight", "C:\\pilotlight\\bin\\php\\php-8.3", &bk).unwrap();
         assert!(o1.backup.is_none());
-        assert_eq!(std::fs::read_to_string(&out).unwrap(), "PHPRC \"C:/kiln/bin/php/php-8.3\"\n");
-        let o2 = apply_template(&tpl, &out, "C:\\kiln", "C:\\kiln\\bin\\php\\php-8.4", &bk).unwrap();
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "PHPRC \"C:/pilotlight/bin/php/php-8.3\"\n");
+        let o2 = apply_template(&tpl, &out, "C:\\pilotlight", "C:\\pilotlight\\bin\\php\\php-8.4", &bk).unwrap();
         assert!(o2.backup.is_some());
-        assert_eq!(file_version(&out, "C:\\kiln\\bin\\php").as_deref(), Some("php-8.4"));
+        assert_eq!(file_version(&out, "C:\\pilotlight\\bin\\php").as_deref(), Some("php-8.4"));
     }
 }

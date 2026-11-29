@@ -1,2 +1,2 @@
-//! Optional compatibility adapters. Kiln works without any of them.
+//! Optional compatibility adapters. Pilotlight works without any of them.
 pub mod laragon;

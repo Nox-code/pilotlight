@@ -4,6 +4,6 @@ src-tauri/target/
 src-tauri/gen/
 *.log
 .vite/
-.kiln-home/
+.pilotlight-home/
 docs/
 e2e/out/

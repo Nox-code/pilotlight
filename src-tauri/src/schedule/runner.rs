@@ -20,9 +20,9 @@ use crate::types::{RunRecord, ScheduleAlert};
 
 /// Runs kept per schedule.
 pub const HISTORY: usize = 50;
-/// A run found later than this (PC asleep, Kiln busy) counts as missed: it is not run late.
+/// A run found later than this (PC asleep, Pilotlight busy) counts as missed: it is not run late.
 pub const GRACE_MS: i64 = 60_000;
-/// A catch-up run waits this long after Kiln starts (services started on launch come up first).
+/// A catch-up run waits this long after Pilotlight starts (services started on launch come up first).
 pub const CATCH_UP_DELAY_MS: i64 = 15_000;
 /// The log rolls over to `<id>.log.1` past this size.
 pub const LOG_MAX_BYTES: u64 = 1024 * 1024;
@@ -90,7 +90,7 @@ fn load_history(dir: &Path, id: &str) -> VecDeque<RunRecord> {
 
 pub struct Scheduler {
     slots: Mutex<HashMap<String, Slot>>,
-    /// Unix ms Kiln started.
+    /// Unix ms Pilotlight started.
     started: i64,
     stopping: AtomicBool,
 }
@@ -130,7 +130,7 @@ impl Scheduler {
             if !slot.planned {
                 slot.planned = true;
                 slot.key = key.clone();
-                // Kiln was closed when a run was due: run once soon, if asked to
+                // Pilotlight was closed when a run was due: run once soon, if asked to
                 if def.catch_up && !def.paused {
                     if let Some(last) = slot.history.back() {
                         let missed = next_run(&def.when, last.started.div_euclid(1000), zone).is_some_and(|n| n * 1000 + GRACE_MS < now_ms);
@@ -172,7 +172,7 @@ impl Scheduler {
             slot.running = Some((now_ms, cancel.clone()));
             starts.push(Start { def: def.clone(), trigger, cancel, started: now_ms });
         }
-        // schedules deleted from kiln.json by hand: stop their runs
+        // schedules deleted from pilotlight.json by hand: stop their runs
         let gone: Vec<String> = map.keys().filter(|id| !defs.iter().any(|d| &d.id == *id)).cloned().collect();
         for id in gone {
             if let Some((_, c)) = map.get(&id).and_then(|s| s.running.as_ref()) {
@@ -263,7 +263,7 @@ impl Scheduler {
         for (id, h) in dirty {
             if let Ok(text) = serde_json::to_string(&h) {
                 if let Err(e) = crate::util::fs::write_atomic(&history_path(dir, &id), text.as_bytes()) {
-                    eprintln!("kiln: cannot save the history of schedule {id}: {e}");
+                    eprintln!("pilotlight: cannot save the history of schedule {id}: {e}");
                 }
             }
         }
@@ -512,14 +512,14 @@ fn alert(app: &AppHandle, state: &AppState, def: &ScheduleDef, rec: &RunRecord, 
     let _ = app.emit("schedules://alert", ScheduleAlert { id: def.id.clone(), label: def.label.clone(), ok: !failing, message: message.clone() });
     let hidden = app.get_webview_window("main").is_none_or(|w| !w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false));
     if failing && hidden && state.cfg().prefs.notify_crash {
-        let _ = app.notification().builder().title(format!("{} failed", def.label)).body(rec.error.clone().unwrap_or_else(|| "Open Kiln to see its log.".into())).show();
+        let _ = app.notification().builder().title(format!("{} failed", def.label)).body(rec.error.clone().unwrap_or_else(|| "Open Pilotlight to see its log.".into())).show();
     }
 }
 
 /// Runs `start` on its own thread and reports the result.
 pub fn launch(app: &AppHandle, start: Start) {
     let app = app.clone();
-    let spawned = std::thread::Builder::new().name(format!("kiln-schedule-{}", start.def.id)).spawn(move || {
+    let spawned = std::thread::Builder::new().name(format!("pilotlight-schedule-{}", start.def.id)).spawn(move || {
         let state = app.state::<AppState>();
         let _ = app.emit("schedules://changed", ());
         let zone = LocalZone;
@@ -536,13 +536,13 @@ pub fn launch(app: &AppHandle, start: Start) {
         }
     });
     if let Err(e) = spawned {
-        eprintln!("kiln: cannot start a schedule run: {e}");
+        eprintln!("pilotlight: cannot start a schedule run: {e}");
     }
 }
 
 /// The scheduler thread: plans every 200 ms and launches what is due.
 pub fn spawn(app: AppHandle) {
-    let spawned = std::thread::Builder::new().name("kiln-scheduler".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name("pilotlight-scheduler".into()).spawn(move || {
         let zone = LocalZone;
         let mut flushed = Instant::now();
         loop {
@@ -567,7 +567,7 @@ pub fn spawn(app: AppHandle) {
         }
     });
     if let Err(e) = spawned {
-        eprintln!("kiln: cannot start the scheduler thread: {e}");
+        eprintln!("pilotlight: cannot start the scheduler thread: {e}");
     }
 }
 
@@ -625,7 +625,7 @@ mod tests {
     }
 
     #[test]
-    fn catch_up_after_kiln_was_closed() {
+    fn catch_up_after_pilotlight_was_closed() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(history_path(dir.path(), "daily"), serde_json::to_string(&[rec(0, "ok")]).unwrap()).unwrap();
         let z = Fixed(0);
@@ -683,21 +683,21 @@ mod tests {
         s.plan(&d, 3, &z, dir.path());
         assert_eq!(s.snapshot(dir.path(), "a").next_due, None);
         assert!(s.plan(&d, 120_000, &z, dir.path()).is_empty());
-        // removed from kiln.json: forgotten
+        // removed from pilotlight.json: forgotten
         s.plan(&[], 4, &z, dir.path());
         assert!(s.lock().is_empty());
     }
 
-    /// `KILN_LIVE_SERVE=<a live_serve folder>`: an every-second schedule runs the scratch
+    /// `PILOTLIGHT_LIVE_SERVE=<a live_serve folder>`: an every-second schedule runs the scratch
     /// stack's real PHP through the planner for a few seconds. Starts no services.
     #[test]
     #[ignore]
     fn live_schedule() {
-        use crate::config::{AppPaths, KilnJson};
-        let Some(root) = std::env::var_os("KILN_LIVE_SERVE").map(PathBuf::from) else { panic!("set KILN_LIVE_SERVE") };
+        use crate::config::{AppPaths, PilotlightJson};
+        let Some(root) = std::env::var_os("PILOTLIGHT_LIVE_SERVE").map(PathBuf::from) else { panic!("set PILOTLIGHT_LIVE_SERVE") };
         let php = std::fs::read_dir(root.join("bin").join("php")).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).max().expect("PHP in the scratch stack");
         let home = tempfile::tempdir().unwrap();
-        let mut cfg = KilnJson { root: root.to_string_lossy().into_owned(), ..Default::default() };
+        let mut cfg = PilotlightJson { root: root.to_string_lossy().into_owned(), ..Default::default() };
         cfg.versions.insert("php".into(), php);
         let state = Arc::new(AppState::new(AppPaths::from_home(home.path().to_path_buf(), false), cfg));
         let mut d = def("php", When::Every { seconds: 1 });
@@ -749,12 +749,12 @@ mod tests {
 
     #[test]
     fn executes_a_command_in_the_root_with_a_log_and_a_timeout() {
-        use crate::config::{AppPaths, KilnJson};
+        use crate::config::{AppPaths, PilotlightJson};
         let root = tempfile::tempdir().unwrap();
         let home = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(root.path().join("bin")).unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
-        let state = AppState::new(paths, KilnJson { root: root.path().to_string_lossy().into_owned(), ..Default::default() });
+        let state = AppState::new(paths, PilotlightJson { root: root.path().to_string_lossy().into_owned(), ..Default::default() });
         let z = Fixed(0);
         let mut d = def("echo", When::Every { seconds: 60 });
         d.run = RunWhat::Command { command: "echo hello from %CD%& exit 0".into() };

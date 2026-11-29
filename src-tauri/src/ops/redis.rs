@@ -1,4 +1,4 @@
-//! Redis for Laravel sites: does the app point at Kiln's Redis, and can it talk to it (the
+//! Redis for Laravel sites: does the app point at Pilotlight's Redis, and can it talk to it (the
 //! phpredis extension, which PHP for Windows does not ship, or the predis package)? Plus the
 //! .env fix (backup first).
 
@@ -37,7 +37,7 @@ pub fn read(env: &str, port: u16) -> (String, Option<String>, Option<String>, Op
     (client, get(cache_key(env)), get("SESSION_DRIVER"), get("QUEUE_CONNECTION"), host_ok && port_ok)
 }
 
-/// .env text pointing Laravel at Kiln's Redis with `client`, and the cache at Redis when
+/// .env text pointing Laravel at Pilotlight's Redis with `client`, and the cache at Redis when
 /// `cache`. Pure.
 pub fn env_fix(env: &str, port: u16, client: &str, cache: bool) -> String {
     let mut s = set_env_value(env, "REDIS_CLIENT", client);
@@ -99,7 +99,7 @@ pub fn site_status(state: &AppState, site: &str) -> CmdResult<SiteRedis> {
     })
 }
 
-/// Points the site's .env at Kiln's Redis (and its cache at Redis when `cache`), backing it
+/// Points the site's .env at Pilotlight's Redis (and its cache at Redis when `cache`), backing it
 /// up first, then clears Laravel's cached config if there is one. Refuses when the app has no
 /// way to talk to Redis yet.
 pub fn fix_site(state: &AppState, site: &str, cache: bool) -> CmdResult<(SiteRedis, Vec<String>)> {
@@ -113,7 +113,7 @@ pub fn fix_site(state: &AppState, site: &str, cache: bool) -> CmdResult<(SiteRed
     if fixed != text {
         crate::util::fs::backup_file(&path, &state.paths.backups)?;
         crate::util::fs::write_atomic(&path, fixed.as_bytes())?;
-        notes.push(format!("{} uses Kiln's Redis through {client}{} (.env backed up)", f.domain, if cache { ", cache included" } else { "" }));
+        notes.push(format!("{} uses Pilotlight's Redis through {client}{} (.env backed up)", f.domain, if cache { ", cache included" } else { "" }));
     }
     if f.path.join("bootstrap").join("cache").join("config.php").is_file() {
         match crate::ops::artisan::run(state, site, &["config:clear".to_string()]) {
@@ -155,7 +155,7 @@ mod tests {
         String::from_utf8_lossy(&buf[..n]).into_owned()
     }
 
-    /// `KILN_LIVE_SERVE=<a live_serve folder>`: installs Redis and Memcached into its stack
+    /// `PILOTLIGHT_LIVE_SERVE=<a live_serve folder>`: installs Redis and Memcached into its stack
     /// (from their GitHub releases, SHA-256 checked) if missing, checks the install turned both
     /// services on, starts them, talks to each over TCP, points a scratch Laravel-shaped site's
     /// .env at Redis, and stops them.
@@ -164,7 +164,7 @@ mod tests {
     fn live_caches() {
         use crate::config::AppPaths;
         use crate::types::Tool;
-        let base = std::path::PathBuf::from(std::env::var("KILN_LIVE_SERVE").unwrap());
+        let base = std::path::PathBuf::from(std::env::var("PILOTLIGHT_LIVE_SERVE").unwrap());
         let paths = AppPaths::from_home(base.join("home"), false);
         crate::seed::seed_defaults(&paths).unwrap();
         let cfg = crate::config::load(&paths).unwrap();

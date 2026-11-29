@@ -1,8 +1,8 @@
 // Sandbox mode holds: nothing outside the scratch home and stack changes, launches are recorded.
 import assert from 'node:assert/strict';
-import { useKiln } from '../lib/test.mjs';
+import { usePilotlight } from '../lib/test.mjs';
 
-const { step } = useKiln('sandbox');
+const { step } = usePilotlight('sandbox');
 
 step('Sites Apply cannot write the hosts file', async (k) => {
   const report = await k.invoke('apply_sites');

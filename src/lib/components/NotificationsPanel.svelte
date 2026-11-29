@@ -110,7 +110,7 @@
         {#if toasts.limit === 0}
           <p>History is off.</p>
         {:else}
-          <p>{filter === 'error' ? 'No errors.' : 'Nothing yet.'} Messages Kiln shows appear here, newest first.</p>
+          <p>{filter === 'error' ? 'No errors.' : 'Nothing yet.'} Messages Pilotlight shows appear here, newest first.</p>
         {/if}
       </div>
     {:else}

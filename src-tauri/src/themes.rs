@@ -1,5 +1,5 @@
 //! Themes are JSON files: `{ "name", "description", "author", "light", "colors": { role: "#rrggbb" } }`.
-//! The built-in ones are embedded (`defaults/themes`); `{KILN_HOME}\themes\*.json` adds more, and
+//! The built-in ones are embedded (`defaults/themes`); `{PILOTLIGHT_HOME}\themes\*.json` adds more, and
 //! a file named like a built-in replaces it. The id is the file name without `.json`.
 //!
 //! Only `surface`, `card`, `fg`, `accent`, `ok` and `danger` are required: the other roles are
@@ -22,7 +22,7 @@ macro_rules! builtin {
     ($($id:literal),* $(,)?) => { &[$(($id, include_str!(concat!("../defaults/themes/", $id, ".json")))),*] };
 }
 
-/// (id, JSON) of the themes Kiln ships, in the order Settings shows them.
+/// (id, JSON) of the themes Pilotlight ships, in the order Settings shows them.
 pub const BUILTIN: &[(&str, &str)] = builtin!(
     "soot",
     "porcelain",
@@ -201,7 +201,7 @@ pub fn import(dir: &Path, src: &Path) -> CmdResult<String> {
     let text = std::fs::read_to_string(src).map_err(|e| CmdError::Io(format!("cannot read {}: {e}", src.display())))?;
     let base = slug(&src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
     let id = free_id(dir, &base);
-    parse(&id, &text).map_err(|e| CmdError::invalid(format!("{} is not a Kiln theme: {e}", src.display())))?;
+    parse(&id, &text).map_err(|e| CmdError::invalid(format!("{} is not a Pilotlight theme: {e}", src.display())))?;
     std::fs::create_dir_all(dir)?;
     crate::util::fs::write_atomic(&dir.join(format!("{id}.json")), text.as_bytes())?;
     Ok(id)

@@ -1,5 +1,5 @@
-//! The Windows hosts file. Kiln owns one block between [`BEGIN`] and [`END`] and never edits
-//! anything outside it. Writing needs admin rights, so the new file is prepared in KILN_HOME and
+//! The Windows hosts file. Pilotlight owns one block between [`BEGIN`] and [`END`] and never edits
+//! anything outside it. Writing needs admin rights, so the new file is prepared in PILOTLIGHT_HOME and
 //! copied over the real one by an elevated `cmd /c copy` (one UAC prompt, only when the block
 //! actually changes).
 
@@ -8,14 +8,14 @@ use std::path::{Path, PathBuf};
 
 use crate::error::CmdError;
 
-pub const BEGIN: &str = "# kiln begin (managed by Kiln's Sites page, do not edit)";
-pub const END: &str = "# kiln end";
+pub const BEGIN: &str = "# pilotlight begin (managed by Pilotlight's Sites page, do not edit)";
+pub const END: &str = "# pilotlight end";
 
 pub fn hosts_path() -> PathBuf {
     crate::util::win::system_dir().join("drivers").join("etc").join("hosts")
 }
 
-/// Text with Kiln's block removed (pure). Returns `(outside, inside_names)`.
+/// Text with Pilotlight's block removed (pure). Returns `(outside, inside_names)`.
 fn split(text: &str) -> (Vec<&str>, Vec<String>) {
     let mut outside = Vec::new();
     let mut inside = Vec::new();
@@ -45,12 +45,12 @@ fn names_on(line: &str) -> Vec<String> {
     parts.map(str::to_ascii_lowercase).collect()
 }
 
-/// Every name the file maps, inside or outside Kiln's block.
+/// Every name the file maps, inside or outside Pilotlight's block.
 pub fn mapped(text: &str) -> HashSet<String> {
     text.lines().flat_map(names_on).collect()
 }
 
-/// The hosts text Kiln wants (pure): everything outside its block untouched, then a block with
+/// The hosts text Pilotlight wants (pure): everything outside its block untouched, then a block with
 /// the `domains` not already mapped elsewhere in the file. No block at all when that is empty.
 pub fn render(text: &str, domains: &[String]) -> String {
     let (outside, _) = split(text);
@@ -80,12 +80,12 @@ pub fn render(text: &str, domains: &[String]) -> String {
 /// copy it over elevated, then confirm the copy landed. `Cancelled` when UAC is declined.
 pub fn write_elevated(new_text: &str, stage_dir: &Path, backups: &Path) -> Result<(), CmdError> {
     // Tests (live ones included) and the e2e harness must never change the machine's real hosts
-    // file: a live test once rewrote Kiln's block with its scratch sites.
+    // file: a live test once rewrote Pilotlight's block with its scratch sites.
     crate::util::sandbox::guard("writing the hosts file")?;
     let target = hosts_path();
     crate::util::fs::backup_file(&target, backups)?;
     std::fs::create_dir_all(stage_dir)?;
-    let staged = stage_dir.join("hosts.kiln-new");
+    let staged = stage_dir.join("hosts.pilotlight-new");
     std::fs::write(&staged, new_text.as_bytes())?;
     let params = format!("/c copy /y \"{}\" \"{}\"", staged.display(), target.display());
     let cmd = crate::util::win::system_dir().join("cmd.exe");

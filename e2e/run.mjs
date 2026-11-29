@@ -1,10 +1,10 @@
 // Runs the e2e tests: builds the debug exe once, then each test file in turn (each boots its own
-// sandboxed Kiln). `pnpm e2e` runs all; `pnpm e2e databases views` runs the files whose names
+// sandboxed Pilotlight). `pnpm e2e` runs all; `pnpm e2e databases views` runs the files whose names
 // contain those words.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { REPO, WORK, build, ensureVite, killTree } from './lib/kiln.mjs';
+import { REPO, WORK, build, ensureVite, killTree } from './lib/pilotlight.mjs';
 
 const dir = path.join(REPO, 'e2e', 'tests');
 const words = process.argv.slice(2);
@@ -22,7 +22,7 @@ fs.mkdirSync(WORK, { recursive: true });
 const vitePid = await ensureVite(); // one Vite for every file: a cold start recompiles the app
 const r = spawnSync(process.execPath, ['--test', '--test-concurrency=1', '--test-reporter=spec', ...files], {
   stdio: 'inherit',
-  env: { ...process.env, KILN_E2E_BUILT: '1' },
+  env: { ...process.env, PILOTLIGHT_E2E_BUILT: '1' },
 });
 killTree(vitePid);
 process.exit(r.status ?? 1);

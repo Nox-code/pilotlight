@@ -65,7 +65,7 @@ pub fn extract(zip: &Path, dest: &Path, layout: &Layout, merge: bool) -> Result<
     let parent = dest.parent().ok_or_else(|| CmdError::invalid("no parent folder"))?;
     std::fs::create_dir_all(parent)?;
     let name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let tmp = parent.join(format!(".{name}.kiln-tmp"));
+    let tmp = parent.join(format!(".{name}.pilotlight-tmp"));
     remove_dir_quiet(&tmp);
     let result = extract_into(zip, &tmp, layout).and_then(|n| {
         if dest.exists() {

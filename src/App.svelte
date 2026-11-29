@@ -3,7 +3,7 @@
   import ActionRunDialog from './lib/components/ActionRunDialog.svelte';
   import Button from './lib/components/Button.svelte';
   import Icon, { type IconName } from './lib/components/Icon.svelte';
-  import KilnLogo from './lib/components/KilnLogo.svelte';
+  import PilotlightLogo from './lib/components/PilotlightLogo.svelte';
   import NotificationsPanel from './lib/components/NotificationsPanel.svelte';
   import NukeDialog from './lib/components/NukeDialog.svelte';
   import ProfilesDialog from './lib/components/ProfilesDialog.svelte';
@@ -48,7 +48,7 @@
     { view: 'setup', label: 'Setup', icon: 'download' },
     { view: 'settings', label: 'Settings', icon: 'settings' },
   ];
-  /** Any service running (Kiln's or adopted): lights the logo. */
+  /** Any service running (Pilotlight's or adopted): lights the logo. */
   const anyRunning = $derived(services.statuses.some((s) => s.state === 'running' || s.state === 'external'));
   const activeIndex = $derived(items.findIndex((i) => i.view === nav.view));
   const title = $derived(items[activeIndex]?.label ?? '');
@@ -96,11 +96,11 @@
         type="button"
         class="flex w-full items-center gap-2.5 rounded-ctl px-2 py-2 text-left transition-colors duration-150 hover:bg-card-hi"
         title="Dashboard"
-        aria-label="Kiln, go to the Dashboard"
+        aria-label="Pilotlight, go to the Dashboard"
         onclick={() => nav.go('dashboard')}
       >
-        <KilnLogo lit={anyRunning} />
-        <span class="text-xl font-semibold tracking-tight">Kiln</span>
+        <PilotlightLogo lit={anyRunning} />
+        <span class="text-xl font-semibold tracking-tight">Pilotlight</span>
       </button>
     </div>
 

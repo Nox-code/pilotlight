@@ -6,9 +6,9 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after } from 'node:test';
-import { noPageErrors, useKiln } from '../lib/test.mjs';
+import { noPageErrors, usePilotlight } from '../lib/test.mjs';
 
-const { step } = useKiln('config');
+const { step } = usePilotlight('config');
 
 const undo = [];
 after(() => {
@@ -64,11 +64,11 @@ step('A broken httpd.conf is refused by httpd -t and the old file stays', async 
 step('A good edit saves with CRLF kept and a backup', async (k) => {
   const f = await configFile(k, 'apache');
   const original = fs.readFileSync(f.path, 'utf8');
-  await k.fill('#config-text', `${original.replace(/\r\n/g, '\n')}\n# kiln e2e\n`);
+  await k.fill('#config-text', `${original.replace(/\r\n/g, '\n')}\n# pilotlight e2e\n`);
   await k.click('Save');
   await k.waitFor('Saved', { timeout: 30000 });
   const now = fs.readFileSync(f.path, 'utf8');
-  assert.ok(now.includes('# kiln e2e'));
+  assert.ok(now.includes('# pilotlight e2e'));
   if (original.includes('\r\n')) assert.ok(!/[^\r]\n/.test(now), 'line endings stay CRLF');
   const backups = fs.readdirSync(path.join(k.home, 'backups')).filter((b) => b.startsWith('httpd.conf.'));
   assert.ok(backups.length >= 1, 'a backup was made');
@@ -97,7 +97,7 @@ step('An Apache module turns on and off, restarting Apache', async (k) => {
 
 step('Nginx runs a pool of PHP processes that are replaced after their request count', async (k) => {
   await k.invoke('set_web_server', { server: 'nginx' });
-  undo.push(() => {}); // the home (and its kiln.json) is thrown away with the run
+  undo.push(() => {}); // the home (and its pilotlight.json) is thrown away with the run
   const pool = await k.invoke('set_php_pool', { processes: 3, maxRequests: 4 });
   assert.deepEqual(pool.groups[0].ports, [9001, 9002, 9004], 'Xdebug 9003 is skipped');
   await up(k, 'php-fcgi');
@@ -107,7 +107,7 @@ step('Nginx runs a pool of PHP processes that are replaced after their request c
   for (let i = 0; i < 40; i++) {
     const r = await k.http('localhost', '/index.php');
     assert.equal(r.status, 200, `request ${i}: ${r.status} ${r.body.slice(0, 200)}`);
-    assert.match(r.body, /kiln-ok/);
+    assert.match(r.body, /pilotlight-ok/);
   }
   assert.equal((await k.service('php-fcgi')).state, 'running');
   await k.go('PHP');
@@ -132,8 +132,8 @@ step('A site pinned to another PHP gets its own processes under Nginx', async (k
   assert.deepEqual(g.ports, [9005, 9006, 9007]);
   assert.deepEqual(g.sites, ['kl-slim']);
   await k.waitService('php-fcgi');
-  const conf = fs.readFileSync(path.join(cfg.root, 'etc', 'kiln', 'nginx', '00-kiln.kl-slim.test.conf'), 'utf8');
-  assert.match(conf, /fastcgi_pass kiln_php_php_alt_e2e;/);
+  const conf = fs.readFileSync(path.join(cfg.root, 'etc', 'pilotlight', 'nginx', '00-pilotlight.kl-slim.test.conf'), 'utf8');
+  assert.match(conf, /fastcgi_pass pilotlight_php_php_alt_e2e;/);
   const r = await k.waitHttp('kl-slim.test', '/');
   assert.ok(r.status < 500, `kl-slim answered ${r.status}`);
   await k.invoke('set_site_php', { name: 'kl-slim', folder: null });

@@ -1,8 +1,8 @@
 //! Sandbox mode, for driving the real app from the e2e harness (`e2e/`) and for test builds.
 //!
-//! `KILN_SANDBOX=<file>` (any non-empty value) turns it on. Kiln then changes nothing on the
-//! machine outside KILN_HOME and its stack: the hosts file, the user Path, the Run key, the
-//! certificate store, winget and Windows services are refused with an error, and programs Kiln
+//! `PILOTLIGHT_SANDBOX=<file>` (any non-empty value) turns it on. Pilotlight then changes nothing on the
+//! machine outside PILOTLIGHT_HOME and its stack: the hosts file, the user Path, the Run key, the
+//! certificate store, winget and Windows services are refused with an error, and programs Pilotlight
 //! would open (browser, Explorer, HeidiSQL, DBeaver, terminals) are written as one JSON line each
 //! to `<file>` instead of started, so a test can check what would have opened.
 
@@ -12,14 +12,14 @@ use std::process::Command;
 
 use crate::error::CmdError;
 
-const VAR: &str = "KILN_SANDBOX";
+const VAR: &str = "PILOTLIGHT_SANDBOX";
 
 /// Whether sandbox mode is on (always in test builds).
 pub fn active() -> bool {
     cfg!(test) || std::env::var_os(VAR).is_some_and(|v| !v.is_empty())
 }
 
-/// Refuses `what` (a change to the machine outside Kiln's folders) in sandbox mode.
+/// Refuses `what` (a change to the machine outside Pilotlight's folders) in sandbox mode.
 pub fn guard(what: &str) -> Result<(), CmdError> {
     if active() {
         return Err(CmdError::invalid(format!("sandbox mode: {what} is blocked")));

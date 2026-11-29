@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { noPageErrors, useKiln } from '../lib/test.mjs';
+import { noPageErrors, usePilotlight } from '../lib/test.mjs';
 
-const { step } = useKiln('databases');
+const { step } = usePilotlight('databases');
 const DB = `e2e_${Date.now().toString(36)}`;
 
 step('Start MySQL from the page', async (k) => {
@@ -39,7 +39,7 @@ step('Adminer says why it cannot open, and logs in over HTTP', async (k) => {
   await k.invoke('start_service', { name: 'apache' });
   await k.waitService('apache');
   const jar = {};
-  const login = await k.http('adminer.test', `/?kiln=server&host=127.0.0.1%3A3307&user=root&db=${DB}`, { cookies: jar });
+  const login = await k.http('adminer.test', `/?pilotlight=server&host=127.0.0.1%3A3307&user=root&db=${DB}`, { cookies: jar });
   assert.equal(login.status, 303);
   const page = await k.http('adminer.test', `/${login.headers.location}`, { cookies: jar });
   assert.equal(page.status, 200);

@@ -129,7 +129,7 @@
     </ul>
   {:else}
     <p class="text-sm text-muted">
-      Run the site's dev tools from here: they get this site's PHP, stop when Kiln quits, and their output goes to the log viewer.
+      Run the site's dev tools from here: they get this site's PHP, stop when Pilotlight quits, and their output goes to the log viewer.
     </p>
   {/if}
 

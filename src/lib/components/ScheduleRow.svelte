@@ -93,7 +93,7 @@
     <p class="pl-6 text-xs text-danger">{s.last.error}</p>
   {/if}
   {#if s.skipped}
-    <p class="pl-6 text-xs text-muted">{s.skipped} run{s.skipped === 1 ? ' was' : 's were'} skipped since Kiln started because the previous one was still going.</p>
+    <p class="pl-6 text-xs text-muted">{s.skipped} run{s.skipped === 1 ? ' was' : 's were'} skipped since Pilotlight started because the previous one was still going.</p>
   {/if}
   {#if showHistory}
     <div class="ml-6 rounded-ctl border border-line bg-surface/60 px-3 py-2">

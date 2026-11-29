@@ -71,16 +71,16 @@
       <p class="min-w-0 flex-1 text-sm text-muted">
         {#if list.length}
           {list.length} schedule{list.length === 1 ? '' : 's'}{running ? ` · ${running} running` : ''}{failing ? ` · ${failing} failing` : ''}. They run while
-          Kiln is open, also hidden in the tray.
+          Pilotlight is open, also hidden in the tray.
         {:else}
-          Kiln runs commands and actions on a schedule while it is open, also hidden in the tray.
+          Pilotlight runs commands and actions on a schedule while it is open, also hidden in the tray.
         {/if}
       </p>
       <Button variant="primary" icon="plus" onclick={() => schedules.edit(blankSchedule())}>New schedule</Button>
     </div>
 
     {#if cron && (importable.length || cron.running)}
-      <Banner tone={cron.running ? 'warn' : 'info'} title={importable.length ? `Laragon's Cronical has ${importable.length} job${importable.length === 1 ? '' : 's'} Kiln can take over` : 'Cronical is still running'}>
+      <Banner tone={cron.running ? 'warn' : 'info'} title={importable.length ? `Laragon's Cronical has ${importable.length} job${importable.length === 1 ? '' : 's'} Pilotlight can take over` : 'Cronical is still running'}>
         {#if cron.running}
           <p>
             Cronical runs its jobs too, so anything you import would run twice. Imported jobs start paused while it runs.
@@ -131,7 +131,7 @@
       <EmptyState icon="clock" title="Nothing is scheduled">
         <p>
           Run a command or an action every few seconds, minutes or hours, daily, weekly, or on a cron expression. Each run
-          is kept with its output, and Kiln tells you when a schedule starts or stops failing.
+          is kept with its output, and Pilotlight tells you when a schedule starts or stops failing.
         </p>
         <p class="mt-2 text-sm">Laravel sites can add the scheduler from their Tools panel on the Sites page.</p>
       </EmptyState>

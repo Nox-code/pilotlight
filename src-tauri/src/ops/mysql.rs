@@ -1,4 +1,4 @@
-//! The MySQL login Kiln uses (Settings), and resetting the root password without knowing the
+//! The MySQL login Pilotlight uses (Settings), and resetting the root password without knowing the
 //! old one: MySQL is started once with `--init-file`, whose `ALTER USER` runs with full
 //! privileges before any client connects.
 
@@ -71,7 +71,7 @@ pub fn reset_root_password(state: &AppState, password: &str) -> CmdResult<()> {
     let svc = state.service(SERVICE)?;
     let (client, port) = client(state).ok_or_else(|| CmdError::not_found("no MySQL service with a mysql.exe client is configured"))?;
 
-    // stop it, including a copy left running outside Kiln
+    // stop it, including a copy left running outside Pilotlight
     let mut was_running = !matches!(state.supervisor.status(SERVICE).state, ServiceState::Stopped | ServiceState::Crashed);
     lifecycle::stop(state, SERVICE)?;
     if let Some((root, pids)) = lifecycle::find_unmanaged(&svc) {
@@ -108,7 +108,7 @@ pub fn reset_root_password(state: &AppState, password: &str) -> CmdResult<()> {
         cfg.prefs.mysql_password = password.to_string();
         if let Err(e) = crate::config::save(&state.paths, &cfg) {
             cfg.prefs = previous;
-            return Err(CmdError::Io(format!("the password was changed but kiln.json could not be saved: {e}")));
+            return Err(CmdError::Io(format!("the password was changed but pilotlight.json could not be saved: {e}")));
         }
     }
     if was_running {
@@ -144,15 +144,15 @@ mod tests {
     }
 
     /// Live: changes the REAL root password of the Laragon MySQL. Scratch home with `services\`
-    /// copied in. `KILN_LIVE_HOME=... KILN_LIVE_PW=... cargo test live_mysql_reset -- --ignored --nocapture`
+    /// copied in. `PILOTLIGHT_LIVE_HOME=... PILOTLIGHT_LIVE_PW=... cargo test live_mysql_reset -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn live_mysql_reset() {
-        use crate::config::{AppPaths, KilnJson};
-        let home = PathBuf::from(std::env::var("KILN_LIVE_HOME").unwrap());
-        let pw = std::env::var("KILN_LIVE_PW").unwrap_or_default();
+        use crate::config::{AppPaths, PilotlightJson};
+        let home = PathBuf::from(std::env::var("PILOTLIGHT_LIVE_HOME").unwrap());
+        let pw = std::env::var("PILOTLIGHT_LIVE_PW").unwrap_or_default();
         let paths = AppPaths::from_home(home, false);
-        let mut cfg = KilnJson { root: "C:\\laragon".into(), ..Default::default() };
+        let mut cfg = PilotlightJson { root: "C:\\laragon".into(), ..Default::default() };
         cfg.versions.insert("mysql".into(), "mysql-8.3.0-winx64".into());
         let state = AppState::new(paths, cfg);
         let t = Instant::now();

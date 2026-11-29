@@ -53,7 +53,7 @@ fn rank(key: &str) -> u8 {
     }
 }
 
-/// Compares a profile with the stack (pure). `installed` maps every key Kiln knows (`php`,
+/// Compares a profile with the stack (pure). `installed` maps every key Pilotlight knows (`php`,
 /// `node`, each versioned service) to its installed version folders.
 pub fn plan(p: &Profile, now: &Now, installed: &BTreeMap<String, Vec<String>>, labels: &BTreeMap<String, String>) -> Plan {
     let mut out = Plan::default();
@@ -257,7 +257,7 @@ fn save_cfg(state: &AppState, edit: impl FnOnce(&mut Vec<Profile>) -> CmdResult<
     edit(&mut cfg.profiles)?;
     if let Err(e) = config::save(&state.paths, &cfg) {
         cfg.profiles = before;
-        return Err(CmdError::Io(format!("cannot save kiln.json: {e}")));
+        return Err(CmdError::Io(format!("cannot save pilotlight.json: {e}")));
     }
     Ok(())
 }
@@ -478,7 +478,7 @@ mod tests {
         out
     }
 
-    /// `KILN_LIVE_SERVE=<a live_serve folder>`: installs Nginx into its stack if missing (port
+    /// `PILOTLIGHT_LIVE_SERVE=<a live_serve folder>`: installs Nginx into its stack if missing (port
     /// 8089), adds a second "PHP" (a junction to the same PHP), then switches between an
     /// Apache + MySQL profile and an Nginx + other-PHP profile, checking the web server answers
     /// each time. The PATH editor is a fake; the hosts file is never touched.
@@ -489,7 +489,7 @@ mod tests {
         use std::path::{Path, PathBuf};
         use crate::config::AppPaths;
         use crate::env::PathEditOutcome;
-        let base = PathBuf::from(std::env::var("KILN_LIVE_SERVE").unwrap());
+        let base = PathBuf::from(std::env::var("PILOTLIGHT_LIVE_SERVE").unwrap());
         let paths = AppPaths::from_home(base.join("home"), false);
         crate::seed::seed_defaults(&paths).unwrap();
         let ng = paths.services.join("nginx.toml");
@@ -513,8 +513,8 @@ mod tests {
 
         // a second PHP: a junction with another version in its name
         let php_root = root.join("bin").join("php");
-        let real = crate::php::discover::discover(&root).into_iter().find(|v| !v.folder.contains("-kilnalt")).expect("a PHP in the stack").folder;
-        let alt = format!("{}-kilnalt", real.replacen("php-", "php-9.9.9-from-", 1));
+        let real = crate::php::discover::discover(&root).into_iter().find(|v| !v.folder.contains("-pilotlightalt")).expect("a PHP in the stack").folder;
+        let alt = format!("{}-pilotlightalt", real.replacen("php-", "php-9.9.9-from-", 1));
         let alt_dir = php_root.join(&alt);
         if !alt_dir.exists() {
             let ok = std::process::Command::new("cmd").args(["/d", "/c", "mklink", "/J"]).arg(&alt_dir).arg(php_root.join(&real)).status().unwrap().success();

@@ -59,7 +59,7 @@
 <section aria-labelledby="php-pool">
   <h2 id="php-pool" class="mb-1 text-lg">PHP processes for Nginx</h2>
   <p class="mb-3 max-w-[68ch] text-muted">
-    php-cgi handles one request at a time, so with Nginx Kiln runs several of them for each PHP version a site uses and
+    php-cgi handles one request at a time, so with Nginx Pilotlight runs several of them for each PHP version a site uses and
     spreads requests across them.
     {#if pool && !pool.nginx}Apache runs PHP itself, so this applies once the Sites page is set to Nginx.{/if}
   </p>
@@ -88,7 +88,7 @@
       <p class="text-sm text-faint">
         {maxRequests === 0
           ? 'Processes are never replaced on a count. Set a number (1000, say) if memory grows over a long session.'
-          : `Each process exits after about ${maxRequests} requests (the counts are staggered so they never all go at once) and Kiln starts a fresh one.`}
+          : `Each process exits after about ${maxRequests} requests (the counts are staggered so they never all go at once) and Pilotlight starts a fresh one.`}
         Port {pool.xdebugPort} is always left free for Xdebug.
       </p>
       {#if !valid}

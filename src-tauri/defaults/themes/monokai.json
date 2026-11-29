@@ -1,7 +1,7 @@
 {
   "name": "Monokai",
   "description": "The classic editor scheme: orange, lime and hot pink on olive-black",
-  "author": "Kiln",
+  "author": "Pilotlight",
   "colors": {
     "surface": "#272822",
     "sidebar": "#1e1f1c",

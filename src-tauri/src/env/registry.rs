@@ -1,5 +1,5 @@
 //! HKCU\Environment\Path read/write (type preserving) and the WM_SETTINGCHANGE broadcast.
-//! HKCU only: there is deliberately no HKLM code in Kiln.
+//! HKCU only: there is deliberately no HKLM code in Pilotlight.
 
 use std::ptr::null_mut;
 

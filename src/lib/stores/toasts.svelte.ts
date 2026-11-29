@@ -10,8 +10,8 @@ export interface Notice extends Toast {
   at: number;
 }
 
-const HISTORY_KEY = 'kiln.notifications';
-const SEEN_KEY = 'kiln.notifications.seen';
+const HISTORY_KEY = 'pilotlight.notifications';
+const SEEN_KEY = 'pilotlight.notifications.seen';
 export const DEFAULT_HISTORY = 200;
 
 function load(): Notice[] {

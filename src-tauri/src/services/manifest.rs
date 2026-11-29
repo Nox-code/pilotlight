@@ -2,7 +2,7 @@
 //! version resolution.
 //!
 //! Version precedence for a versioned service:
-//! 1. `kiln.json` `versions[name]`, if that folder still exists under `versions_dir`
+//! 1. `pilotlight.json` `versions[name]`, if that folder still exists under `versions_dir`
 //! 2. the manifest's `version`
 //! 3. the newest folder under `versions_dir` (numbers parsed from the name, then lexical)
 
@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::config::{self, AppPaths, KilnJson};
+use crate::config::{self, AppPaths, PilotlightJson};
 use crate::services::template::{expand, Vars};
 use crate::types::{HealthKind, LogSource, Mode, ServiceInfo};
 
@@ -40,7 +40,7 @@ pub struct Manifest {
     pub enabled: bool,
     #[serde(default)]
     pub order: i32,
-    /// Fallback version folder when `kiln.json` has no (valid) choice.
+    /// Fallback version folder when `pilotlight.json` has no (valid) choice.
     pub version: Option<String>,
     /// Directory whose subfolders are the versions. Default `{root}/bin/<name>`.
     pub versions_dir: Option<String>,
@@ -98,16 +98,16 @@ pub struct StopSpec {
     /// A command that asks the service to exit (mysqladmin shutdown, nginx -s quit...).
     pub bin: Option<String>,
     /// Or: a named Win32 event the service waits on, set to ask it to exit. `{pid}` is the
-    /// PID Kiln launched (MySQL: `mysqld{pid}_shutdown`, MariaDB: `MySQLShutdown{pid}`). A list
+    /// PID Pilotlight launched (MySQL: `mysqld{pid}_shutdown`, MariaDB: `MySQLShutdown{pid}`). A list
     /// means "whichever of these the process created". Exactly one of `bin` / `event`.
     pub event: Option<EventNames>,
-    /// `{pid}` in these is the PID Kiln launched (PostgreSQL: `pg_ctl kill INT {pid}`).
+    /// `{pid}` in these is the PID Pilotlight launched (PostgreSQL: `pg_ctl kill INT {pid}`).
     #[serde(default)]
     pub args: Vec<String>,
     #[serde(default = "default_stop_timeout")]
     pub timeout_ms: u64,
     /// Run the stop command only when our job owns the service port. Not checked for `event`
-    /// (its name carries the PID Kiln launched, so it can only reach our own process).
+    /// (its name carries the PID Pilotlight launched, so it can only reach our own process).
     #[serde(default = "yes")]
     pub require_port_owner: bool,
 }
@@ -357,7 +357,7 @@ pub fn load_dir(dir: &Path) -> Vec<Loaded> {
     out
 }
 
-/// `(kiln.json key, laragon.ini section)` pairs to seed: every valid manifest plus `php`.
+/// `(pilotlight.json key, laragon.ini section)` pairs to seed: every valid manifest plus `php`.
 pub fn seed_pairs(loaded: &[Loaded]) -> Vec<(String, String)> {
     let mut pairs: Vec<(String, String)> = loaded
         .iter()
@@ -424,7 +424,7 @@ pub struct LoadCtx<'a> {
     pub home: &'a Path,
     pub logs: &'a Path,
     pub hostname: &'a str,
-    /// `kiln.json` versions.
+    /// `pilotlight.json` versions.
     pub versions: &'a BTreeMap<String, String>,
     /// Lists subfolder names of a directory (use [`fs_list_dirs`]; tests inject fakes).
     pub list_dirs: &'a dyn Fn(&Path) -> Vec<String>,
@@ -568,7 +568,7 @@ fn resolve_with_vars(
             let action = match (&s.bin, &s.event) {
                 (Some(bin), _) => StopAction::Command {
                     bin: PathBuf::from(ex("stop.bin", bin)?),
-                    // `{pid}` stays for stop time (the PID Kiln launched)
+                    // `{pid}` stays for stop time (the PID Pilotlight launched)
                     args: s
                         .args
                         .iter()
@@ -684,13 +684,13 @@ pub struct LoadOutcome {
     pub mode: Mode,
     /// True if versions were seeded from laragon.ini during this load.
     pub seeded: bool,
-    /// Set if seeding happened but saving kiln.json failed.
+    /// Set if seeding happened but saving pilotlight.json failed.
     pub save_error: Option<String>,
 }
 
 /// The production entry point: detects the mode, seeds `cfg.versions` from laragon.ini once
-/// (laragon mode only; saves kiln.json when it changed), then resolves every manifest.
-pub fn load_all(paths: &AppPaths, cfg: &mut KilnJson) -> LoadOutcome {
+/// (laragon mode only; saves pilotlight.json when it changed), then resolves every manifest.
+pub fn load_all(paths: &AppPaths, cfg: &mut PilotlightJson) -> LoadOutcome {
     let root = cfg.root_path();
     let mode = config::detect_mode(&root);
     let loaded = load_dir(&paths.services);
@@ -699,7 +699,7 @@ pub fn load_all(paths: &AppPaths, cfg: &mut KilnJson) -> LoadOutcome {
     if mode == Mode::Laragon && crate::compat::laragon::seed_versions(&root, cfg, &seed_pairs(&loaded)) {
         seeded = true;
         if let Err(e) = config::save(paths, cfg) {
-            save_error = Some(format!("could not save kiln.json: {e}"));
+            save_error = Some(format!("could not save pilotlight.json: {e}"));
         }
     }
     let hostname = std::env::var("COMPUTERNAME").unwrap_or_default();
@@ -755,10 +755,10 @@ mod tests {
         assert!(seed_from_ini(LARAGON_INI, &mut versions, &seed_pairs(&loaded)));
         assert_eq!(versions["php"], "php-8.4.8-nts-Win32-vs17-x64");
 
-        let logs = Path::new("C:/kiln-home/logs");
+        let logs = Path::new("C:/pilotlight-home/logs");
         let ctx = LoadCtx {
             root: Path::new("C:/laragon"),
-            home: Path::new("C:/kiln-home"),
+            home: Path::new("C:/pilotlight-home"),
             logs,
             hostname: "DESKTOP-NOX",
             versions: &versions,
@@ -817,8 +817,8 @@ mod tests {
         assert_eq!(ap.php_hooks[0].file.as_ref().unwrap().to_string_lossy(), "C:/laragon/etc/apache2/fcgid.conf");
         assert_eq!(ap.php_hooks[0].only, HookOnly::Laragon);
         assert_eq!(ap.php_hooks[1].kind, HookKind::Template);
-        assert_eq!(ap.php_hooks[1].template.as_ref().unwrap().to_string_lossy(), "C:/kiln-home/templates/apache-php.conf.tpl");
-        assert_eq!(ap.php_hooks[1].output.as_ref().unwrap().to_string_lossy(), "C:/laragon/etc/kiln/apache-php.conf");
+        assert_eq!(ap.php_hooks[1].template.as_ref().unwrap().to_string_lossy(), "C:/pilotlight-home/templates/apache-php.conf.tpl");
+        assert_eq!(ap.php_hooks[1].output.as_ref().unwrap().to_string_lossy(), "C:/laragon/etc/pilotlight/apache-php.conf");
         assert_eq!(ap.php_hooks[1].only, HookOnly::Standalone);
 
         let fcgi = by("php-fcgi");
@@ -876,7 +876,7 @@ mod tests {
     }
 
     #[test]
-    fn version_precedence_kiln_json_then_manifest_then_newest() {
+    fn version_precedence_pilotlight_json_then_manifest_then_newest() {
         let list = |_: &Path| s(&["x-1.9", "x-1.10", "x-1.2"]);
         let mut versions = BTreeMap::new();
 
@@ -892,19 +892,19 @@ mod tests {
         assert_eq!(p(&e).version.as_deref(), Some("x-1.2"));
         assert_eq!(p(&e).bin.to_string_lossy(), "C:/r/bin/x/x-1.2/x.exe");
 
-        // kiln.json (here: as seeded from the ini) beats the manifest
+        // pilotlight.json (here: as seeded from the ini) beats the manifest
         versions.insert("x".into(), "x-1.9".into());
         let e = build_entry(&m, Path::new("x.toml"), &ctx_with(&versions, &list));
         assert_eq!(p(&e).version.as_deref(), Some("x-1.9"));
 
-        // kiln.json pointing at a vanished folder is ignored
+        // pilotlight.json pointing at a vanished folder is ignored
         versions.insert("x".into(), "x-0.1".into());
         let e = build_entry(&m, Path::new("x.toml"), &ctx_with(&versions, &list));
         assert_eq!(p(&e).version.as_deref(), Some("x-1.2"));
     }
 
     #[test]
-    fn seeding_never_overwrites_a_kiln_json_choice() {
+    fn seeding_never_overwrites_a_pilotlight_json_choice() {
         let mut versions = BTreeMap::new();
         versions.insert("mysql".to_string(), "mysql-8.0.40-winx64".to_string());
         seed_from_ini(LARAGON_INI, &mut versions, &[("mysql".into(), "mysql".into())]);
@@ -1032,7 +1032,7 @@ timeout_ms = 5").unwrap_err().contains("exactly one"));
         let home = tempfile::tempdir().unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         seed::seed_defaults(&paths).unwrap();
-        let mut cfg = KilnJson { root: root.path().to_string_lossy().into_owned(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() };
+        let mut cfg = PilotlightJson { root: root.path().to_string_lossy().into_owned(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() };
 
         let out = load_all(&paths, &mut cfg);
         assert_eq!(out.mode, Mode::Standalone);
@@ -1062,7 +1062,7 @@ timeout_ms = 5").unwrap_err().contains("exactly one"));
         let home = tempfile::tempdir().unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         seed::seed_defaults(&paths).unwrap();
-        let mut cfg = KilnJson { root: root.path().to_string_lossy().into_owned(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() };
+        let mut cfg = PilotlightJson { root: root.path().to_string_lossy().into_owned(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() };
 
         let out = load_all(&paths, &mut cfg);
         assert_eq!(out.mode, Mode::Laragon);

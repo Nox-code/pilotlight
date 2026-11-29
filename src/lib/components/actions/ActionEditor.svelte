@@ -314,7 +314,7 @@
         <div class="flex flex-col gap-1.5">
           <span class="text-fg/80">Runs on</span>
           <div class="grid grid-cols-3 overflow-hidden rounded-ctl border border-line" role="radiogroup" aria-label="Runs on">
-            {#each [['site', 'A site'], ['service', 'A service'], ['global', 'Kiln']] as [s, l] (s)}
+            {#each [['site', 'A site'], ['service', 'A service'], ['global', 'Pilotlight']] as [s, l] (s)}
               <button
                 type="button"
                 role="radio"

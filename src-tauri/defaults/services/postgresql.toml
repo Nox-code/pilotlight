@@ -13,7 +13,7 @@ health = "tcp"
 start_timeout_ms = 30000
 
 # Fast shutdown (roll back open transactions, write a checkpoint) through PostgreSQL's own
-# signal pipe for the postgres.exe Kiln launched; no data folder or login needed.
+# signal pipe for the postgres.exe Pilotlight launched; no data folder or login needed.
 [stop]
 bin = "{root}/bin/postgresql/{version}/bin/pg_ctl.exe"
 args = ["kill", "INT", "{pid}"]

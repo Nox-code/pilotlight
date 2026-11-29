@@ -231,7 +231,7 @@ pub fn fix_php(state: &AppState, folders: &[String]) -> CmdResult<MailFixReport>
         }
     }
     if changed > 0 {
-        notes.insert(0, format!("{changed} php.ini file{} now send{} mail to Mailpit (backups in Kiln's backups folder)", if changed == 1 { "" } else { "s" }, if changed == 1 { "s" } else { "" }));
+        notes.insert(0, format!("{changed} php.ini file{} now send{} mail to Mailpit (backups in Pilotlight's backups folder)", if changed == 1 { "" } else { "s" }, if changed == 1 { "s" } else { "" }));
         if let Some(r) = restart_php_runners(state)? {
             notes.push(format!("{r} restarted to load it"));
         }

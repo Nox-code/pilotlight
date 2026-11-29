@@ -112,7 +112,7 @@ pub fn read_env(site: &Path) -> Option<String> {
     std::fs::read(site.join(".env")).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
-/// Rewrites APP_URL in the site's .env to `url` (backup into Kiln's backups first).
+/// Rewrites APP_URL in the site's .env to `url` (backup into Pilotlight's backups first).
 pub fn fix_app_url(state: &AppState, site: &str, url: &str) -> CmdResult<()> {
     let found = crate::ops::sites::found(state).into_iter().find(|s| s.name == site).ok_or_else(|| CmdError::not_found(format!("no site named {site}")))?;
     let path = found.path.join(".env");
@@ -189,7 +189,7 @@ pub fn run(state: &AppState, site: &str, args: &[String]) -> CmdResult<ArtisanRe
         text.push_str(&errs);
     }
     if timed_out {
-        text.push_str(&format!("\n[Kiln stopped it after {} minutes]", TIMEOUT.as_secs() / 60));
+        text.push_str(&format!("\n[Pilotlight stopped it after {} minutes]", TIMEOUT.as_secs() / 60));
     }
     if text.len() > MAX_OUTPUT {
         let cut = text.len() - MAX_OUTPUT;

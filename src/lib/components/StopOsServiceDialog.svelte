@@ -34,7 +34,7 @@
 <Dialog open={target !== null} title="Stop Windows service" {onclose}>
   <p>
     This stops the Windows service <span class="mono">{target}</span> so {label} can use its port. A Windows permission
-    (UAC) prompt will follow; Kiln only continues if you approve it.
+    (UAC) prompt will follow; Pilotlight only continues if you approve it.
   </p>
   {#snippet footer()}
     <Button variant="ghost" onclick={onclose}>Cancel</Button>

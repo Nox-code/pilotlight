@@ -31,7 +31,7 @@
   ]);
 
   onMount(() => {
-    void sites.refresh(); // Laravel logs appear and rotate (daily files) while Kiln runs
+    void sites.refresh(); // Laravel logs appear and rotate (daily files) while Pilotlight runs
   });
   const all = $derived(groups.flatMap((g) => g.sources));
 
@@ -67,7 +67,7 @@
   let follow = $state(true);
   let viewport = $state<HTMLDivElement>();
 
-  const COPY_KEY = 'kiln.logs.copyOnSelect';
+  const COPY_KEY = 'pilotlight.logs.copyOnSelect';
   let copyOnSelect = $state(localStorage.getItem(COPY_KEY) === '1');
   $effect(() => localStorage.setItem(COPY_KEY, copyOnSelect ? '1' : '0'));
   let lastCopied = '';

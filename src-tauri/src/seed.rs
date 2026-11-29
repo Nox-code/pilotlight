@@ -17,12 +17,12 @@ pub const SERVICES: &[(&str, &str)] = &[
     ("postgresql.toml", include_str!("../defaults/services/postgresql.toml")),
 ];
 
-/// Records which default files a folder has already been given, so files added to Kiln later
+/// Records which default files a folder has already been given, so files added to Pilotlight later
 /// are seeded into existing homes while files the user deleted stay deleted.
-pub const SEEDED_MARKER: &str = ".kiln-seeded";
+pub const SEEDED_MARKER: &str = ".pilotlight-seeded";
 
 /// What a folder seeded before the marker existed had: the first release's defaults.
-const SEEDED_BEFORE_MARKER: &[&str] = &["apache.toml", "mysql.toml", "nginx.toml", "redis.toml", "memcached.toml", "mailpit.toml", "hello-kiln.ps1", "apache-php.conf.tpl"];
+const SEEDED_BEFORE_MARKER: &[&str] = &["apache.toml", "mysql.toml", "nginx.toml", "redis.toml", "memcached.toml", "mailpit.toml", "hello-pilotlight.ps1", "apache-php.conf.tpl"];
 
 /// Writes defaults this folder has never been given (pure apart from the files). Returns them.
 pub fn seed_new(dir: &Path, files: &[(&str, &str)]) -> io::Result<Vec<String>> {
@@ -50,7 +50,7 @@ pub fn seed_new(dir: &Path, files: &[(&str, &str)]) -> io::Result<Vec<String>> {
     Ok(added)
 }
 
-pub const SCRIPTS: &[(&str, &str)] = &[("hello-kiln.ps1", include_str!("../defaults/scripts/hello-kiln.ps1"))];
+pub const SCRIPTS: &[(&str, &str)] = &[("hello-pilotlight.ps1", include_str!("../defaults/scripts/hello-pilotlight.ps1"))];
 
 pub const TEMPLATES: &[(&str, &str)] = &[("apache-php.conf.tpl", include_str!("../defaults/templates/apache-php.conf.tpl"))];
 
@@ -109,11 +109,11 @@ pub fn seed_defaults(paths: &AppPaths) -> io::Result<()> {
     for (dir, files) in [(&paths.services, SERVICES), (&paths.scripts, SCRIPTS), (&paths.templates, TEMPLATES)] {
         if !seed_dir(dir, files)? {
             for name in upgrade_untouched(dir, files, SUPERSEDED, &paths.backups) {
-                eprintln!("kiln: upgraded {} to the current default (it was unedited)", dir.join(name).display());
+                eprintln!("pilotlight: upgraded {} to the current default (it was unedited)", dir.join(name).display());
             }
         }
         for name in seed_new(dir, files)? {
-            eprintln!("kiln: added the new default {}", dir.join(name).display());
+            eprintln!("pilotlight: added the new default {}", dir.join(name).display());
         }
     }
     Ok(())
@@ -167,7 +167,7 @@ mod tests {
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         seed_defaults(&paths).unwrap();
         assert!(paths.services.join("apache.toml").is_file());
-        assert!(paths.scripts.join("hello-kiln.ps1").is_file());
+        assert!(paths.scripts.join("hello-pilotlight.ps1").is_file());
         assert!(paths.templates.join("apache-php.conf.tpl").is_file());
         let tomls = std::fs::read_dir(&paths.services).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "toml")).count();
         assert_eq!(tomls, SERVICES.len());

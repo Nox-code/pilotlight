@@ -1,4 +1,4 @@
-//! Tray icon and menu: Open Kiln, Start all, Stop all, Switch PHP and Switch profile submenus
+//! Tray icon and menu: Open Pilotlight, Start all, Stop all, Switch PHP and Switch profile submenus
 //! (check items, rebuilt after every switch), Quit (see [`crate::quit_app`]).
 
 use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
@@ -32,7 +32,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::with_items(
         app,
         &[
-            &MenuItem::with_id(app, "open", "Open Kiln", true, None::<&str>)?,
+            &MenuItem::with_id(app, "open", "Open Pilotlight", true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(app, "start-all", "Start all", true, None::<&str>)?,
             &MenuItem::with_id(app, "stop-all", "Stop all", true, None::<&str>)?,
@@ -110,13 +110,13 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
 }
 
 fn spawn(f: impl FnOnce() + Send + 'static) {
-    let _ = std::thread::Builder::new().name("kiln-tray-action".into()).spawn(f);
+    let _ = std::thread::Builder::new().name("pilotlight-tray-action".into()).spawn(f);
 }
 
 /// Creates the tray icon (uses the window icon from the bundle).
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("Kiln")
+        .tooltip("Pilotlight")
         .menu(&build_menu(app)?)
         .show_menu_on_left_click(false)
         .on_menu_event(on_menu_event)

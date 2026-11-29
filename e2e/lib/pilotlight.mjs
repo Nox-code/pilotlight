@@ -1,7 +1,7 @@
-// Boots the real Kiln (debug build, live Vite frontend) on a scratch KILN_HOME in sandbox mode and
+// Boots the real Pilotlight (debug build, live Vite frontend) on a scratch PILOTLIGHT_HOME in sandbox mode and
 // drives it over the Chrome DevTools Protocol. Used by e2e/tests/*.test.mjs and e2e/cli.mjs.
 //
-// Safety: KILN_SANDBOX makes Kiln refuse the hosts file, user Path, Run key, certificate store,
+// Safety: PILOTLIGHT_SANDBOX makes Pilotlight refuse the hosts file, user Path, Run key, certificate store,
 // winget and Windows services, and record (not start) the programs it would open. The scratch
 // home is a copy of a template home whose stack must be a scratch stack too (never Laragon's).
 import { spawn, execFileSync } from 'node:child_process';
@@ -12,10 +12,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const TEMPLATE = process.env.KILN_E2E_TEMPLATE ?? 'C:\\dev\\kiln-live-tpl';
-export const WORK = process.env.KILN_E2E_WORK ?? 'C:\\dev\\kiln-e2e';
-const TARGET = process.env.CARGO_TARGET_DIR ?? 'C:\\dev\\kiln-target';
-export const EXE = path.join(TARGET, 'debug', 'kiln.exe');
+export const TEMPLATE = process.env.PILOTLIGHT_E2E_TEMPLATE ?? 'C:\\dev\\pilotlight-live-tpl';
+export const WORK = process.env.PILOTLIGHT_E2E_WORK ?? 'C:\\dev\\pilotlight-e2e';
+const TARGET = process.env.CARGO_TARGET_DIR ?? 'C:\\dev\\pilotlight-target';
+export const EXE = path.join(TARGET, 'debug', 'pilotlight.exe');
 const VITE = 'http://localhost:1420';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -85,23 +85,23 @@ export async function ensureVite() {
 
 /**
  * Makes a scratch home: a copy of the template's home (or an empty one), with `prefs` merged into
- * kiln.json. Returns its path.
+ * pilotlight.json. Returns its path.
  */
 export function makeHome(name, { empty = false, prefs = {}, versions = {} } = {}) {
   const home = path.join(WORK, name, 'home');
   assertScratch(home, 'home');
   fs.rmSync(path.dirname(home), { recursive: true, force: true });
   if (empty) {
-    // a kiln.json naming an empty scratch folder: without one Kiln would pick C:\laragon
+    // a pilotlight.json naming an empty scratch folder: without one Pilotlight would pick C:\laragon
     fs.mkdirSync(home, { recursive: true });
     const root = path.join(path.dirname(home), 'no-stack');
     const prefs0 = { closeToTray: false, startOnLaunch: false, launchAtLogin: false, notifyCrash: false, ...prefs };
-    fs.writeFileSync(path.join(home, 'kiln.json'), JSON.stringify({ root, versions, prefs: prefs0 }, null, 2));
+    fs.writeFileSync(path.join(home, 'pilotlight.json'), JSON.stringify({ root, versions, prefs: prefs0 }, null, 2));
     return home;
   }
   const src = path.join(TEMPLATE, 'home');
   fs.cpSync(src, home, { recursive: true, filter: (s) => !/[\\/](logs|downloads|backups)([\\/]|$)/.test(s.slice(src.length)) });
-  const cfgFile = path.join(home, 'kiln.json');
+  const cfgFile = path.join(home, 'pilotlight.json');
   const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
   assertScratch(cfg.root, 'stack root');
   // never hide to the tray or start things on its own in a test run
@@ -111,51 +111,51 @@ export function makeHome(name, { empty = false, prefs = {}, versions = {} } = {}
   return home;
 }
 
-export class Kiln {
+export class Pilotlight {
   /**
-   * Builds (unless `build: false`), starts Vite if needed, makes a scratch home and launches Kiln.
+   * Builds (unless `build: false`), starts Vite if needed, makes a scratch home and launches Pilotlight.
    * Options: name (folder under WORK), empty (first-run home), prefs, versions, build, home
    * (an existing home to reuse), keep (leave the home on close).
    */
   static async boot(opts = {}) {
     const name = opts.name ?? `run-${Date.now()}`;
     fs.mkdirSync(WORK, { recursive: true });
-    if (opts.build !== false && !process.env.KILN_E2E_BUILT) build();
+    if (opts.build !== false && !process.env.PILOTLIGHT_E2E_BUILT) build();
     const vitePid = await ensureVite();
     const home = opts.home ?? makeHome(name, opts);
     assertScratch(home, 'home');
     const port = await freePort();
     const launches = path.join(home, 'sandbox-launches.jsonl');
-    const log = fs.openSync(path.join(home, 'kiln.log'), 'a');
+    const log = fs.openSync(path.join(home, 'pilotlight.log'), 'a');
     const child = spawn(EXE, [], {
       cwd: home,
       detached: true,
       stdio: ['ignore', log, log],
       env: {
         ...process.env,
-        KILN_HOME: home,
-        KILN_SANDBOX: launches,
+        PILOTLIGHT_HOME: home,
+        PILOTLIGHT_SANDBOX: launches,
         WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
       },
     });
     child.unref();
-    const k = new Kiln({ pid: child.pid, port, home, vitePid, keep: !!opts.keep, name });
+    const k = new Pilotlight({ pid: child.pid, port, home, vitePid, keep: !!opts.keep, name });
     try {
       await k.connect(40000);
       await k.ready();
-      // the stack Kiln actually uses must be scratch too, or nothing else may run
+      // the stack Pilotlight actually uses must be scratch too, or nothing else may run
       const cfg = await k.invoke('get_config');
       assertScratch(cfg.root ?? '', 'stack root');
     } catch (e) {
       await k.close({ keep: true });
-      throw new Error(`${e.message}\n(kiln log: ${path.join(home, 'kiln.log')})`);
+      throw new Error(`${e.message}\n(pilotlight log: ${path.join(home, 'pilotlight.log')})`);
     }
     return k;
   }
 
-  /** Attaches to a Kiln that is already running with CDP on `port` (see e2e/cli.mjs). */
+  /** Attaches to a Pilotlight that is already running with CDP on `port` (see e2e/cli.mjs). */
   static async attach(session) {
-    const k = new Kiln(session);
+    const k = new Pilotlight(session);
     await k.connect(5000);
     return k;
   }
@@ -176,7 +176,7 @@ export class Kiln {
     const page = await until(async () => {
       const list = await (await fetch(`http://127.0.0.1:${this.port}/json`)).json();
       return list.find((t) => t.type === 'page' && t.url.startsWith(VITE));
-    }, timeout, `Kiln's webview on CDP port ${this.port}`);
+    }, timeout, `Pilotlight's webview on CDP port ${this.port}`);
     this.ws = new WebSocket(page.webSocketDebuggerUrl);
     this.seq = 0;
     this.pending = new Map();
@@ -222,7 +222,7 @@ export class Kiln {
     return r.result.value;
   }
 
-  /** Calls a Tauri command the way the frontend does. Rejects with Kiln's error; waits (up to
+  /** Calls a Tauri command the way the frontend does. Rejects with Pilotlight's error; waits (up to
    *  `busyWait` ms) while another operation is running, as a person would. */
   async invoke(cmd, args = {}, { busyWait = 60000 } = {}) {
     const end = Date.now() + busyWait;
@@ -233,7 +233,7 @@ export class Kiln {
       if (r.ok || r.e?.kind !== 'busy' || Date.now() > end) break;
       await sleep(250);
     }
-    if (!r.ok) throw Object.assign(new Error(`${cmd}: ${typeof r.e === 'string' ? r.e : JSON.stringify(r.e)}`), { kiln: r.e });
+    if (!r.ok) throw Object.assign(new Error(`${cmd}: ${typeof r.e === 'string' ? r.e : JSON.stringify(r.e)}`), { pilotlight: r.e });
     return r.v;
   }
 
@@ -355,16 +355,16 @@ export class Kiln {
     return this.eval('(window.__e2e && (window.__e2e.errors = []), true)');
   }
 
-  /** Programs Kiln would have opened (recorded by sandbox mode), oldest first. */
+  /** Programs Pilotlight would have opened (recorded by sandbox mode), oldest first. */
   launches() {
     const f = path.join(this.home, 'sandbox-launches.jsonl');
     if (!fs.existsSync(f)) return [];
     return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   }
 
-  /** kiln.json of the scratch home. */
+  /** pilotlight.json of the scratch home. */
   config() {
-    return JSON.parse(fs.readFileSync(path.join(this.home, 'kiln.json'), 'utf8'));
+    return JSON.parse(fs.readFileSync(path.join(this.home, 'pilotlight.json'), 'utf8'));
   }
 
   /** A request to http://127.0.0.1:<port><path> with a Host header (a site, without the hosts
@@ -398,7 +398,7 @@ export class Kiln {
     return until(() => this.http(host, urlPath, opts).catch(() => null), opts.timeout ?? 30000, `${host}${urlPath} to answer`);
   }
 
-  /** A service's status as Kiln reports it. */
+  /** A service's status as Pilotlight reports it. */
   async service(name) {
     const all = await this.invoke('get_statuses');
     return all.find((s) => s.name === name);
@@ -410,19 +410,19 @@ export class Kiln {
     return until(async () => ((await this.service(name))?.state ?? 'stopped') === state, timeout, `${name} to be ${state}`);
   }
 
-  /** Closes the CDP connection, leaving Kiln running. */
+  /** Closes the CDP connection, leaving Pilotlight running. */
   detach() {
     this.ws?.close();
   }
 
   // ---- shutdown --------------------------------------------------------------------------
 
-  /** Stops the stack through Kiln, kills Kiln and any process left running from the scratch
+  /** Stops the stack through Pilotlight, kills Pilotlight and any process left running from the scratch
    *  stack, stops Vite if boot started it, and removes the home unless kept. */
   async close({ keep = this.keep, stopVite = true } = {}) {
     let root = null;
     try {
-      root = JSON.parse(fs.readFileSync(path.join(this.home, 'kiln.json'), 'utf8')).root || null;
+      root = JSON.parse(fs.readFileSync(path.join(this.home, 'pilotlight.json'), 'utf8')).root || null;
     } catch {}
     if (this.ws?.readyState === WebSocket.OPEN) {
       let timer;

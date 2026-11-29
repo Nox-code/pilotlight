@@ -1,7 +1,7 @@
-//! Kiln home resolution (done in step 1) and kiln.json load/save (step 2a).
+//! Pilotlight home resolution (done in step 1) and pilotlight.json load/save (step 2a).
 //!
-//! PORTABLE layout: all state lives in KILN_HOME, the folder holding kiln.exe, unless the
-//! `KILN_HOME` env var overrides it or the folder is not writable (then `%LOCALAPPDATA%\Kiln`).
+//! PORTABLE layout: all state lives in PILOTLIGHT_HOME, the folder holding pilotlight.exe, unless the
+//! `PILOTLIGHT_HOME` env var overrides it or the folder is not writable (then `%LOCALAPPDATA%\Pilotlight`).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -30,7 +30,7 @@ pub struct AppPaths {
 impl AppPaths {
     pub fn from_home(home: PathBuf, home_fallback: bool) -> Self {
         Self {
-            config_file: home.join("kiln.json"),
+            config_file: home.join("pilotlight.json"),
             services: home.join("services"),
             scripts: home.join("scripts"),
             actions: home.join("actions"),
@@ -44,10 +44,10 @@ impl AppPaths {
         }
     }
 
-    /// Resolves KILN_HOME from the real environment (see module docs) and creates the home
+    /// Resolves PILOTLIGHT_HOME from the real environment (see module docs) and creates the home
     /// and webview directories.
     pub fn resolve() -> Self {
-        let env_home = std::env::var_os("KILN_HOME").filter(|v| !v.is_empty()).map(PathBuf::from);
+        let env_home = std::env::var_os("PILOTLIGHT_HOME").filter(|v| !v.is_empty()).map(PathBuf::from);
         let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
         let local = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(PathBuf::from);
         let paths = Self::resolve_with(env_home, exe_dir, local);
@@ -62,7 +62,7 @@ impl AppPaths {
                 return Self::from_home(candidate, false);
             }
         }
-        let fallback = local_app_data.unwrap_or_else(std::env::temp_dir).join("Kiln");
+        let fallback = local_app_data.unwrap_or_else(std::env::temp_dir).join("Pilotlight");
         let _ = std::fs::create_dir_all(&fallback);
         Self::from_home(fallback, true)
     }
@@ -71,9 +71,9 @@ impl AppPaths {
 /// The Laragon location probed on first run.
 pub const FIRST_RUN_ROOT: &str = "C:\\laragon";
 
-/// Persisted `kiln.json`. (`types::AppConfig` is the wire DTO built from this.)
+/// Persisted `pilotlight.json`. (`types::AppConfig` is the wire DTO built from this.)
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct KilnJson {
+pub struct PilotlightJson {
     /// Empty string = not configured yet.
     #[serde(default)]
     pub root: String,
@@ -92,7 +92,7 @@ pub struct KilnJson {
     /// Built-in actions the user hid.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden_actions: Vec<String>,
-    /// Commands and actions Kiln runs on a schedule (see `schedule`).
+    /// Commands and actions Pilotlight runs on a schedule (see `schedule`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub schedules: Vec<crate::schedule::ScheduleDef>,
     /// Saved stack setups the user switches between (see `ops::profiles`).
@@ -116,7 +116,7 @@ pub struct Profile {
     pub start: Vec<String>,
 }
 
-/// One site process as saved in kiln.json.
+/// One site process as saved in pilotlight.json.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SiteProcDef {
@@ -130,14 +130,14 @@ pub struct SiteProcDef {
 }
 
 
-/// User preferences persisted under `prefs` in kiln.json. Missing fields take the defaults.
+/// User preferences persisted under `prefs` in pilotlight.json. Missing fields take the defaults.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Prefs {
-    /// The window close button hides Kiln to the tray (true) or quits it (false).
+    /// The window close button hides Pilotlight to the tray (true) or quits it (false).
     pub close_to_tray: bool,
     /// On quit, also kill orphan stack processes under the root (like Nuke, PATH untouched).
-    /// Services Kiln started always stop with it.
+    /// Services Pilotlight started always stop with it.
     pub kill_stack_on_quit: bool,
     /// A theme id (see `themes`); unknown ids fall back to the default.
     pub theme: String,
@@ -150,22 +150,22 @@ pub struct Prefs {
     pub sites_dir: String,
     /// "Open terminal" program: one of `ops::sites::TERMINALS`.
     pub terminal: String,
-    /// Windows notification when a running service crashes while Kiln is hidden.
+    /// Windows notification when a running service crashes while Pilotlight is hidden.
     pub notify_crash: bool,
-    /// Start every enabled service when Kiln opens.
+    /// Start every enabled service when Pilotlight opens.
     pub start_on_launch: bool,
-    /// Kiln starts (hidden in the tray) when you sign in to Windows (HKCU Run value).
+    /// Pilotlight starts (hidden in the tray) when you sign in to Windows (HKCU Run value).
     pub launch_at_login: bool,
-    /// Quitting (or a crash) leaves services running; the next Kiln adopts them.
+    /// Quitting (or a crash) leaves services running; the next Pilotlight adopts them.
     pub keep_services_on_exit: bool,
-    /// Sites also answer on https:// with certificates from Kiln's local CA.
+    /// Sites also answer on https:// with certificates from Pilotlight's local CA.
     pub sites_https: bool,
     /// MySQL login the new site wizard uses to create databases and writes to `.env`.
     pub mysql_user: String,
-    /// Password for `mysql_user`; empty = none. Stored in kiln.json as plain text.
+    /// Password for `mysql_user`; empty = none. Stored in pilotlight.json as plain text.
     pub mysql_password: String,
-    /// Which Node Kiln's terminals and site processes use: `auto` (PATH/nvm when there is one,
-    /// else Kiln's own in `bin\nodejs`), `system` (always PATH) or `kiln` (always Kiln's own).
+    /// Which Node Pilotlight's terminals and site processes use: `auto` (PATH/nvm when there is one,
+    /// else Pilotlight's own in `bin\nodejs`), `system` (always PATH) or `pilotlight` (always Pilotlight's own).
     pub node_source: String,
     /// `apache` or `nginx`: which web server serves the sites. Nginx brings the `php-fcgi`
     /// service with it. Changed only through `set_web_server` (it stops, rewrites and restarts);
@@ -177,13 +177,13 @@ pub struct Prefs {
     /// Automatic database backups keep this many per database (the newest).
     pub db_backup_keep: u32,
     /// ngrok's authtoken for sharing sites (empty: ngrok's own ngrok.yml). Plain text in
-    /// kiln.json, like the MySQL password; handed to ngrok in its environment.
+    /// pilotlight.json, like the MySQL password; handed to ngrok in its environment.
     pub ngrok_authtoken: String,
     /// php-cgi processes per PHP version behind Nginx (1-16). Changed only through
     /// `set_php_pool` (it restarts PHP and rewrites Nginx's upstreams); `set_prefs` keeps it.
     pub php_processes: u32,
     /// `PHP_FCGI_MAX_REQUESTS` for those processes: each exits after this many requests and
-    /// Kiln starts a fresh one (0 = never). Changed only through `set_php_pool`.
+    /// Pilotlight starts a fresh one (0 = never). Changed only through `set_php_pool`.
     pub php_max_requests: u32,
 }
 
@@ -218,7 +218,7 @@ impl Default for Prefs {
 }
 
 
-impl KilnJson {
+impl PilotlightJson {
     pub fn root_path(&self) -> PathBuf {
         PathBuf::from(&self.root)
     }
@@ -229,18 +229,18 @@ pub fn first_run_root(candidate: &Path) -> Option<String> {
     candidate.join("bin").is_dir().then(|| candidate.to_string_lossy().into_owned())
 }
 
-/// Parses kiln.json text.
-pub fn parse(text: &str) -> Result<KilnJson, CmdError> {
-    serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| CmdError::invalid(format!("kiln.json is not valid: {e}")))
+/// Parses pilotlight.json text.
+pub fn parse(text: &str) -> Result<PilotlightJson, CmdError> {
+    serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| CmdError::invalid(format!("pilotlight.json is not valid: {e}")))
 }
 
-/// Loads kiln.json. A missing file gives the first-run default (`first_run` is the Laragon
+/// Loads pilotlight.json. A missing file gives the first-run default (`first_run` is the Laragon
 /// candidate, normally [`FIRST_RUN_ROOT`]); a corrupt file is an error.
-pub fn load_from(config_file: &Path, first_run: &Path) -> Result<KilnJson, CmdError> {
+pub fn load_from(config_file: &Path, first_run: &Path) -> Result<PilotlightJson, CmdError> {
     match std::fs::read_to_string(config_file) {
         Ok(text) => parse(&text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            Ok(KilnJson { root: first_run_root(first_run).unwrap_or_default(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() })
+            Ok(PilotlightJson { root: first_run_root(first_run).unwrap_or_default(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() })
         }
         Err(e) => Err(e.into()),
     }
@@ -248,30 +248,30 @@ pub fn load_from(config_file: &Path, first_run: &Path) -> Result<KilnJson, CmdEr
 
 /// Like [`load_from`], but a config that exists and cannot be read or parsed is moved aside to
 /// `<file>.corrupt-<unix ms>` (so the next save cannot silently destroy it) and defaults are used.
-pub fn load_or_quarantine(config_file: &Path, first_run: &Path) -> KilnJson {
+pub fn load_or_quarantine(config_file: &Path, first_run: &Path) -> PilotlightJson {
     match load_from(config_file, first_run) {
         Ok(cfg) => cfg,
         Err(e) => {
             let mut aside = config_file.as_os_str().to_owned();
             aside.push(format!(".corrupt-{}", crate::util::fs::now_ms()));
             match std::fs::rename(config_file, &aside) {
-                Ok(()) => eprintln!("kiln: {e}; moved it to {}; starting with an empty configuration", Path::new(&aside).display()),
-                Err(re) => eprintln!("kiln: {e}; could not move it aside ({re}); starting with an empty configuration"),
+                Ok(()) => eprintln!("pilotlight: {e}; moved it to {}; starting with an empty configuration", Path::new(&aside).display()),
+                Err(re) => eprintln!("pilotlight: {e}; could not move it aside ({re}); starting with an empty configuration"),
             }
-            KilnJson::default()
+            PilotlightJson::default()
         }
     }
 }
 
-pub fn load(paths: &AppPaths) -> Result<KilnJson, CmdError> {
+pub fn load(paths: &AppPaths) -> Result<PilotlightJson, CmdError> {
     load_from(&paths.config_file, Path::new(FIRST_RUN_ROOT))
 }
 
-pub fn save(paths: &AppPaths, cfg: &KilnJson) -> std::io::Result<()> {
+pub fn save(paths: &AppPaths, cfg: &PilotlightJson) -> std::io::Result<()> {
     save_to(&paths.config_file, cfg)
 }
 
-pub fn save_to(config_file: &Path, cfg: &KilnJson) -> std::io::Result<()> {
+pub fn save_to(config_file: &Path, cfg: &PilotlightJson) -> std::io::Result<()> {
     let mut text = serde_json::to_string_pretty(cfg).map_err(std::io::Error::other)?;
     text.push('\n');
     if let Some(dir) = config_file.parent() {
@@ -295,7 +295,7 @@ pub fn detect_mode(root: &Path) -> Mode {
 }
 
 /// Builds the wire DTO.
-pub fn to_wire(paths: &AppPaths, cfg: &KilnJson) -> AppConfig {
+pub fn to_wire(paths: &AppPaths, cfg: &PilotlightJson) -> AppConfig {
     let root = cfg.root_path();
     let s = |p: &Path| p.to_string_lossy().into_owned();
     AppConfig {
@@ -319,7 +319,7 @@ fn is_writable_dir(dir: &Path) -> bool {
     if std::fs::create_dir_all(dir).is_err() {
         return false;
     }
-    let probe = dir.join(format!(".kiln-write-probe-{}", std::process::id()));
+    let probe = dir.join(format!(".pilotlight-write-probe-{}", std::process::id()));
     let ok = std::fs::write(&probe, b"").is_ok();
     let _ = std::fs::remove_file(&probe);
     ok
@@ -332,14 +332,14 @@ mod tests {
     #[test]
     fn corrupt_config_is_moved_aside_and_defaults_used() {
         let dir = tempfile::tempdir().unwrap();
-        let f = dir.path().join("kiln.json");
+        let f = dir.path().join("pilotlight.json");
         std::fs::write(&f, "{ not json").unwrap();
         let cfg = load_or_quarantine(&f, &dir.path().join("no-laragon"));
-        assert_eq!(cfg, KilnJson::default());
+        assert_eq!(cfg, PilotlightJson::default());
         assert!(!f.exists());
         let moved: Vec<_> = std::fs::read_dir(dir.path()).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
         assert_eq!(moved.len(), 1);
-        assert!(moved[0].starts_with("kiln.json.corrupt-"), "{moved:?}");
+        assert!(moved[0].starts_with("pilotlight.json.corrupt-"), "{moved:?}");
         assert_eq!(std::fs::read_to_string(dir.path().join(&moved[0])).unwrap(), "{ not json");
     }
 
@@ -350,7 +350,7 @@ mod tests {
         let p = AppPaths::resolve_with(Some(env.path().to_path_buf()), Some(exe.path().to_path_buf()), None);
         assert_eq!(p.home, env.path());
         assert!(!p.home_fallback);
-        assert_eq!(p.config_file, env.path().join("kiln.json"));
+        assert_eq!(p.config_file, env.path().join("pilotlight.json"));
         assert_eq!(p.webview, env.path().join("webview"));
     }
 
@@ -365,7 +365,7 @@ mod tests {
     #[test]
     fn first_run_defaults_to_candidate_with_bin() {
         let dir = tempfile::tempdir().unwrap();
-        let cfg_file = dir.path().join("kiln.json");
+        let cfg_file = dir.path().join("pilotlight.json");
         let candidate = dir.path().join("laragon");
         // no candidate: root unset
         let c = load_from(&cfg_file, &candidate).unwrap();
@@ -379,8 +379,8 @@ mod tests {
     #[test]
     fn save_then_load_round_trips_and_existing_file_wins() {
         let dir = tempfile::tempdir().unwrap();
-        let cfg_file = dir.path().join("sub").join("kiln.json");
-        let mut c = KilnJson { root: "C:\\kiln".into(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() };
+        let cfg_file = dir.path().join("sub").join("pilotlight.json");
+        let mut c = PilotlightJson { root: "C:\\pilotlight".into(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() };
         c.versions.insert("php".into(), "php-8.4.8".into());
         save_to(&cfg_file, &c).unwrap();
         let again = load_from(&cfg_file, dir.path()).unwrap();
@@ -401,7 +401,7 @@ mod tests {
 
     #[test]
     fn parse_tolerates_missing_fields_and_rejects_garbage() {
-        assert_eq!(parse("{}").unwrap(), KilnJson::default());
+        assert_eq!(parse("{}").unwrap(), PilotlightJson::default());
         assert_eq!(parse("\u{feff}{\"root\":\"C:\\\\x\"}").unwrap().root, "C:\\x");
         assert!(matches!(parse("{nope"), Err(CmdError::Invalid(_))));
     }
@@ -427,6 +427,6 @@ mod tests {
         let bad = file.path().join("sub");
         let p = AppPaths::resolve_with(None, Some(bad), Some(local.path().to_path_buf()));
         assert!(p.home_fallback);
-        assert_eq!(p.home, local.path().join("Kiln"));
+        assert_eq!(p.home, local.path().join("Pilotlight"));
     }
 }

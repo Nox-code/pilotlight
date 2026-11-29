@@ -1,9 +1,9 @@
-//! HTTPS for sites: a local certificate authority Kiln generates (pure Rust, nothing
+//! HTTPS for sites: a local certificate authority Pilotlight generates (pure Rust, nothing
 //! downloaded), trusted for the current Windows user only, plus one certificate per site.
 //!
 //! The CA carries a Name Constraints extension limited to `.<tld>` and `localhost`, so even if its
 //! key leaked it could not be used to impersonate any real website. Files live in
-//! `KILN_HOME\certs`; site certificates sit in a folder named after the CA, so a new CA (new TLD)
+//! `PILOTLIGHT_HOME\certs`; site certificates sit in a folder named after the CA, so a new CA (new TLD)
 //! never reuses certificates signed by the old one.
 
 use std::hash::{Hash, Hasher};
@@ -56,7 +56,7 @@ fn today() -> (i32, u8, u8) {
 /// constraint would reject the new domains); the caller then has to trust the new one.
 pub fn ensure_ca(home: &Path, tld: &str) -> Result<Ca, CmdError> {
     let dir = certs_dir(home);
-    let (crt, key, meta) = (dir.join("kiln-ca.crt"), dir.join("kiln-ca.key"), dir.join("kiln-ca.txt"));
+    let (crt, key, meta) = (dir.join("pilotlight-ca.crt"), dir.join("pilotlight-ca.key"), dir.join("pilotlight-ca.txt"));
     if let Ok(m) = std::fs::read_to_string(&meta) {
         let mut lines = m.lines();
         if let (Some(t), Some(name)) = (lines.next(), lines.next()) {
@@ -68,11 +68,11 @@ pub fn ensure_ca(home: &Path, tld: &str) -> Result<Ca, CmdError> {
     std::fs::create_dir_all(&dir)?;
     let (y, m, d) = today();
     let host = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "this PC".into());
-    let name = format!("Kiln local CA for .{tld} on {host} ({y}-{m:02}-{d:02} {})", std::process::id());
+    let name = format!("Pilotlight local CA for .{tld} on {host} ({y}-{m:02}-{d:02} {})", std::process::id());
     let mut params = CertificateParams::new(Vec::<String>::new()).map_err(err)?;
     let mut dn = DistinguishedName::new();
     dn.push(DnType::CommonName, name.clone());
-    dn.push(DnType::OrganizationName, "Kiln (local development only)");
+    dn.push(DnType::OrganizationName, "Pilotlight (local development only)");
     params.distinguished_name = dn;
     params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
     params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign, KeyUsagePurpose::DigitalSignature];

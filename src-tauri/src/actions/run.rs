@@ -1,6 +1,6 @@
 //! Running actions: where they apply (scope + `when`), placeholder values, and the step runner.
 //!
-//! Kiln decides whether a step worked, not the command: after a step runs, its exit code and
+//! Pilotlight decides whether a step worked, not the command: after a step runs, its exit code and
 //! every `expect` check are evaluated here, and the first failure becomes the step's reason.
 //! A failed step stops the chain unless it has `on_fail = "continue"`; steps whose `only_if`
 //! guards fail are skipped.
@@ -290,7 +290,7 @@ pub fn output_ok(expect: &super::Expect, output: &str, expand: &dyn Fn(&str) -> 
 fn url_status(url: &str) -> Option<u16> {
     let curl = crate::util::win::system_dir().join("curl.exe");
     let mut c = Command::new(curl);
-    // --ssl-no-revoke: Kiln's local CA has no revocation list for Windows to check
+    // --ssl-no-revoke: Pilotlight's local CA has no revocation list for Windows to check
     c.args(["-s", "-o", "NUL", "-w", "%{http_code}", "--max-time", "5", "--ssl-no-revoke", url]).creation_flags(0x0800_0000);
     let out = c.output().ok()?;
     String::from_utf8_lossy(&out.stdout).trim().parse().ok().filter(|c: &u16| *c != 0)
@@ -363,22 +363,22 @@ impl Runner<'_> {
         let timeout = if step.timeout == 0 { DEFAULT_TIMEOUT } else { Duration::from_secs(step.timeout) };
         let wait = if step.expect.wait == 0 { DEFAULT_WAIT } else { step.expect.wait };
         let env = |c: &mut Command| {
-            c.current_dir(&cwd).env("PATH", &ctx.path_var).env("KILN_ROOT", win_path(&state.root())).env("KILN_HOME", win_path(&state.paths.home));
+            c.current_dir(&cwd).env("PATH", &ctx.path_var).env("PILOTLIGHT_ROOT", win_path(&state.root())).env("PILOTLIGHT_HOME", win_path(&state.paths.home));
             if let Some(d) = &ctx.php_dir {
-                c.env("KILN_PHP", win_path(d));
+                c.env("PILOTLIGHT_PHP", win_path(d));
             }
             if let Some(s) = &ctx.site {
-                c.env("KILN_SITE", win_path(&s.path)).env("KILN_SITE_URL", ctx.site_url(s));
+                c.env("PILOTLIGHT_SITE", win_path(&s.path)).env("PILOTLIGHT_SITE_URL", ctx.site_url(s));
             }
             for (k, v) in &ctx.inputs {
-                c.env(format!("KILN_INPUT_{}", k.to_ascii_uppercase()), v);
+                c.env(format!("PILOTLIGHT_INPUT_{}", k.to_ascii_uppercase()), v);
             }
             // the MySQL login from Settings, so mysql.exe and mysqldump.exe need no -p
             let (user, password) = {
                 let p = &state.cfg().prefs;
                 (p.mysql_user.clone(), p.mysql_password.clone())
             };
-            c.env("KILN_MYSQL_USER", user);
+            c.env("PILOTLIGHT_MYSQL_USER", user);
             if !password.is_empty() {
                 c.env("MYSQL_PWD", password);
             }
@@ -624,7 +624,7 @@ mod tests {
 
     #[test]
     fn a_chain_stops_at_the_first_failure_and_skips_guarded_steps() {
-        use crate::config::{AppPaths, KilnJson};
+        use crate::config::{AppPaths, PilotlightJson};
         let root = tempfile::tempdir().unwrap();
         let home = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(root.path().join("bin")).unwrap();
@@ -663,7 +663,7 @@ run = "echo after"
 "#,
         )
         .unwrap();
-        let cfg = KilnJson { root: root.path().to_string_lossy().into_owned(), ..Default::default() };
+        let cfg = PilotlightJson { root: root.path().to_string_lossy().into_owned(), ..Default::default() };
         let state = AppState::new(paths, cfg);
         let lines = Mutex::new(Vec::new());
         let target = Target { site: Some("demo".into()), service: None };
@@ -684,28 +684,28 @@ run = "echo after"
     }
 
     /// Live, CHANGES the site: runs the listed actions on a throwaway site in a scratch sites folder.
-    /// `KILN_LIVE_HOME=<scratch home with services\> KILN_LIVE_SITES=<scratch www> KILN_LIVE_SITE=<name>
-    /// KILN_LIVE_ACTIONS=id,id [KILN_LIVE_MYSQL=1 starts MySQL first] cargo test live_run_actions -- --ignored --nocapture`
+    /// `PILOTLIGHT_LIVE_HOME=<scratch home with services\> PILOTLIGHT_LIVE_SITES=<scratch www> PILOTLIGHT_LIVE_SITE=<name>
+    /// PILOTLIGHT_LIVE_ACTIONS=id,id [PILOTLIGHT_LIVE_MYSQL=1 starts MySQL first] cargo test live_run_actions -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn live_run_actions() {
-        use crate::config::{AppPaths, KilnJson};
-        let home = PathBuf::from(std::env::var("KILN_LIVE_HOME").unwrap());
+        use crate::config::{AppPaths, PilotlightJson};
+        let home = PathBuf::from(std::env::var("PILOTLIGHT_LIVE_HOME").unwrap());
         let paths = AppPaths::from_home(home, false);
-        let mut cfg = KilnJson { root: "C:\\laragon".into(), ..Default::default() };
+        let mut cfg = PilotlightJson { root: "C:\\laragon".into(), ..Default::default() };
         cfg.versions.insert("php".into(), "php-8.4.27-nts-Win32-vs17-x64".into());
         cfg.versions.insert("mysql".into(), "mysql-8.3.0-winx64".into());
-        cfg.prefs.sites_dir = std::env::var("KILN_LIVE_SITES").unwrap();
+        cfg.prefs.sites_dir = std::env::var("PILOTLIGHT_LIVE_SITES").unwrap();
         let state = AppState::new(paths, cfg);
-        if std::env::var("KILN_LIVE_MYSQL").is_ok() {
+        if std::env::var("PILOTLIGHT_LIVE_MYSQL").is_ok() {
             println!("start mysql: {:?}", crate::ops::lifecycle::start(&state, "mysql").map(|s| s.state));
             let t = Instant::now();
             while !matches!(state.supervisor.status("mysql").state, crate::types::ServiceState::Running) && t.elapsed() < Duration::from_secs(60) {
                 std::thread::sleep(Duration::from_millis(200));
             }
         }
-        let site = Target { site: Some(std::env::var("KILN_LIVE_SITE").unwrap()), service: None };
-        for id in std::env::var("KILN_LIVE_ACTIONS").unwrap().split(',') {
+        let site = Target { site: Some(std::env::var("PILOTLIGHT_LIVE_SITE").unwrap()), service: None };
+        for id in std::env::var("PILOTLIGHT_LIVE_ACTIONS").unwrap().split(',') {
             let target = match id {
                 "mysql-backup" => Target { site: None, service: Some("mysql".into()) },
                 "apache-test-config" => Target { site: None, service: Some("apache".into()) },
@@ -728,14 +728,14 @@ run = "echo after"
         let _ = crate::ops::lifecycle::stop(&state, "mysql");
     }
 
-    /// Live, read-only: `KILN_LIVE_HOME=<scratch> cargo test live_actions -- --ignored --nocapture`
+    /// Live, read-only: `PILOTLIGHT_LIVE_HOME=<scratch> cargo test live_actions -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn live_actions() {
-        use crate::config::{AppPaths, KilnJson};
-        let home = PathBuf::from(std::env::var("KILN_LIVE_HOME").unwrap());
+        use crate::config::{AppPaths, PilotlightJson};
+        let home = PathBuf::from(std::env::var("PILOTLIGHT_LIVE_HOME").unwrap());
         let paths = AppPaths::from_home(home, false);
-        let mut cfg = KilnJson { root: "C:\\laragon".into(), ..Default::default() };
+        let mut cfg = PilotlightJson { root: "C:\\laragon".into(), ..Default::default() };
         cfg.versions.insert("php".into(), "php-8.4.27-nts-Win32-vs17-x64".into());
         let state = AppState::new(paths, cfg);
         let site = Target { site: Some("ally".into()), service: None };

@@ -359,7 +359,7 @@ pub fn memcached_release(json: &str) -> Result<Vec<Pkg>, String> {
 
 pub const HEIDISQL_INDEX: &str = "https://api.github.com/repos/HeidiSQL/HeidiSQL/releases/latest";
 
-/// `HeidiSQL_<v>_64_Portable.zip`, unpacked into `bin\heidisql` (Laragon's spot, where Kiln
+/// `HeidiSQL_<v>_64_Portable.zip`, unpacked into `bin\heidisql` (Laragon's spot, where Pilotlight
 /// already looks for it). Portable: its settings stay in that folder.
 pub fn heidisql_release(json: &str) -> Result<Vec<Pkg>, String> {
     let v: Value = serde_json::from_str(json).map_err(|e| format!("HeidiSQL release: {e}"))?;
@@ -390,7 +390,7 @@ pub fn heidisql_release(json: &str) -> Result<Vec<Pkg>, String> {
 
 pub const ADMINER_INDEX: &str = "https://api.github.com/repos/vrana/adminer/releases/latest";
 
-/// `adminer-<v>.php` (every driver, every language), saved as `bin\adminer\adminer.php`; Kiln
+/// `adminer-<v>.php` (every driver, every language), saved as `bin\adminer\adminer.php`; Pilotlight
 /// writes the `index.php` next to it.
 pub fn adminer_release(json: &str) -> Result<Vec<Pkg>, String> {
     let v: Value = serde_json::from_str(json).map_err(|e| format!("Adminer release: {e}"))?;
@@ -541,7 +541,7 @@ pub fn postgres_releases(json: &str) -> Result<Vec<Pkg>, String> {
                 size: None,
                 recommended: false,
                 layout: Layout::Pick(vec!["bin".into(), "lib".into(), "share".into()]),
-                note: Some(if minor == "0" { "EnterpriseDB build; a new major, just released".into() } else { "EnterpriseDB build; Kiln keeps the server and its command-line tools".into() }),
+                note: Some(if minor == "0" { "EnterpriseDB build; a new major, just released".into() } else { "EnterpriseDB build; Pilotlight keeps the server and its command-line tools".into() }),
                 extra: None,
                 version,
             }

@@ -1,8 +1,8 @@
 // Every view renders without page errors, in the order of the navigation.
 import assert from 'node:assert/strict';
-import { noPageErrors, useKiln } from '../lib/test.mjs';
+import { noPageErrors, usePilotlight } from '../lib/test.mjs';
 
-const { step } = useKiln('views');
+const { step } = usePilotlight('views');
 
 const VIEWS = ['Dashboard', 'Sites', 'Databases', 'Mail', 'Actions', 'Schedules', 'Monitor', 'Logs', 'PHP', 'Setup', 'Settings'];
 

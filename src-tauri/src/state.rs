@@ -1,10 +1,10 @@
-//! Shared application state: paths, kiln.json, the supervisor, the cached manifest entries and
+//! Shared application state: paths, pilotlight.json, the supervisor, the cached manifest entries and
 //! the operation lock.
 
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use crate::config::{self, AppPaths, KilnJson};
+use crate::config::{self, AppPaths, PilotlightJson};
 use crate::error::{CmdError, CmdResult};
 use crate::services::manifest::{self, ResolvedService, ServiceEntry};
 use crate::services::php_pool;
@@ -13,7 +13,7 @@ use crate::types::Mode;
 
 pub struct AppState {
     pub paths: AppPaths,
-    pub config: RwLock<KilnJson>,
+    pub config: RwLock<PilotlightJson>,
     pub supervisor: Supervisor,
     /// Held by switch_php, nuke, `*_all` and set_root; taken with `try_lock` (busy otherwise).
     pub op: Mutex<()>,
@@ -32,17 +32,17 @@ fn write<T>(l: &RwLock<T>) -> RwLockWriteGuard<'_, T> {
 }
 
 impl AppState {
-    pub fn new(paths: AppPaths, cfg: KilnJson) -> Self {
+    pub fn new(paths: AppPaths, cfg: PilotlightJson) -> Self {
         let state = AppState { paths, config: RwLock::new(cfg), supervisor: Supervisor::new(), op: Mutex::new(()), scheduler: Default::default(), entries: RwLock::new(Vec::new()) };
         state.reload();
         state
     }
 
-    pub fn cfg(&self) -> KilnJson {
+    pub fn cfg(&self) -> PilotlightJson {
         read(&self.config).clone()
     }
 
-    pub fn cfg_mut(&self) -> RwLockWriteGuard<'_, KilnJson> {
+    pub fn cfg_mut(&self) -> RwLockWriteGuard<'_, PilotlightJson> {
         write(&self.config)
     }
 
