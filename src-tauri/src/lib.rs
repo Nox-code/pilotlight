@@ -22,6 +22,7 @@ pub mod state;
 pub mod themes;
 pub mod tray;
 pub mod types;
+pub mod updater;
 pub mod util;
 pub mod winsvc;
 
@@ -55,24 +56,29 @@ pub fn quit_app(app: &tauri::AppHandle) {
     }
     let app = app.clone();
     let _ = std::thread::Builder::new().name("pilotlight-quit".into()).spawn(move || {
-        let state = app.state::<AppState>();
-        state.scheduler.shut_down(&schedule::dir(&state));
-        ops::share::stop_all(&state);
-        let prefs = state.cfg().prefs;
-        // with keepServicesOnExit the jobs no longer kill on close: services outlive Pilotlight and the
-        // next Pilotlight adopts them, so there is nothing to stop here
-        if !prefs.keep_services_on_exit {
-            if prefs.kill_stack_on_quit {
-                if let Err(e) = ops::nuke::run(&state, false) {
-                    eprintln!("pilotlight: kill stack on quit: {e}");
-                }
-            } else {
-                let listeners = crate::ports::listeners();
-                state.supervisor.stop_everything(&state.resolved(), &|p| listeners.get(&p).copied());
-            }
-        }
+        prepare_exit(&app.state::<AppState>());
         app.exit(0);
     });
+}
+
+/// What quitting does before the process ends, also run before an update's installer takes over:
+/// stops schedules and shares, then stops the services the way the quit preferences say.
+pub(crate) fn prepare_exit(state: &AppState) {
+    state.scheduler.shut_down(&schedule::dir(state));
+    ops::share::stop_all(state);
+    let prefs = state.cfg().prefs;
+    // with keepServicesOnExit the jobs no longer kill on close: services outlive Pilotlight and the
+    // next Pilotlight adopts them, so there is nothing to stop here
+    if !prefs.keep_services_on_exit {
+        if prefs.kill_stack_on_quit {
+            if let Err(e) = ops::nuke::run(state, false) {
+                eprintln!("pilotlight: kill stack on quit: {e}");
+            }
+        } else {
+            let listeners = crate::ports::listeners();
+            state.supervisor.stop_everything(&state.resolved(), &|p| listeners.get(&p).copied());
+        }
+    }
 }
 
 /// The first time the window hides to the tray, says so in a Windows notification. Recorded in
@@ -190,6 +196,7 @@ pub fn run() {
     }
     builder
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let paths = AppPaths::resolve();
             // a sandboxed first run must not pick up the machine's real Laragon
@@ -287,6 +294,8 @@ pub fn run() {
             commands::run_script,
             commands::open_path,
             commands::open_project_page,
+            updater::check_update,
+            updater::install_update,
             commands::stop_os_service,
             commands::list_sites,
             commands::apply_sites,

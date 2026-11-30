@@ -185,6 +185,9 @@ pub struct Prefs {
     /// `PHP_FCGI_MAX_REQUESTS` for those processes: each exits after this many requests and
     /// Pilotlight starts a fresh one (0 = never). Changed only through `set_php_pool`.
     pub php_max_requests: u32,
+    /// Look for a newer Pilotlight on GitHub a few seconds after start-up and then daily, and offer it
+    /// in a banner. Installing always waits for a click.
+    pub check_for_updates: bool,
 }
 
 /// Upper bound for [`Prefs::notify_history`].
@@ -213,6 +216,7 @@ impl Default for Prefs {
             ngrok_authtoken: String::new(),
             php_processes: crate::services::php_pool::DEFAULT_PROCESSES,
             php_max_requests: 0,
+            check_for_updates: true,
         }
     }
 }

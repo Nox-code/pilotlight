@@ -124,7 +124,7 @@ export class Pilotlight {
   /**
    * Builds (unless `build: false`), starts Vite if needed, makes a scratch home and launches Pilotlight.
    * Options: name (folder under WORK), empty (first-run home), prefs, versions, build, home
-   * (an existing home to reuse), keep (leave the home on close).
+   * (an existing home to reuse), keep (leave the home on close), env (extra environment variables).
    */
   static async boot(opts = {}) {
     const name = opts.name ?? `run-${Date.now()}`;
@@ -145,6 +145,7 @@ export class Pilotlight {
         PILOTLIGHT_HOME: home,
         PILOTLIGHT_SANDBOX: launches,
         WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+        ...opts.env,
       },
     });
     child.unref();

@@ -1,7 +1,8 @@
 name: Release
 
-# Pushing a tag like v0.37.0 builds the Windows installer and attaches it to a draft release.
-# Check the draft on GitHub, then publish it.
+# Pushing a tag like v0.37.0 builds the Windows installer, signs it for in-app updates, and attaches
+# it to a draft release with latest.json. Check the draft on GitHub, then publish it: installed copies
+# only see a release once it's published.
 on:
   push:
     tags: ['v*']
@@ -40,7 +41,12 @@ jobs:
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Signs the installer for in-app updates (the public key is in tauri.conf.json)
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
+          # also builds the .sig and uploads latest.json, which installed copies check for updates
+          args: --config src-tauri/tauri.release.conf.json
           tagName: ${{ github.ref_name }}
           releaseName: Pilotlight ${{ github.ref_name }}
           releaseBody: ${{ steps.notes.outputs.body }}
