@@ -176,7 +176,10 @@ mod tests {
         assert!(!r.timed_out);
         assert!(r.output.contains(&format!("root={}", root.path().display())), "{}", r.output);
         assert!(r.output.contains(&format!("php={}", php.display())), "{}", r.output);
-        assert!(r.output.contains(&format!("cwd={}", root.path().display())), "{}", r.output);
+        // PowerShell reports the long path, while TEMP may be an 8.3 short path (C:\Users\RUNNER~1 on CI),
+        // so compare the folders themselves rather than their spelling.
+        let cwd = r.output.lines().find_map(|l| l.trim().strip_prefix("cwd=")).expect("cwd line");
+        assert_eq!(std::fs::canonicalize(cwd).unwrap(), std::fs::canonicalize(root.path()).unwrap(), "{}", r.output);
         assert_eq!(PathBuf::from(&r.log_path), logs.path().join("scripts").join("probe.log"));
         assert!(std::fs::read_to_string(&r.log_path).unwrap().contains("root="));
     }
