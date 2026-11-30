@@ -75,7 +75,7 @@ pub fn remove_under(path: &str, dirs: &[PathBuf]) -> PathEdit {
 pub(crate) mod tests {
     use super::*;
 
-    /// Modelled on the real HKCU Path of the dev machine (see docs/laragon-layout.md).
+    /// A typical Laragon user Path: Laragon's own folders, two PHP versions and an unexpanded variable.
     pub const FIXTURE: &str = concat!(
         "C:\\laragon\\bin\\php\\php-8.4.8-nts-Win32-vs17-x64;",
         "C:\\laragon\\bin;",

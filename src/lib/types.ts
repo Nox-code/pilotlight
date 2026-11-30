@@ -1,5 +1,4 @@
-// Mirrors src-tauri/src/types.rs and error.rs exactly (docs/plan.md section 4,
-// with the section 0 standalone/Laragon-adapter and PORTABLE amendments applied).
+// Mirrors src-tauri/src/types.rs and error.rs exactly: change both together.
 
 export type ServiceState = 'stopped' | 'starting' | 'running' | 'stopping' | 'crashed' | 'external';
 export type HealthKind = 'tcp' | 'http' | 'process';

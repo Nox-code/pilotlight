@@ -58,6 +58,10 @@ Checks: `cargo test --manifest-path src-tauri/Cargo.toml` and `pnpm check`. The 
 
 Bug reports, fixes and ideas are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request: it explains the checks and how to keep tests away from your real machine. Ask questions in [Discussions](../../discussions), and report security problems privately as described in [SECURITY.md](SECURITY.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
+## Built with AI
+
+I build Pilotlight with the help of [Claude](https://claude.ai), Anthropic's AI assistant, and will keep doing so. Much of the code, tests and documentation was written with Claude. I review and test every change, and I'm responsible for what ships. AI-assisted contributions are welcome on the same terms as any other: understand the change, test it, and follow [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
 Pilotlight is free software under the [GNU General Public License v3.0](LICENSE). You can use, change and share it, including commercially. Anyone who distributes Pilotlight, or a version they've changed, must make the complete source available under the same license.

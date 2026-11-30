@@ -1,4 +1,4 @@
-//! Pilotlight backend (see docs/plan.md).
+//! Pilotlight's backend: the Tauri commands, service control and the operations behind each page.
 
 pub mod actions;
 pub mod commands;
