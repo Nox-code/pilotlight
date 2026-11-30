@@ -125,9 +125,14 @@ function scrubPage(rules) {
 }
 const SCRUB_JS = `(${scrubPage.toString()})(${JSON.stringify(RULES)})`;
 
-/** A user-facing path or name the scrub missed, if any (checked after scrubbing). */
+/** A user-facing path or name the scrub missed, if any (checked after scrubbing). Covers what a
+ *  screenshot can show besides text: input values and placeholders, which innerText leaves out. */
 async function leak(k) {
-  const text = await k.eval('document.body.innerText');
+  const text = await k.eval(`[
+    document.body.innerText,
+    ...[...document.querySelectorAll('input, textarea')].flatMap((el) => [el.value, el.placeholder]),
+    ...[...document.querySelectorAll('[title]')].map((el) => el.title),
+  ].join('\\n')`);
   return [user, os.hostname(), 'pilotlight-e2e', 'pilotlight-live-tpl', 'OneDrive'].find((w) => text.toLowerCase().includes(w.toLowerCase()));
 }
 
