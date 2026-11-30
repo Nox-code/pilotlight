@@ -153,3 +153,15 @@ step('The Project links open Pilotlight’s GitHub pages', async (k) => {
   ]);
   await noPageErrors(k, 'Help');
 });
+
+step('A web link in a guide opens in the browser', async (k) => {
+  await k.go('Help');
+  await k.click('Mail', { within: 'nav[aria-label="Guides"]' });
+  await k.waitFor(() => `document.querySelector('[data-doc-page]')?.dataset.docPage === 'mail'`);
+  const before = k.launches().length;
+  await k.click('Mailpit', { within: 'article' });
+  for (let i = 0; i < 50 && k.launches().length === before; i++) await new Promise((r) => setTimeout(r, 100));
+  const urls = k.launches().slice(before).map((l) => l.args.at(-1));
+  assert.deepEqual(urls, ['https://mailpit.axllent.org']);
+  await noPageErrors(k, 'Help');
+});

@@ -294,6 +294,7 @@ pub fn run() {
             commands::run_script,
             commands::open_path,
             commands::open_project_page,
+            commands::open_doc_link,
             updater::check_update,
             updater::install_update,
             commands::stop_os_service,
