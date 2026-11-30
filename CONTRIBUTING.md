@@ -37,6 +37,9 @@ cargo test --manifest-path src-tauri/Cargo.toml
 For changes to the UI or to how services start, also run the end-to-end suite, `pnpm e2e`. It runs the real app
 against a scratch stack. Build that stack once with `pnpm e2e:setup` (see [`e2e/README.md`](e2e/README.md)).
 
+The Rust code was reformatted in one go by #12. To have `git blame` skip that commit locally, run
+`git config blame.ignoreRevsFile .git-blame-ignore-revs` once. GitHub's blame view already skips it.
+
 ## Keep tests away from your real machine
 
 Pilotlight manages real services, the hosts file, certificates and the user Path. Tests must never touch the
