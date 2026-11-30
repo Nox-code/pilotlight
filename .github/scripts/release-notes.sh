@@ -25,6 +25,10 @@ fi
 cat <<EOF
 ## Install
 
+**Already on Pilotlight 0.38.0 or later?** Pilotlight offers this update itself: choose **Install and restart** in the banner, or **Settings → Updates → Check for updates**.
+
+Otherwise:
+
 1. Download **\`Pilotlight_${version}_x64-setup.exe\`** below and run it. It installs for your user only, without administrator rights.
 2. The installer isn't code-signed yet, so Windows SmartScreen may say it "protected your PC". Choose **More info**, then **Run anyway**.
 3. New to Pilotlight? Follow [Getting started](https://github.com/$repo/blob/$tag/docs/getting-started.md).
