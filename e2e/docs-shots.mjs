@@ -108,7 +108,7 @@ const RULES = SCRUB.flatMap(([from, to]) => [
   [from.replaceAll('\\', '/'), to.replaceAll('\\', '/')],
 ]);
 
-/** Runs in the page: rewrites text nodes, input values and titles by `rules`. */
+/** Runs in the page: rewrites text nodes, input values, titles and placeholders by `rules`. */
 function scrubPage(rules) {
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const res = rules.map(([f, t]) => [new RegExp(esc(f), 'gi'), t]);
@@ -120,6 +120,7 @@ function scrubPage(rules) {
   }
   for (const el of document.querySelectorAll('input, textarea')) if (el.value) el.value = fix(el.value);
   for (const el of document.querySelectorAll('[title]')) el.title = fix(el.title);
+  for (const el of document.querySelectorAll('[placeholder]')) el.placeholder = fix(el.placeholder);
   return true;
 }
 const SCRUB_JS = `(${scrubPage.toString()})(${JSON.stringify(RULES)})`;
