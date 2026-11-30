@@ -27,6 +27,11 @@ The folder that holds the stack. **Save root** checks the folder and says which 
 - **Notify me when a service crashes:** a Windows notification while Pilotlight is hidden. Inside Pilotlight you always get a message.
 - **Keep the last N notifications:** every message is kept under the bell in the top bar, so you can read and copy errors later.
 
+## Updates
+
+- **Check for updates automatically:** a few seconds after Pilotlight opens, then once a day. When a newer version is out, a banner at the top of every page offers it. Pilotlight never installs anything without a click. See [Updating](reference.md#updating).
+- **Check for updates:** checks now, and brings the banner back if you dismissed it.
+
 ## Closing Pilotlight
 
 - **When you close the window:** keep running in the tray, or quit.

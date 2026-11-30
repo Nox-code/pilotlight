@@ -81,6 +81,8 @@ export interface Prefs {
   phpProcesses: number;
   /** PHP_FCGI_MAX_REQUESTS for them (0 = never); set through `setPhpPool`. */
   phpMaxRequests: number;
+  /** Look for a newer Pilotlight a few seconds after start-up and then daily. */
+  checkForUpdates: boolean;
 }
 
 export type WebServer = 'apache' | 'nginx';
@@ -1038,4 +1040,18 @@ export interface ApacheModule {
 export interface ApacheModules {
   file: ConfigFile;
   modules: ApacheModule[];
+}
+
+/** A newer Pilotlight than the running one (`check_update`). */
+export interface UpdateInfo {
+  version: string;
+  current: string;
+  /** The GitHub release's notes. */
+  notes: string | null;
+}
+
+/** `update://progress` while an update downloads. */
+export interface UpdateProgress {
+  downloaded: number;
+  total: number | null;
 }

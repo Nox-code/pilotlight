@@ -73,6 +73,8 @@ import type {
   SchedulePreset,
   SchedulesState,
   ScheduleWhen,
+  UpdateInfo,
+  UpdateProgress,
   WhenPreview,
 } from './types';
 
@@ -211,6 +213,10 @@ export const api = {
   openPath: (target: string) => invoke<null>('open_path', { target }),
   /** Pilotlight's own GitHub pages, in the browser (fixed URLs, see `open_project_page`). */
   openProjectPage: (page: 'home' | 'releases' | 'newIssue') => invoke<null>('open_project_page', { page }),
+  /** The newer Pilotlight on GitHub, if any (see `updater.rs`). */
+  checkUpdate: () => invoke<UpdateInfo | null>('check_update'),
+  /** Downloads, verifies and installs `version`; on success Pilotlight closes and reopens. */
+  installUpdate: (version: string) => invoke<null>('install_update', { version }),
   stopOsService: (name: string) => invoke<null>('stop_os_service', { name }),
   setupState: () => invoke<SetupState>('setup_state'),
   createRoot: (root: string) => invoke<AppConfig>('create_root', { root }),
@@ -238,6 +244,8 @@ export const api = {
 };
 
 export const on = {
+  updateProgress: (cb: (p: UpdateProgress) => void): Promise<UnlistenFn> =>
+    listen<UpdateProgress>('update://progress', (e) => cb(e.payload)),
   monitorTick: (cb: (p: MonitorTick) => void): Promise<UnlistenFn> =>
     listen<MonitorTick>('monitor://tick', (e) => cb(e.payload)),
   servicesChanged: (cb: (p: ServiceStatus[]) => void): Promise<UnlistenFn> =>

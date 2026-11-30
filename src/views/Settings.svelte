@@ -8,6 +8,7 @@
   import { services } from '../lib/stores/services.svelte';
   import { sites } from '../lib/stores/sites.svelte';
   import { toasts } from '../lib/stores/toasts.svelte';
+  import { updates } from '../lib/stores/updates.svelte';
   import { applyTheme, themes, themeStyle } from '../lib/themes.svelte';
   import type { AppConfig, Prefs } from '../lib/types';
 
@@ -80,6 +81,7 @@
     savingPrefs = true;
     try {
       config = await api.setPrefs(next);
+      updates.applyPrefs(config.prefs);
     } catch (e) {
       if (config) config.prefs = before;
       applyTheme(themes.find(before.theme));
@@ -88,6 +90,19 @@
       savingPrefs = false;
     }
   }
+
+  async function checkNow() {
+    const found = await updates.check();
+    if (found) updates.dismissed = null; // asked for it: show the banner again
+  }
+
+  const updateLine = $derived.by(() => {
+    if (updates.checking) return '';
+    if (updates.error) return `Couldn't check: ${updates.error}`;
+    if (updates.available) return `Pilotlight ${updates.available.version} is available. Install it from the banner at the top.`;
+    if (updates.lastChecked) return `You have the latest version. Checked at ${updates.lastChecked.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
+    return '';
+  });
 
   const current = $derived(config ? themes.find(config.prefs.theme) : null);
 
@@ -359,6 +374,33 @@
           </span>
         </label>
       </fieldset>
+    </section>
+
+    <section aria-labelledby="updates-h">
+      <h2 id="updates-h" class="mb-2 text-lg">Updates</h2>
+      <div class="flex flex-col gap-2 rounded-panel border border-line bg-card p-4">
+        <label class="flex items-start gap-2.5 py-1">
+          <input
+            type="checkbox"
+            class="mt-1 size-4 accent-accent"
+            disabled={savingPrefs}
+            checked={config.prefs.checkForUpdates}
+            onchange={(e) => savePrefs({ checkForUpdates: e.currentTarget.checked })}
+          />
+          <span>
+            Check for updates automatically
+            <span class="block text-xs text-faint">
+              A few seconds after Pilotlight opens, then once a day. Pilotlight always asks before installing.
+            </span>
+          </span>
+        </label>
+        <div class="flex items-center gap-3">
+          <Button size="sm" icon="download" disabled={updates.checking || updates.installing} onclick={checkNow}>
+            {updates.checking ? 'Checking…' : 'Check for updates'}
+          </Button>
+          <span class="text-sm {updates.error ? 'text-danger' : 'text-muted'}" aria-live="polite">{updateLine}</span>
+        </div>
+      </div>
     </section>
 
     <section aria-labelledby="behaviour-h">

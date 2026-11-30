@@ -77,6 +77,16 @@ Only one Pilotlight runs at a time. Starting it again brings the open window to 
 
 ## Updating
 
+When a newer version is published, Pilotlight shows a banner: **Pilotlight 0.38.0 is available**. **What's new** opens the release notes on GitHub. **Install and restart** downloads the update, checks its signature, and closes Pilotlight while the installer runs. A few seconds later, the new version opens.
+
+Running services are handled the way quitting handles them. If **Settings → Closing Pilotlight** is set to **Leave them running**, they keep going and the new version takes them back over. Otherwise they're stopped first.
+
+If the download or the signature check fails, nothing is installed and Pilotlight keeps running. The banner says what went wrong. You can try again, or download the installer from the [releases page](https://github.com/Nox-code/pilotlight/releases).
+
+To check by hand, or to turn the automatic check off, see [Settings → Updates](settings.md#updates). Versions before 0.38.0 can't update themselves: install 0.38.0 once by hand.
+
+### Installing by hand
+
 Run the new version's installer. It finds the existing install and keeps your settings and data. It asks whether to uninstall the old version first; either answer is fine.
 
 Keep the folder it suggests. Pilotlight keeps its settings next to `pilotlight.exe`, so if you choose a different folder, the installer offers to use the existing one instead. If you decline, Pilotlight starts with empty settings, and the old ones stay in the old folder.

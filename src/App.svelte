@@ -10,6 +10,7 @@
   import PhpSwitchDialog from './lib/components/PhpSwitchDialog.svelte';
   import ScheduleEditor from './lib/components/ScheduleEditor.svelte';
   import Toasts from './lib/components/Toasts.svelte';
+  import UpdateBanner from './lib/components/UpdateBanner.svelte';
   import { api, on } from './lib/api';
   import { themes } from './lib/themes.svelte';
   import CommandPalette from './lib/palette/CommandPalette.svelte';
@@ -19,6 +20,7 @@
   import { schedules } from './lib/stores/schedules.svelte';
   import { profiles } from './lib/stores/profiles.svelte';
   import { services } from './lib/stores/services.svelte';
+  import { updates } from './lib/stores/updates.svelte';
   import Actions from './views/Actions.svelte';
   import Dashboard from './views/Dashboard.svelte';
   import Databases from './views/Databases.svelte';
@@ -69,6 +71,7 @@
       (c) => {
         void themes.apply(c.prefs.theme).catch(() => {});
         toasts.setLimit(c.prefs.notifyHistory);
+        updates.applyPrefs(c.prefs);
         if (!c.rootValid) nav.go('setup');
       },
       () => {},
@@ -190,6 +193,7 @@
     </header>
 
     <main class="min-h-0 flex-1 overflow-auto p-6">
+      {#if updates.showBanner}<div class="mb-5"><UpdateBanner /></div>{/if}
       {#if nav.view === 'dashboard'}
         <Dashboard />
       {:else if nav.view === 'sites'}
