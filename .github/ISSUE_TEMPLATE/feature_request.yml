@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest something Pilotlight should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The task or problem, rather than the solution. "I switch PHP versions per project and keep forgetting which one…"
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: How you picture it working in Pilotlight.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: How do you do it today?
+      description: Workarounds, or how another tool handles it.

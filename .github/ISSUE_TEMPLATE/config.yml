@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/Nox-code/pilotlight/discussions
+    about: Ask how to do something, or talk through an idea before opening an issue.
+  - name: User guide
+    url: https://github.com/Nox-code/pilotlight/blob/main/docs/README.md
+    about: Getting started, sites, databases, PHP, troubleshooting.
+  - name: Security vulnerability
+    url: https://github.com/Nox-code/pilotlight/security/advisories/new
+    about: Report security problems privately, not as an issue.

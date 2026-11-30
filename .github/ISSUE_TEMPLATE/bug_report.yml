@@ -1,0 +1,64 @@
+name: Bug report
+description: Something in Pilotlight doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. Check [Troubleshooting](https://github.com/Nox-code/pilotlight/blob/main/docs/troubleshooting.md) first, it may already have the fix.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Sites
+        2. Click Apply
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Pilotlight version
+      description: In Windows Settings → Apps → Installed apps, or in the installer's file name.
+      placeholder: 0.36.0
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of Pilotlight?
+      multiple: true
+      options:
+        - Dashboard / services
+        - Sites / vhosts / HTTPS
+        - New project
+        - Databases
+        - PHP
+        - Setup / installers
+        - Config editor
+        - Actions / schedules
+        - Sharing (tunnels)
+        - Mail
+        - Settings / tray
+        - Something else
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The relevant lines from `pilotlight.log` in your Pilotlight home folder. Check them for anything private first.
+      render: text

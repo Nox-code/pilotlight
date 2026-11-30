@@ -2,6 +2,8 @@
 name = "pilotlight"
 version = "0.36.0"
 description = "Local PHP dev stack manager"
+license = "GPL-3.0-only"
+repository = "https://github.com/Nox-code/pilotlight"
 edition = "2021"
 
 [lib]

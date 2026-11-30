@@ -2,6 +2,8 @@
   "name": "pilotlight",
   "private": true,
   "version": "0.36.0",
+  "license": "GPL-3.0-only",
+  "repository": "github:Nox-code/pilotlight",
   "type": "module",
   "scripts": {
     "dev": "vite",
