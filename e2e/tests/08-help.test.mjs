@@ -138,3 +138,18 @@ step('The checklist ticks itself off', async (k) => {
   await k.waitFor(() => `!document.querySelector('[data-checklist]')`);
   await noPageErrors(k, 'Dashboard');
 });
+
+step('The Project links open Pilotlight’s GitHub pages', async (k) => {
+  await k.go('Help');
+  const before = k.launches().length;
+  await k.click('Pilotlight on GitHub');
+  await k.click('Releases and changes');
+  await k.click('Report a problem');
+  const urls = k.launches().slice(before).map((l) => l.args.at(-1));
+  assert.deepEqual(urls, [
+    'https://github.com/Nox-code/pilotlight',
+    'https://github.com/Nox-code/pilotlight/releases',
+    'https://github.com/Nox-code/pilotlight/issues/new/choose',
+  ]);
+  await noPageErrors(k, 'Help');
+});

@@ -75,11 +75,20 @@ health = "tcp"
 
 Only one Pilotlight runs at a time. Starting it again brings the open window to the front.
 
+## Updating
+
+Run the new version's installer. It finds the existing install and keeps your settings and data. It asks whether to uninstall the old version first; either answer is fine.
+
+Keep the folder it suggests. Pilotlight keeps its settings next to `pilotlight.exe`, so if you choose a different folder, the installer offers to use the existing one instead. If you decline, Pilotlight starts with empty settings, and the old ones stay in the old folder.
+
 ## Uninstalling
 
-Use **Installed apps** in Windows Settings. The uninstaller removes the app; your stack, sites and home folder stay. To remove everything else:
+Use **Installed apps** in Windows Settings. The uninstaller removes the app, its Start menu entry and its sign-in entry. Your stack folder and sites are never touched.
 
-1. **Settings → Startup and alerts:** turn off **Start Pilotlight when I sign in**.
-2. **Sites → HTTPS → Remove certificate** takes Pilotlight's certificate authority out of Windows.
-3. Pilotlight's site names are in the hosts file (`C:\Windows\System32\drivers\etc\hosts`), between `# pilotlight begin` and `# pilotlight end`. Delete that block in an editor run as administrator.
-4. Delete `%LOCALAPPDATA%\Pilotlight` and the stack folder.
+Tick **Delete the application data** to also remove Pilotlight's settings, logs, service definitions and certificates from its home folder. Database backups in `backups\` are kept, and the uninstaller tells you where they are.
+
+To remove everything else:
+
+1. **Before uninstalling**, use **Sites → HTTPS → Remove certificate** to take Pilotlight's certificate authority out of Windows.
+2. Pilotlight's site names are in the hosts file (`C:\Windows\System32\drivers\etc\hosts`), between `# pilotlight begin` and `# pilotlight end`. Delete that block in an editor run as administrator.
+3. Delete the `backups` folder and the stack folder once you no longer need them.
