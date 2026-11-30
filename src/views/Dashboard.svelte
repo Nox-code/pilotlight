@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import { api } from '../lib/api';
   import Banner from '../lib/components/Banner.svelte';
+  import Checklist from '../lib/components/Checklist.svelte';
+  import { checklist } from '../lib/help/checklist.svelte';
   import EmptyState from '../lib/components/EmptyState.svelte';
   import StoppedRow from '../lib/components/StoppedRow.svelte';
   import StackBar from '../lib/components/StackBar.svelte';
@@ -28,6 +30,10 @@
 </script>
 
 <div class="flex flex-col gap-4">
+  {#if !checklist.dismissed && !checklist.complete}
+    <Checklist dismissible />
+  {/if}
+
   {#if laragonRunning}
     <Banner tone="warn" title="Laragon is running">
       Close Laragon before starting services from Pilotlight, so the two don't fight over the same ports.

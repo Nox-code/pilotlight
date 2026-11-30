@@ -5,5 +5,5 @@ src-tauri/gen/
 *.log
 .vite/
 .pilotlight-home/
-docs/
+notes/
 e2e/out/

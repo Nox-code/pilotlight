@@ -31,6 +31,8 @@
   import Settings from './views/Settings.svelte';
   import Setup from './views/Setup.svelte';
   import Sites from './views/Sites.svelte';
+  import Help from './views/Help.svelte';
+  import { VIEW_DOC } from './lib/help/docs';
   import { errorMessage } from './lib/api';
   import { toasts } from './lib/stores/toasts.svelte';
 
@@ -47,6 +49,7 @@
     { view: 'config', label: 'Config', icon: 'file' },
     { view: 'setup', label: 'Setup', icon: 'download' },
     { view: 'settings', label: 'Settings', icon: 'settings' },
+    { view: 'help', label: 'Help', icon: 'help' },
   ];
   /** Any service running (Pilotlight's or adopted): lights the logo. */
   const anyRunning = $derived(services.statuses.some((s) => s.state === 'running' || s.state === 'external'));
@@ -151,6 +154,17 @@
           Terminal
         </Button>
         <Button variant="ghost" icon="search" onclick={() => nav.togglePalette()}>Commands</Button>
+        {#if nav.view !== 'help'}
+          <button
+            type="button"
+            class="flex size-9 items-center justify-center rounded-ctl text-muted transition-colors duration-150 hover:bg-card-hi hover:text-fg"
+            title="Help for this page"
+            aria-label="Help for the {title} page"
+            onclick={() => nav.openHelp(VIEW_DOC[nav.view])}
+          >
+            <Icon name="help" size={17} />
+          </button>
+        {/if}
         <button
           type="button"
           class="relative flex size-9 items-center justify-center rounded-ctl text-muted transition-colors duration-150 hover:bg-card-hi hover:text-fg {toasts.panelOpen
@@ -198,6 +212,8 @@
         <Config />
       {:else if nav.view === 'setup'}
         <Setup />
+      {:else if nav.view === 'help'}
+        <Help />
       {:else}
         <Settings />
       {/if}

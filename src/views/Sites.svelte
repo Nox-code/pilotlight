@@ -18,6 +18,13 @@
   let filter = $state('');
   let openProcs = $state<string | null>(null);
   let newSite = $state(false);
+  // "New site" from elsewhere (the checklist, a Help "Try it" link)
+  $effect(() => {
+    if (nav.intent === 'new-site') {
+      nav.intent = null;
+      newSite = true;
+    }
+  });
   const runningProcs = (s: Site) =>
     s.procs.filter((p) => ['running', 'starting'].includes(services.statusOf(p.key)?.state ?? 'stopped')).length;
 

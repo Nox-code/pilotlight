@@ -9,6 +9,8 @@ import { sites } from '../stores/sites.svelte';
 import { stack } from '../stores/stack.svelte';
 import { toasts } from '../stores/toasts.svelte';
 import { actions as actionRunner } from '../stores/actions.svelte';
+import { checklist } from '../help/checklist.svelte';
+import { searchEntries, VIEW_DOC } from '../help/docs';
 import type { ActionOffer, AppConfig, ScriptInfo } from '../types';
 
 export interface Action {
@@ -18,6 +20,8 @@ export interface Action {
   hint?: string;
   /** Shown dimmed and ignored when run. */
   disabled?: boolean;
+  /** More text to match on (a help section's body), ranked below matches on the label. */
+  keywords?: string;
   run: () => void | Promise<void>;
 }
 
@@ -42,6 +46,7 @@ const VIEWS: { view: View; label: string }[] = [
   { view: 'config', label: 'Config files' },
   { view: 'setup', label: 'Setup' },
   { view: 'settings', label: 'Settings' },
+  { view: 'help', label: 'Help' },
 ];
 
 async function open(target: string): Promise<void> {
@@ -59,6 +64,10 @@ export function buildActions(ctx: ActionContext = { config: null, scripts: [] })
     out.push({ id: `view:${v.view}`, label: `Go to ${v.label}`, group: 'Navigate', run: () => nav.go(v.view) });
   }
   out.push({ id: 'notifications', label: 'Show notifications', group: 'Navigate', run: () => toasts.open() });
+  if (nav.view !== 'help') {
+    out.push({ id: 'help:this', label: 'Help for this page', group: 'Help', run: () => nav.openHelp(VIEW_DOC[nav.view]) });
+  }
+  out.push({ id: 'help:checklist', label: 'Show the getting-started checklist', group: 'Help', run: () => (checklist.restore(), nav.go('dashboard')) });
 
   const busy = stack.busy;
   const laragonRunning = monitor.latest?.laragonRunning ?? false;
@@ -191,6 +200,10 @@ export function buildActions(ctx: ActionContext = { config: null, scripts: [] })
     });
   }
 
+  // Help topics last, so actions win a tie: every guide and each of its sections.
+  for (const e of searchEntries()) {
+    out.push({ id: `doc:${e.slug}#${e.anchor ?? ''}`, label: e.label, group: 'Help', keywords: e.text, run: () => nav.openHelp(e.slug, e.anchor) });
+  }
   return out;
 }
 
@@ -213,7 +226,17 @@ export function matchScore(text: string, query: string): number | null {
 
 export function filterActions(actions: Action[], query: string): Action[] {
   const scored: { a: Action; score: number; i: number }[] = [];
+  const q = query.trim().toLowerCase();
   actions.forEach((a, i) => {
+    // Help topics: hidden until you type, plain substring matches only, and after the commands
+    // that match the same way (a guide titled "PHP" must not push "Go to PHP" down)
+    if (a.group === 'Help' && a.id.startsWith('doc:')) {
+      if (q === '') return;
+      const at = a.label.toLowerCase().indexOf(q);
+      if (at >= 0) scored.push({ a, score: 500 + at, i });
+      else if (a.keywords?.includes(q)) scored.push({ a, score: 800, i });
+      return;
+    }
     const score = matchScore(`${a.label} ${a.group}`, query);
     if (score !== null) scored.push({ a, score, i });
   });

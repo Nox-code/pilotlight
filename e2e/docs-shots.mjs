@@ -1,0 +1,261 @@
+// Screenshots for the user guide: `pnpm docs:shots [name ...]`.
+//
+// Boots the sandboxed app (default theme, 1240x800 window) on a demo stack whose site folders have
+// friendly names, takes each shot below and saves it as docs/images/<name>.webp. The demo stack
+// lives in <PILOTLIGHT_E2E_WORK>\docs-stack: `bin`, `data` and `etc\ssl` are junctions into the
+// e2e template's stack and each site in `www` is a junction to one of its sites, so nothing large is
+// copied. It is kept between runs and never deleted recursively (that would follow the junctions).
+//
+// With --text, the visible text of each page is saved next to its PNG in e2e/out/docs.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { makeHome, Pilotlight, REPO, TEMPLATE, WORK } from './lib/pilotlight.mjs';
+
+const only = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const withText = process.argv.includes('--text');
+const OUT = path.join(REPO, 'e2e', 'out', 'docs');
+const IMAGES = path.join(REPO, 'docs', 'images');
+
+// ---- demo stack ------------------------------------------------------------------------------
+
+const STACK = path.join(WORK, 'docs-stack');
+const SITES = { blog: 'kl-wp', storefront: 'kl-sym', api: 'kl-slim', crm: 'kl-pg' };
+const laravel = (app, db) => ({
+  artisan: '#!/usr/bin/env php\n<?php\n',
+  'composer.json': JSON.stringify({ name: `acme/${app}`, require: { php: '^8.3', 'laravel/framework': '^12.0' } }, null, 2),
+  'package.json': JSON.stringify({ private: true, scripts: { dev: 'vite', build: 'vite build' } }, null, 2),
+  'public/index.php': '<?php\n',
+  '.env': `APP_NAME=${app}\nAPP_URL=http://${app}.test\nDB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_PORT=3307\nDB_DATABASE=${db}\nDB_USERNAME=root\nDB_PASSWORD=\n`,
+});
+const DEMO_SITES = {
+  blog: { 'index.php': '<?php\n', 'wp-config.php': '<?php\n' },
+  api: { 'composer.json': JSON.stringify({ require: { 'slim/slim': '^4.14' } }, null, 2), 'public/index.php': '<?php\n' },
+  crm: laravel('crm', 'crm'),
+  storefront: laravel('storefront', 'storefront'),
+};
+
+function junction(link, target) {
+  if (fs.existsSync(link)) return;
+  fs.mkdirSync(path.dirname(link), { recursive: true });
+  fs.symlinkSync(target, link, 'junction');
+}
+
+function demoStack() {
+  const tpl = path.join(TEMPLATE, 'stack');
+  // bin is a real folder of per-tool junctions, so tools installed for the docs (Mailpit) stay out
+  // of the template
+  for (const tool of fs.readdirSync(path.join(tpl, 'bin'))) {
+    if (tool !== 'apache') junction(path.join(STACK, 'bin', tool), path.join(tpl, 'bin', tool));
+  }
+  // Apache is a real copy (43 MB): its httpd.conf names the stack's own folders, so it must point
+  // at this stack rather than the template's
+  const apache = path.join(STACK, 'bin', 'apache');
+  if (!fs.existsSync(apache)) {
+    fs.cpSync(path.join(tpl, 'bin', 'apache'), apache, { recursive: true });
+    for (const v of fs.readdirSync(apache)) {
+      const conf = path.join(apache, v, 'conf', 'httpd.conf');
+      if (!fs.existsSync(conf)) continue;
+      const fwd = (p) => p.replaceAll('\\', '/');
+      fs.writeFileSync(conf, fs.readFileSync(conf, 'utf8').replaceAll(fwd(tpl), fwd(STACK)));
+    }
+  }
+  junction(path.join(STACK, 'data'), path.join(tpl, 'data'));
+  junction(path.join(STACK, 'etc', 'ssl'), path.join(tpl, 'etc', 'ssl'));
+  fs.mkdirSync(path.join(STACK, 'tmp'), { recursive: true });
+  // the Apache PHP wiring httpd.conf includes, pointed at this stack
+  fs.mkdirSync(path.join(STACK, 'etc', 'pilotlight', 'sites'), { recursive: true });
+  junction(path.join(STACK, 'etc', 'pilotlight', 'modules'), path.join(tpl, 'etc', 'pilotlight', 'modules'));
+  const phpConf = path.join(STACK, 'etc', 'pilotlight', 'apache-php.conf');
+  if (!fs.existsSync(phpConf)) {
+    const fwd = (p) => p.replaceAll('\\', '/');
+    const text = fs.readFileSync(path.join(tpl, 'etc', 'pilotlight', 'apache-php.conf'), 'utf8');
+    fs.writeFileSync(phpConf, text.replaceAll(fwd(tpl), fwd(STACK)).replaceAll(tpl, STACK));
+  }
+  // the site scan skips linked folders, so the sites are small stand-in projects (never served)
+  for (const [name, files] of Object.entries(DEMO_SITES)) {
+    for (const [file, text] of Object.entries(files)) {
+      const f = path.join(STACK, 'www', name, file);
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, text);
+    }
+  }
+  return STACK;
+}
+
+// ---- privacy -----------------------------------------------------------------------------------
+
+// The pages show real paths (the user's PATH, home folder, PC name). Before each shot every text
+// node and input value is rewritten so the images show a generic install instead.
+const user = os.userInfo().username;
+const SCRUB = [
+  [STACK, 'C:\\pilotlight'],
+  [path.join(TEMPLATE, 'stack'), 'C:\\pilotlight'],
+  [path.join(WORK, 'docs', 'home'), 'C:\\Users\\you\\AppData\\Local\\Pilotlight'],
+  [`C:\\Users\\${user}`, 'C:\\Users\\you'],
+  [os.hostname(), 'MY-PC'],
+  // the template's own databases
+  ['kl_wp', 'wordpress'],
+  ['uidemo', 'shop'],
+  ...Object.entries(SITES).map(([name, site]) => [site, name]),
+];
+// each rule also in its forward-slash spelling (Apache paths)
+const RULES = SCRUB.flatMap(([from, to]) => [
+  [from, to],
+  [from.replaceAll('\\', '/'), to.replaceAll('\\', '/')],
+]);
+
+/** Runs in the page: rewrites text nodes, input values and titles by `rules`. */
+function scrubPage(rules) {
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const res = rules.map(([f, t]) => [new RegExp(esc(f), 'gi'), t]);
+  const fix = (s) => res.reduce((acc, [r, t]) => acc.replace(r, t), s);
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const v = fix(n.nodeValue);
+    if (v !== n.nodeValue) n.nodeValue = v;
+  }
+  for (const el of document.querySelectorAll('input, textarea')) if (el.value) el.value = fix(el.value);
+  for (const el of document.querySelectorAll('[title]')) el.title = fix(el.title);
+  return true;
+}
+const SCRUB_JS = `(${scrubPage.toString()})(${JSON.stringify(RULES)})`;
+
+/** A user-facing path or name the scrub missed, if any (checked after scrubbing). */
+async function leak(k) {
+  const text = await k.eval('document.body.innerText');
+  return [user, os.hostname(), 'pilotlight-e2e', 'pilotlight-live-tpl', 'OneDrive'].find((w) => text.toLowerCase().includes(w.toLowerCase()));
+}
+
+// ---- the shots ---------------------------------------------------------------------------------
+
+const settle = (ms = 700) => new Promise((r) => setTimeout(r, ms));
+
+/** Opens the page, waits for it to load, and drops focus so no button shows a focus ring. */
+async function page(k, label, waitText) {
+  await k.go(label);
+  if (waitText) await k.waitFor(waitText, { timeout: 20000 });
+  await k.eval('document.activeElement?.blur?.(), true');
+  await settle();
+}
+
+const SHOTS = [
+  ['dashboard-first-run', async (k) => page(k, 'Dashboard', 'Get set up')],
+  ['setup', async (k) => page(k, 'Setup', 'Stack')],
+  ['php', async (k) => page(k, 'PHP', 'Versions')],
+  ['sites', async (k) => page(k, 'Sites', 'storefront')],
+  [
+    'new-site',
+    async (k) => {
+      await page(k, 'Sites', 'storefront');
+      await k.click('New site');
+      await k.waitFor(() => `!document.body.innerText.includes('Checking what this PC can build')`, { timeout: 60000 });
+      await k.fill('input', 'shop');
+      await settle();
+    },
+    async (k) => k.press('Escape'),
+  ],
+  [
+    'stack-running',
+    async (k) => {
+      await k.eval(`localStorage.setItem('pilotlight.checklist.dismissed', '1'), location.reload(), true`);
+      await k.ready();
+      if (!fs.existsSync(path.join(STACK, 'bin', 'mailpit', 'mailpit.exe'))) await k.invoke('install_tool', { tool: 'mailpit', version: null }, { busyWait: 300000 });
+      await k.invoke('reload_manifests').catch(() => {});
+      for (const s of ['apache', 'mysql', 'mailpit', 'redis']) {
+        await k.invoke('start_service', { name: s });
+        await k.waitService(s);
+      }
+      await page(k, 'Dashboard', 'in use by Pilotlight');
+      await settle(1500);
+    },
+  ],
+  [
+    'site-tools',
+    async (k) => {
+      await page(k, 'Sites', 'crm.test');
+      await k.click('Tools', { near: 'crm.test' });
+      await settle(1200);
+      await k.eval('document.activeElement?.blur?.(), true');
+    },
+  ],
+  ['databases', async (k) => page(k, 'Databases', 'crm')],
+  ['mail', async (k) => page(k, 'Mail', 'Mailpit')],
+  ['actions', async (k) => page(k, 'Actions')],
+  ['schedules', async (k) => page(k, 'Schedules')],
+  ['config', async (k) => page(k, 'Config', 'httpd.conf')],
+  [
+    'monitor',
+    async (k) => {
+      await page(k, 'Monitor');
+      await settle(8000); // a few samples for the sparklines
+    },
+  ],
+  ['logs', async (k) => page(k, 'Logs')],
+  ['settings', async (k) => page(k, 'Settings', 'Stack root')],
+  [
+    'palette',
+    async (k) => {
+      await page(k, 'Dashboard');
+      await k.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true })), true`);
+      await settle(300);
+      await k.fill('input[role=combobox]', 'php');
+      await settle();
+    },
+    async (k) => k.press('Escape'),
+  ],
+  ['help', async (k) => page(k, 'Help')],
+];
+
+// ---- run ---------------------------------------------------------------------------------------
+
+const home = makeHome('docs');
+const cfgFile = path.join(home, 'pilotlight.json');
+const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+cfg.root = demoStack();
+cfg.prefs = { ...cfg.prefs, theme: 'soot', sitesHttps: false, webServer: 'apache' };
+fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2));
+// the template gives Nginx Apache's port; a stopped Nginx would show as a port conflict
+const nginxToml = path.join(home, 'services', 'nginx.toml');
+if (fs.existsSync(nginxToml)) fs.writeFileSync(nginxToml, fs.readFileSync(nginxToml, 'utf8').replace(/^port = 8089$/m, 'port = 8080'));
+
+fs.mkdirSync(OUT, { recursive: true });
+fs.mkdirSync(IMAGES, { recursive: true });
+const k = await Pilotlight.boot({ name: 'docs', home });
+await k.invoke('apply_sites').catch(() => {}); // writes the vhosts; the hosts file is refused in sandbox mode
+await k.invoke('ensure_apache_include').catch((e) => console.log(`(Apache include: ${e.message})`));
+const taken = [];
+try {
+  for (const [name, take, after] of SHOTS) {
+    if (only.length && !only.includes(name) && !(name === 'stack-running' && only.some((o) => ['databases', 'mail', 'monitor', 'logs'].includes(o)))) continue;
+    process.stdout.write(`${name} ... `);
+    try {
+      await take(k);
+    } catch (e) {
+      await k.shot(path.join(OUT, `FAILED-${name}.png`));
+      throw e;
+    }
+    await k.eval(SCRUB_JS);
+    const leaked = await leak(k);
+    if (leaked) throw new Error(`${name}: the page still shows "${leaked}" after scrubbing; not saving it`);
+    const png = await k.shot(path.join(OUT, `${name}.png`));
+    if (withText) fs.writeFileSync(path.join(OUT, `${name}.txt`), await k.eval('document.body.innerText'));
+    if (after) await after(k);
+    taken.push(png);
+    console.log('ok');
+  }
+} finally {
+  await k.close();
+}
+
+// PNG -> WebP (Pillow): small enough to bundle, sharp enough for UI text
+const py = `import sys
+from PIL import Image
+for src in sys.argv[2:]:
+    name = src.replace('\\\\', '/').rsplit('/', 1)[1].rsplit('.', 1)[0]
+    Image.open(src).convert('RGB').save(sys.argv[1] + '/' + name + '.webp', 'WEBP', quality=84, method=6)
+`;
+if (taken.length) execFileSync('python', ['-c', py, IMAGES, ...taken], { stdio: 'inherit' });
+const total = taken.reduce((n, f) => n + fs.statSync(path.join(IMAGES, `${path.basename(f, '.png')}.webp`)).size, 0);
+console.log(`${taken.length} images in docs/images (${Math.round(total / 1024)} KB)`);

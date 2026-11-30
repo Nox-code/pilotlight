@@ -6,6 +6,7 @@
   import { nav } from '../stores/nav.svelte';
   import { php } from '../stores/php.svelte';
   import type { ActionOffer, AppConfig, ScriptInfo } from '../types';
+  import { checklist } from '../help/checklist.svelte';
   import { buildActions, filterActions, type Action } from './actions';
 
   let query = $state('');
@@ -31,6 +32,7 @@
     if (!nav.paletteOpen) return;
     // Only paletteOpen is a dependency; reading php.state etc. must not re-run this and wipe the query.
     untrack(() => {
+      checklist.markPalette();
       query = '';
       active = 0;
       api.getConfig().then(

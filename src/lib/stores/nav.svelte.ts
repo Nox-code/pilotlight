@@ -1,4 +1,5 @@
-export type View = 'setup' | 'dashboard' | 'sites' | 'databases' | 'mail' | 'actions' | 'schedules' | 'monitor' | 'logs' | 'php' | 'config' | 'settings';
+export const VIEWS = ['setup', 'dashboard', 'sites', 'databases', 'mail', 'actions', 'schedules', 'monitor', 'logs', 'php', 'config', 'settings', 'help'] as const;
+export type View = (typeof VIEWS)[number];
 
 class NavStore {
   view = $state<View>('dashboard');
@@ -9,6 +10,11 @@ class NavStore {
   logService = $state<string | null>(null);
   /** A specific source within that group (else its first). */
   logSourceId = $state<string | null>(null);
+  /** Guide the Help page shows, and the section to scroll to. */
+  helpPage = $state('README');
+  helpAnchor = $state<string | null>(null);
+  /** Something a page should do once it opens (`new-site` on Sites); consumed by that page. */
+  intent = $state<string | null>(null);
 
   go(view: View): void {
     this.view = view;
@@ -17,6 +23,11 @@ class NavStore {
     this.logService = service;
     this.logSourceId = sourceId;
     this.view = 'logs';
+  }
+  openHelp(slug: string, anchor: string | null = null): void {
+    this.helpPage = slug;
+    this.helpAnchor = anchor;
+    this.view = 'help';
   }
   togglePalette(): void {
     this.paletteOpen = !this.paletteOpen;
