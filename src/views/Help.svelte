@@ -4,6 +4,7 @@
    * guides, "Try it" buttons that do what the text describes, and the getting-started checklist.
    */
   import { tick } from 'svelte';
+  import { getVersion } from '@tauri-apps/api/app';
   import { api, errorMessage } from '../lib/api';
   import Checklist from '../lib/components/Checklist.svelte';
   import { ORDER, page, pages, render } from '../lib/help/docs';
@@ -12,6 +13,13 @@
   import { toasts } from '../lib/stores/toasts.svelte';
 
   let article = $state<HTMLElement>();
+  let version = $state('');
+
+  $effect(() => {
+    getVersion()
+      .then((v) => (version = v))
+      .catch(() => {});
+  });
 
   const current = $derived(page(nav.helpPage) ?? pages[0]!);
   const html = $derived(render(current.slug));
@@ -93,6 +101,9 @@
   </div>
 
   <div class="min-w-0 pb-10">
+    {#if version}
+      <p class="mb-4 text-xs text-faint">Pilotlight {version}</p>
+    {/if}
     {#if current.slug === 'README' || current.slug === 'getting-started'}
       <div class="mb-6"><Checklist /></div>
     {/if}

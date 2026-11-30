@@ -27,7 +27,7 @@ body:
     id: version
     attributes:
       label: Pilotlight version
-      description: In Windows Settings → Apps → Installed apps, or in the installer's file name.
+      description: Shown at the top of the Help page (e.g. "Pilotlight 0.36.2"), or in Windows Settings → Apps → Installed apps.
       placeholder: 0.36.0
     validations:
       required: true
