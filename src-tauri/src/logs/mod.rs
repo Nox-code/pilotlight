@@ -13,7 +13,10 @@ pub const MAX_CHUNK_BYTES: u64 = 4 * 1024 * 1024;
 
 /// Finds a declared log source by id; only declared paths are ever readable.
 pub fn resolve_source<'a>(sources: &'a [LogSource], id: &str) -> Result<&'a LogSource, CmdError> {
-    sources.iter().find(|s| s.id == id).ok_or_else(|| CmdError::not_found(format!("unknown log source: {id}")))
+    sources
+        .iter()
+        .find(|s| s.id == id)
+        .ok_or_else(|| CmdError::not_found(format!("unknown log source: {id}")))
 }
 
 /// Length of the longest prefix of `b` that does not end inside a UTF-8 multi-byte sequence.
@@ -42,13 +45,24 @@ fn complete_prefix_len(b: &[u8]) -> usize {
 /// - Missing file: `exists = false`, empty text.
 ///
 /// The returned `offset` is where the next call should continue.
-pub fn read_chunk(path: &Path, offset: Option<u64>, max_bytes: Option<u64>) -> Result<LogChunk, CmdError> {
+pub fn read_chunk(
+    path: &Path,
+    offset: Option<u64>,
+    max_bytes: Option<u64>,
+) -> Result<LogChunk, CmdError> {
     let max = max_bytes.filter(|&m| m > 0).unwrap_or(DEFAULT_MAX_BYTES);
     let path_s = path.to_string_lossy().into_owned();
     let mut f = match File::open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(LogChunk { path: path_s, exists: false, offset: 0, size: 0, text: String::new(), reset: false })
+            return Ok(LogChunk {
+                path: path_s,
+                exists: false,
+                offset: 0,
+                size: 0,
+                text: String::new(),
+                reset: false,
+            })
         }
         Err(e) => return Err(e.into()),
     };
@@ -80,7 +94,14 @@ pub fn read_chunk(path: &Path, offset: Option<u64>, max_bytes: Option<u64>) -> R
     }
     let end = begin + complete_prefix_len(&buf[begin..]);
     let text = String::from_utf8_lossy(&buf[begin..end]).into_owned();
-    Ok(LogChunk { path: path_s, exists: true, offset: start + end as u64, size, text, reset })
+    Ok(LogChunk {
+        path: path_s,
+        exists: true,
+        offset: start + end as u64,
+        size,
+        text,
+        reset,
+    })
 }
 
 #[cfg(test)]
@@ -105,7 +126,10 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let p = write(d.path(), "a.log", "0123456789");
         let c = read_chunk(&p, None, Some(4)).unwrap();
-        assert_eq!((c.text.as_str(), c.offset, c.size, c.reset), ("6789", 10, 10, false));
+        assert_eq!(
+            (c.text.as_str(), c.offset, c.size, c.reset),
+            ("6789", 10, 10, false)
+        );
         std::fs::write(&p, "0123456789abc").unwrap();
         let c2 = read_chunk(&p, Some(c.offset), None).unwrap();
         assert_eq!((c2.text.as_str(), c2.offset, c2.reset), ("abc", 13, false));
@@ -134,7 +158,7 @@ mod tests {
     fn multibyte_characters_are_not_split() {
         let d = tempfile::tempdir().unwrap();
         let p = write(d.path(), "a.log", "aéb"); // a, 0xC3 0xA9, b
-        // tail of 2 bytes starts on the continuation byte of é
+                                                 // tail of 2 bytes starts on the continuation byte of é
         let c = read_chunk(&p, None, Some(2)).unwrap();
         assert_eq!(c.text, "b");
         // chunk ending after the lead byte of é must not emit U+FFFD
@@ -146,8 +170,15 @@ mod tests {
 
     #[test]
     fn resolve_only_declared_sources() {
-        let s = vec![LogSource { id: "apache:error".into(), label: "Error".into(), path: "x".into() }];
+        let s = vec![LogSource {
+            id: "apache:error".into(),
+            label: "Error".into(),
+            path: "x".into(),
+        }];
         assert!(resolve_source(&s, "apache:error").is_ok());
-        assert!(matches!(resolve_source(&s, "../etc"), Err(CmdError::NotFound(_))));
+        assert!(matches!(
+            resolve_source(&s, "../etc"),
+            Err(CmdError::NotFound(_))
+        ));
     }
 }

@@ -54,21 +54,42 @@ pub async fn reset_mysql_root_password(app: AppHandle, password: String) -> CmdR
 
 /// Saves the Settings preferences and applies the theme to the window. Takes no op lock.
 #[tauri::command]
-pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::Prefs) -> CmdResult<AppConfig> {
-    if !crate::themes::list(&state.paths.themes).themes.iter().any(|t| t.id == prefs.theme) {
+pub fn set_prefs(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    mut prefs: config::Prefs,
+) -> CmdResult<AppConfig> {
+    if !crate::themes::list(&state.paths.themes)
+        .themes
+        .iter()
+        .any(|t| t.id == prefs.theme)
+    {
         return Err(CmdError::invalid(format!("unknown theme: {}", prefs.theme)));
     }
-    prefs.sites_tld = prefs.sites_tld.trim().trim_start_matches('.').to_ascii_lowercase();
+    prefs.sites_tld = prefs
+        .sites_tld
+        .trim()
+        .trim_start_matches('.')
+        .to_ascii_lowercase();
     crate::sites::validate_tld(&prefs.sites_tld).map_err(CmdError::invalid)?;
     prefs.sites_dir = prefs.sites_dir.trim().trim_matches('"').to_string();
     if !prefs.sites_dir.is_empty() && !Path::new(&prefs.sites_dir).is_dir() {
-        return Err(CmdError::not_found(format!("{} is not a folder", prefs.sites_dir)));
+        return Err(CmdError::not_found(format!(
+            "{} is not a folder",
+            prefs.sites_dir
+        )));
     }
     if !crate::ops::sites::TERMINALS.contains(&prefs.terminal.as_str()) {
-        return Err(CmdError::invalid(format!("unknown terminal: {}", prefs.terminal)));
+        return Err(CmdError::invalid(format!(
+            "unknown terminal: {}",
+            prefs.terminal
+        )));
     }
     if !crate::install::NODE_SOURCES.contains(&prefs.node_source.as_str()) {
-        return Err(CmdError::invalid(format!("unknown Node source: {}", prefs.node_source)));
+        return Err(CmdError::invalid(format!(
+            "unknown Node source: {}",
+            prefs.node_source
+        )));
     }
     prefs.notify_history = prefs.notify_history.min(config::MAX_NOTIFY_HISTORY);
     prefs.db_backup_keep = prefs.db_backup_keep.clamp(1, config::MAX_DB_BACKUP_KEEP);
@@ -76,9 +97,12 @@ pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, mut prefs: config::
     if prefs.mysql_user.is_empty() {
         prefs.mysql_user = "root".to_string();
     }
-    state.supervisor.set_kill_on_close(!prefs.keep_services_on_exit);
+    state
+        .supervisor
+        .set_kill_on_close(!prefs.keep_services_on_exit);
     if prefs.launch_at_login != state.cfg().prefs.launch_at_login {
-        let exe = std::env::current_exe().map_err(|e| CmdError::Io(format!("cannot find pilotlight.exe: {e}")))?;
+        let exe = std::env::current_exe()
+            .map_err(|e| CmdError::Io(format!("cannot find pilotlight.exe: {e}")))?;
         crate::util::autostart::set(prefs.launch_at_login, &exe, &state.paths.backups)?;
     }
     {
@@ -108,10 +132,19 @@ fn set_root_op(state: &AppState, root: &str) -> CmdResult<AppConfig> {
     let _op = state.try_op()?;
     let root = root.trim().trim_matches('"').to_string();
     if !config::validate_root(Path::new(&root)) {
-        return Err(CmdError::invalid(format!("{root} has no bin folder; choose the folder that contains bin\\")));
+        return Err(CmdError::invalid(format!(
+            "{root} has no bin folder; choose the folder that contains bin\\"
+        )));
     }
-    if state.supervisor.statuses().iter().any(|s| !matches!(s.state, ServiceState::Stopped)) {
-        return Err(CmdError::invalid("stop the running services before changing the root folder"));
+    if state
+        .supervisor
+        .statuses()
+        .iter()
+        .any(|s| !matches!(s.state, ServiceState::Stopped))
+    {
+        return Err(CmdError::invalid(
+            "stop the running services before changing the root folder",
+        ));
     }
     {
         let mut cfg = state.cfg_mut();
@@ -144,14 +177,25 @@ pub async fn create_root(app: AppHandle, root: String) -> CmdResult<AppConfig> {
 }
 
 #[tauri::command]
-pub async fn list_available(app: AppHandle, tool: Tool, refresh: Option<bool>) -> CmdResult<Vec<AvailableVersion>> {
-    blocking(app, move |s| crate::install::list_available(s, tool, refresh.unwrap_or(false))).await
+pub async fn list_available(
+    app: AppHandle,
+    tool: Tool,
+    refresh: Option<bool>,
+) -> CmdResult<Vec<AvailableVersion>> {
+    blocking(app, move |s| {
+        crate::install::list_available(s, tool, refresh.unwrap_or(false))
+    })
+    .await
 }
 
 /// Downloads and sets up a tool, streaming `install://progress`. One install at a time; takes no
 /// op lock (downloads take minutes).
 #[tauri::command]
-pub async fn install_tool(app: AppHandle, tool: Tool, version: Option<String>) -> CmdResult<InstallReport> {
+pub async fn install_tool(
+    app: AppHandle,
+    tool: Tool,
+    version: Option<String>,
+) -> CmdResult<InstallReport> {
     let emitter = app.clone();
     blocking(app, move |s| {
         crate::install::install(s, tool, version, &|p| {
@@ -165,7 +209,10 @@ pub async fn install_tool(app: AppHandle, tool: Tool, version: Option<String>) -
 /// that cannot be reached is skipped.
 #[tauri::command]
 pub async fn check_updates(app: AppHandle, refresh: Option<bool>) -> CmdResult<Vec<ToolUpdate>> {
-    blocking(app, move |s| Ok(crate::install::check_updates(s, refresh.unwrap_or(false)))).await
+    blocking(app, move |s| {
+        Ok(crate::install::check_updates(s, refresh.unwrap_or(false)))
+    })
+    .await
 }
 
 /// Replaces a single-copy tool with its newest release (backup first), streaming
@@ -186,21 +233,38 @@ pub async fn update_tool(app: AppHandle, tool: Tool) -> CmdResult<InstallReport>
 #[tauri::command]
 pub async fn check_cacert(app: AppHandle, force: Option<bool>) -> CmdResult<CacertStatus> {
     use crate::install::CacertCheck;
-    blocking(app, move |s| crate::install::check_cacert(s, if force.unwrap_or(false) { CacertCheck::Now } else { CacertCheck::Status })).await
+    blocking(app, move |s| {
+        crate::install::check_cacert(
+            s,
+            if force.unwrap_or(false) {
+                CacertCheck::Now
+            } else {
+                CacertCheck::Status
+            },
+        )
+    })
+    .await
 }
 
 /// Opens the Windows file picker for a zip; `None` when cancelled.
 #[tauri::command]
 pub async fn pick_zip(title: String) -> CmdResult<Option<String>> {
-    tauri::async_runtime::spawn_blocking(move || crate::util::win::pick_file(&title, "Zip archives", "*.zip").map(|p| p.to_string_lossy().into_owned()))
-        .await
-        .map_err(|e| CmdError::Io(format!("file picker failed: {e}")))
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::util::win::pick_file(&title, "Zip archives", "*.zip")
+            .map(|p| p.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| CmdError::Io(format!("file picker failed: {e}")))
 }
 
 /// Installs a zip the user downloaded (MySQL, or any PHP/Apache/Node/MariaDB build), streaming
 /// `install://progress`.
 #[tauri::command]
-pub async fn install_from_zip(app: AppHandle, tool: Tool, path: String) -> CmdResult<InstallReport> {
+pub async fn install_from_zip(
+    app: AppHandle,
+    tool: Tool,
+    path: String,
+) -> CmdResult<InstallReport> {
     let emitter = app.clone();
     blocking(app, move |s| {
         crate::install::install_from_zip(s, tool, Path::new(path.trim().trim_matches('"')), &|p| {
@@ -229,7 +293,10 @@ pub async fn add_tool_to_path(app: AppHandle, tool: Tool) -> CmdResult<SetupStat
 pub async fn set_node_version(app: AppHandle, folder: String) -> CmdResult<NodeVersionReport> {
     blocking(app, move |s| {
         let path = crate::install::set_node_version(s, &folder, &crate::ops::real_path_edit)?;
-        Ok(NodeVersionReport { setup: crate::install::setup_state(s), path })
+        Ok(NodeVersionReport {
+            setup: crate::install::setup_state(s),
+            path,
+        })
     })
     .await
 }
@@ -238,7 +305,10 @@ pub async fn set_node_version(app: AppHandle, folder: String) -> CmdResult<NodeV
 
 #[tauri::command]
 pub async fn list_services(app: AppHandle) -> CmdResult<Vec<ServiceInfo>> {
-    blocking(app, |state| Ok(state.reload().into_iter().map(|e| e.info).collect())).await
+    blocking(app, |state| {
+        Ok(state.reload().into_iter().map(|e| e.info).collect())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -301,7 +371,11 @@ pub async fn restart_all(app: AppHandle) -> CmdResult<ActionReport> {
 }
 
 #[tauri::command]
-pub async fn set_service_version(app: AppHandle, name: String, folder: String) -> CmdResult<ServiceVersionReport> {
+pub async fn set_service_version(
+    app: AppHandle,
+    name: String,
+    folder: String,
+) -> CmdResult<ServiceVersionReport> {
     blocking(app, move |state| {
         let _op = state.try_op()?;
         lifecycle::set_service_version(state, &name, &folder, &crate::ops::real_path_edit)
@@ -333,7 +407,9 @@ fn php_state(state: &AppState) -> PhpState {
     let mode = config::detect_mode(&root);
     let php_root = win_path(&php::discover::php_root(&root));
     let ini_version = (mode == Mode::Laragon)
-        .then(|| compat::laragon::read_ini(&root).and_then(|c| compat::laragon::ini_version(&c, "php")))
+        .then(|| {
+            compat::laragon::read_ini(&root).and_then(|c| compat::laragon::ini_version(&c, "php"))
+        })
         .flatten();
     let mut hook_versions = Vec::new();
     for svc in state.resolved() {
@@ -350,7 +426,9 @@ fn php_state(state: &AppState) -> PhpState {
             }
         }
     }
-    let path_versions = env::read_user_path_value().map(|p| php_entries(&p, &php_root)).unwrap_or_default();
+    let path_versions = env::read_user_path_value()
+        .map(|p| php_entries(&p, &php_root))
+        .unwrap_or_default();
     PhpState {
         versions: php::discover::discover(&root),
         selected: state.cfg().versions.get("php").cloned(),
@@ -376,8 +454,16 @@ pub fn switch_php_with_events(app: &AppHandle, folder: &str) -> CmdResult<PhpSwi
         switch_php::run(&state, folder, &emit)
     });
     let done = match &result {
-        Ok(report) => PhpDone { ok: true, report: Some(report.clone()), error: None },
-        Err(e) => PhpDone { ok: false, report: None, error: Some(e.clone()) },
+        Ok(report) => PhpDone {
+            ok: true,
+            report: Some(report.clone()),
+            error: None,
+        },
+        Err(e) => PhpDone {
+            ok: false,
+            report: None,
+            error: Some(e.clone()),
+        },
     };
     let _ = app.emit("php://done", done);
     crate::tray::refresh(app);
@@ -405,11 +491,18 @@ fn php_folder(state: &AppState, folder: &str) -> CmdResult<PathBuf> {
 
 #[tauri::command]
 pub async fn php_ini_info(app: AppHandle, folder: String) -> CmdResult<PhpIniInfo> {
-    blocking(app, move |s| Ok(php::ini::info(&php_folder(s, &folder)?, &folder))).await
+    blocking(app, move |s| {
+        Ok(php::ini::info(&php_folder(s, &folder)?, &folder))
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn create_php_ini(app: AppHandle, folder: String, template: String) -> CmdResult<PhpIniInfo> {
+pub async fn create_php_ini(
+    app: AppHandle,
+    folder: String,
+    template: String,
+) -> CmdResult<PhpIniInfo> {
     blocking(app, move |s| {
         let _op = s.try_op()?;
         let dir = php_folder(s, &folder)?;
@@ -420,7 +513,12 @@ pub async fn create_php_ini(app: AppHandle, folder: String, template: String) ->
 }
 
 #[tauri::command]
-pub async fn set_php_extension(app: AppHandle, folder: String, name: String, enabled: bool) -> CmdResult<PhpIniInfo> {
+pub async fn set_php_extension(
+    app: AppHandle,
+    folder: String,
+    name: String,
+    enabled: bool,
+) -> CmdResult<PhpIniInfo> {
     blocking(app, move |s| {
         let _op = s.try_op()?;
         let dir = php_folder(s, &folder)?;
@@ -431,8 +529,15 @@ pub async fn set_php_extension(app: AppHandle, folder: String, name: String, ena
 }
 
 fn apache_paths(state: &AppState) -> (Option<PathBuf>, PathBuf) {
-    let main_config = state.resolved().into_iter().find(|s| s.name == "apache").and_then(|s| s.main_config);
-    (main_config, php::apache_include::include_path(&state.root()))
+    let main_config = state
+        .resolved()
+        .into_iter()
+        .find(|s| s.name == "apache")
+        .and_then(|s| s.main_config);
+    (
+        main_config,
+        php::apache_include::include_path(&state.root()),
+    )
 }
 
 #[tauri::command]
@@ -458,13 +563,20 @@ pub fn ensure_apache_include_op(state: &AppState) -> CmdResult<ApacheIncludeStat
         return Err(CmdError::invalid("the Apache include is only used in standalone mode; Laragon manages its own Apache configuration"));
     }
     let (main, inc) = apache_paths(state);
-    let main = main.ok_or_else(|| CmdError::not_found("Apache is not available (no main config); check the apache manifest"))?;
+    let main = main.ok_or_else(|| {
+        CmdError::not_found("Apache is not available (no main config); check the apache manifest")
+    })?;
     let (status, _backup) = php::apache_include::ensure(&main, &inc, &state.paths.backups)?;
     // the include target must exist: render the Apache template hook(s)
-    let php_dir = current_php_dir(state).ok_or_else(|| CmdError::not_found("no PHP version is installed"))?;
+    let php_dir =
+        current_php_dir(state).ok_or_else(|| CmdError::not_found("no PHP version is installed"))?;
     let root = win_path(&state.root());
     for svc in state.resolved().into_iter().filter(|s| s.name == "apache") {
-        for hook in svc.php_hooks.iter().filter(|h| h.kind == HookKind::Template && h.only.applies(mode)) {
+        for hook in svc
+            .php_hooks
+            .iter()
+            .filter(|h| h.kind == HookKind::Template && h.only.applies(mode))
+        {
             if let (Some(t), Some(o)) = (&hook.template, &hook.output) {
                 php::hooks::apply_template(t, o, &root, &win_path(&php_dir), &state.paths.backups)?;
             }
@@ -492,9 +604,18 @@ pub async fn nuke(app: AppHandle, clean_path: bool) -> CmdResult<NukeReport> {
 // ---- logs / scripts -----------------------------------------------------------------------
 
 #[tauri::command]
-pub async fn read_log(app: AppHandle, source_id: String, offset: Option<u64>, max_bytes: Option<u64>) -> CmdResult<LogChunk> {
+pub async fn read_log(
+    app: AppHandle,
+    source_id: String,
+    offset: Option<u64>,
+    max_bytes: Option<u64>,
+) -> CmdResult<LogChunk> {
     blocking(app, move |state| {
-        let mut sources: Vec<LogSource> = state.entries().into_iter().flat_map(|e| e.info.logs).collect();
+        let mut sources: Vec<LogSource> = state
+            .entries()
+            .into_iter()
+            .flat_map(|e| e.info.logs)
+            .collect();
         if source_id.starts_with("site:") {
             sources.extend(crate::ops::sites::log_sources(state));
         }
@@ -508,7 +629,11 @@ pub async fn read_log(app: AppHandle, source_id: String, offset: Option<u64>, ma
             sources.extend(crate::ops::share::log_sources(state));
         }
         let src = logs::resolve_source(&sources, &source_id)?;
-        logs::read_chunk(Path::new(&src.path), offset, max_bytes.map(|m| m.min(logs::MAX_CHUNK_BYTES)))
+        logs::read_chunk(
+            Path::new(&src.path),
+            offset,
+            max_bytes.map(|m| m.min(logs::MAX_CHUNK_BYTES)),
+        )
     })
     .await
 }
@@ -522,7 +647,13 @@ pub fn list_scripts(state: State<'_, AppState>) -> CmdResult<Vec<ScriptInfo>> {
 pub async fn run_script(app: AppHandle, name: String) -> CmdResult<ScriptResult> {
     blocking(app, move |s| {
         let php_dir = current_php_dir(s);
-        scripts::run(&name, &s.paths.scripts, &s.paths.logs, &s.root(), php_dir.as_deref())
+        scripts::run(
+            &name,
+            &s.paths.scripts,
+            &s.paths.logs,
+            &s.root(),
+            php_dir.as_deref(),
+        )
     })
     .await
 }
@@ -545,7 +676,11 @@ pub async fn apply_sites(app: AppHandle) -> CmdResult<SitesApplyReport> {
 }
 
 #[tauri::command]
-pub async fn set_site_php(app: AppHandle, name: String, folder: Option<String>) -> CmdResult<SitesState> {
+pub async fn set_site_php(
+    app: AppHandle,
+    name: String,
+    folder: Option<String>,
+) -> CmdResult<SitesState> {
     blocking(app, move |s| {
         let _op = s.try_op()?;
         crate::ops::sites::set_php(s, &name, folder.as_deref())
@@ -554,7 +689,13 @@ pub async fn set_site_php(app: AppHandle, name: String, folder: Option<String>) 
 }
 
 #[tauri::command]
-pub async fn add_site_proc(app: AppHandle, site: String, label: String, command: String, with_start_all: bool) -> CmdResult<SitesState> {
+pub async fn add_site_proc(
+    app: AppHandle,
+    site: String,
+    label: String,
+    command: String,
+    with_start_all: bool,
+) -> CmdResult<SitesState> {
     blocking(app, move |s| {
         crate::ops::site_procs::add(s, &site, &label, &command, with_start_all)?;
         Ok(crate::ops::sites::status(s))
@@ -573,7 +714,12 @@ pub async fn remove_site_proc(app: AppHandle, site: String, id: String) -> CmdRe
 }
 
 #[tauri::command]
-pub async fn set_site_proc_start_all(app: AppHandle, site: String, id: String, on: bool) -> CmdResult<SitesState> {
+pub async fn set_site_proc_start_all(
+    app: AppHandle,
+    site: String,
+    id: String,
+    on: bool,
+) -> CmdResult<SitesState> {
     blocking(app, move |s| {
         crate::ops::site_procs::set_with_start_all(s, &site, &id, on)?;
         Ok(crate::ops::sites::status(s))
@@ -585,15 +731,26 @@ pub async fn set_site_proc_start_all(app: AppHandle, site: String, id: String, o
 /// does not touch the stack, and migrations can take a while.
 #[tauri::command]
 pub async fn run_artisan(app: AppHandle, site: String, line: String) -> CmdResult<ArtisanResult> {
-    blocking(app, move |s| crate::ops::artisan::run(s, &site, &crate::ops::artisan::split_args(&line))).await
+    blocking(app, move |s| {
+        crate::ops::artisan::run(s, &site, &crate::ops::artisan::split_args(&line))
+    })
+    .await
 }
 
 /// Points the site's APP_URL at its Pilotlight domain (.env backed up first).
 #[tauri::command]
 pub async fn fix_app_url(app: AppHandle, site: String) -> CmdResult<SitesState> {
     blocking(app, move |s| {
-        let domain = crate::ops::sites::found(s).into_iter().find(|f| f.name == site).map(|f| f.domain).ok_or_else(|| CmdError::not_found(format!("no site named {site}")))?;
-        crate::ops::artisan::fix_app_url(s, &site, &format!("{}://{domain}", crate::ops::sites::scheme(s)))?;
+        let domain = crate::ops::sites::found(s)
+            .into_iter()
+            .find(|f| f.name == site)
+            .map(|f| f.domain)
+            .ok_or_else(|| CmdError::not_found(format!("no site named {site}")))?;
+        crate::ops::artisan::fix_app_url(
+            s,
+            &site,
+            &format!("{}://{domain}", crate::ops::sites::scheme(s)),
+        )?;
         Ok(crate::ops::sites::status(s))
     })
     .await
@@ -620,7 +777,11 @@ pub async fn php_pool_state(app: AppHandle) -> CmdResult<PhpPoolState> {
 
 /// Process count and requests per process for the PHP pool; restarts PHP (and Nginx) if running.
 #[tauri::command]
-pub async fn set_php_pool(app: AppHandle, processes: u32, max_requests: u32) -> CmdResult<PhpPoolState> {
+pub async fn set_php_pool(
+    app: AppHandle,
+    processes: u32,
+    max_requests: u32,
+) -> CmdResult<PhpPoolState> {
     blocking(app, move |s| {
         let _op = s.try_op()?;
         crate::ops::php_pool::set(s, processes, max_requests)
@@ -640,7 +801,12 @@ pub async fn read_config(app: AppHandle, id: String) -> CmdResult<ConfigText> {
 
 /// Saves a config file: backup, syntax check, restart if running, roll back on failure.
 #[tauri::command]
-pub async fn save_config(app: AppHandle, id: String, text: String, modified: u64) -> CmdResult<ConfigSaveReport> {
+pub async fn save_config(
+    app: AppHandle,
+    id: String,
+    text: String,
+    modified: u64,
+) -> CmdResult<ConfigSaveReport> {
     blocking(app, move |s| {
         let _op = s.try_op()?;
         crate::ops::configs::save(s, &id, &text, modified)
@@ -654,7 +820,11 @@ pub async fn apache_modules(app: AppHandle) -> CmdResult<ApacheModules> {
 }
 
 #[tauri::command]
-pub async fn set_apache_module(app: AppHandle, name: String, enabled: bool) -> CmdResult<ConfigSaveReport> {
+pub async fn set_apache_module(
+    app: AppHandle,
+    name: String,
+    enabled: bool,
+) -> CmdResult<ConfigSaveReport> {
     blocking(app, move |s| {
         let _op = s.try_op()?;
         crate::ops::configs::set_apache_module(s, &name, enabled)
@@ -688,7 +858,10 @@ pub async fn open_site(app: AppHandle, name: String) -> CmdResult<()> {
 
 #[tauri::command]
 pub async fn open_terminal(app: AppHandle, cwd: Option<String>) -> CmdResult<()> {
-    blocking(app, move |s| crate::ops::sites::open_terminal(s, cwd.as_deref())).await
+    blocking(app, move |s| {
+        crate::ops::sites::open_terminal(s, cwd.as_deref())
+    })
+    .await
 }
 
 // ---- open_path ----------------------------------------------------------------------------
@@ -711,14 +884,26 @@ pub fn classify_target(target: &str, exists: &dyn Fn(&str) -> (bool, bool)) -> C
     if let Some(rest) = t.strip_prefix("http://") {
         let host_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
         let authority = &rest[..host_end];
-        let (host, port) = authority.split_once(':').map_or((authority, None), |(h, p)| (h, Some(p)));
+        let (host, port) = authority
+            .split_once(':')
+            .map_or((authority, None), |(h, p)| (h, Some(p)));
         let host_ok = host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1";
         let port_ok = port.is_none_or(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
-        let safe = t.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~:/?#[]@!$'()*+,;=%".contains(&b));
-        return if host_ok && port_ok && safe { Ok(OpenKind::Url) } else { Err(CmdError::invalid("only http://127.0.0.1 and http://localhost URLs can be opened")) };
+        let safe = t
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-._~:/?#[]@!$'()*+,;=%".contains(&b));
+        return if host_ok && port_ok && safe {
+            Ok(OpenKind::Url)
+        } else {
+            Err(CmdError::invalid(
+                "only http://127.0.0.1 and http://localhost URLs can be opened",
+            ))
+        };
     }
     if t.contains("://") {
-        return Err(CmdError::invalid("only local folders, files and http://127.0.0.1 / http://localhost URLs can be opened"));
+        return Err(CmdError::invalid(
+            "only local folders, files and http://127.0.0.1 / http://localhost URLs can be opened",
+        ));
     }
     match exists(t) {
         (true, _) => Ok(OpenKind::Dir),
@@ -740,7 +925,8 @@ fn open_path_blocking(target: &str) -> CmdResult<()> {
         (p.is_dir(), p.is_file())
     })?;
     let t = target.trim();
-    let sysroot = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from);
+    let sysroot =
+        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from);
     let mut cmd = std::process::Command::new(sysroot.join("explorer.exe"));
     match kind {
         // explorer parses its own command line: the quotes must reach it verbatim
@@ -750,7 +936,8 @@ fn open_path_blocking(target: &str) -> CmdResult<()> {
     if crate::util::sandbox::intercept(&cmd) {
         return Ok(());
     }
-    cmd.spawn().map_err(|e| CmdError::win32(format!("cannot open {t}: {e}")))?;
+    cmd.spawn()
+        .map_err(|e| CmdError::win32(format!("cannot open {t}: {e}")))?;
     Ok(())
 }
 
@@ -786,8 +973,13 @@ const DOC_LINK_HOSTS: &[&str] = &["github.com", "mailpit.axllent.org"];
 /// Whether Help may open `url` (pure): https, a host from [`DOC_LINK_HOSTS`], and on github.com only
 /// Pilotlight's own repository. No user info, no port, only URL-safe characters.
 pub fn doc_link_allowed(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("https://") else { return false };
-    if !url.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~:/?#[]@!$'()*+,;=%".contains(&b)) {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    if !url
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"-._~:/?#[]@!$'()*+,;=%".contains(&b))
+    {
         return false;
     }
     let host_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
@@ -797,7 +989,9 @@ pub fn doc_link_allowed(url: &str) -> bool {
     }
     if host.eq_ignore_ascii_case("github.com") {
         let repo = env!("CARGO_PKG_REPOSITORY").trim_start_matches("https://github.com");
-        return path == repo || path.starts_with(&format!("{repo}/")) || path.starts_with(&format!("{repo}#"));
+        return path == repo
+            || path.starts_with(&format!("{repo}/"))
+            || path.starts_with(&format!("{repo}#"));
     }
     true
 }
@@ -806,20 +1000,24 @@ pub fn doc_link_allowed(url: &str) -> bool {
 #[tauri::command]
 pub async fn open_doc_link(url: String) -> CmdResult<()> {
     if !doc_link_allowed(&url) {
-        return Err(CmdError::invalid(format!("Help can't open {url}: it isn't one of the user guide's sites")));
+        return Err(CmdError::invalid(format!(
+            "Help can't open {url}: it isn't one of the user guide's sites"
+        )));
     }
     open_in_browser(&url)
 }
 
 /// Hands an https URL to Windows, which opens it in the default browser (recorded in sandbox mode).
 fn open_in_browser(url: &str) -> CmdResult<()> {
-    let sysroot = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from);
+    let sysroot =
+        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from);
     let mut cmd = std::process::Command::new(sysroot.join("explorer.exe"));
     cmd.arg(url);
     if crate::util::sandbox::intercept(&cmd) {
         return Ok(());
     }
-    cmd.spawn().map_err(|e| CmdError::win32(format!("cannot open {url}: {e}")))?;
+    cmd.spawn()
+        .map_err(|e| CmdError::win32(format!("cannot open {url}: {e}")))?;
     Ok(())
 }
 
@@ -830,11 +1028,23 @@ mod tests {
 
     #[test]
     fn project_pages_are_fixed_github_urls() {
-        assert_eq!(project_page_url(ProjectPage::Home), "https://github.com/Nox-code/pilotlight");
-        assert_eq!(project_page_url(ProjectPage::Releases), "https://github.com/Nox-code/pilotlight/releases");
-        assert_eq!(project_page_url(ProjectPage::NewIssue), "https://github.com/Nox-code/pilotlight/issues/new/choose");
+        assert_eq!(
+            project_page_url(ProjectPage::Home),
+            "https://github.com/Nox-code/pilotlight"
+        );
+        assert_eq!(
+            project_page_url(ProjectPage::Releases),
+            "https://github.com/Nox-code/pilotlight/releases"
+        );
+        assert_eq!(
+            project_page_url(ProjectPage::NewIssue),
+            "https://github.com/Nox-code/pilotlight/issues/new/choose"
+        );
         assert!(serde_json::from_str::<ProjectPage>("\"https://evil.example\"").is_err());
-        assert_eq!(serde_json::from_str::<ProjectPage>("\"newIssue\"").unwrap(), ProjectPage::NewIssue);
+        assert_eq!(
+            serde_json::from_str::<ProjectPage>("\"newIssue\"").unwrap(),
+            ProjectPage::NewIssue
+        );
     }
 
     #[test]
@@ -867,7 +1077,9 @@ mod tests {
     /// Every web link in the user guide must open from Help: a new site in docs/ goes in DOC_LINK_HOSTS.
     #[test]
     fn every_web_link_in_the_guide_is_allowed() {
-        let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("docs");
+        let docs = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("docs");
         let mut checked = 0;
         for entry in std::fs::read_dir(&docs).unwrap() {
             let path = entry.unwrap().path();
@@ -878,7 +1090,11 @@ mod tests {
             for (i, _) in text.match_indices("](https://") {
                 let url = &text[i + 2..];
                 let url = &url[..url.find(')').unwrap()];
-                assert!(doc_link_allowed(url), "{}: Help can't open {url}", path.display());
+                assert!(
+                    doc_link_allowed(url),
+                    "{}: Help can't open {url}",
+                    path.display()
+                );
                 checked += 1;
             }
         }
@@ -894,18 +1110,38 @@ mod tests {
         std::fs::write(d.join("php-cgi.exe"), "").unwrap();
         let conf = root.path().join("bin/apache/httpd-2.4.0/conf");
         std::fs::create_dir_all(&conf).unwrap();
-        std::fs::write(conf.join("httpd.conf"), "Listen 80
-").unwrap();
+        std::fs::write(
+            conf.join("httpd.conf"),
+            "Listen 80
+",
+        )
+        .unwrap();
         std::fs::create_dir_all(root.path().join("bin/apache/httpd-2.4.0/bin")).unwrap();
         if laragon {
             std::fs::create_dir_all(root.path().join("usr")).unwrap();
-            std::fs::write(root.path().join("usr/laragon.ini"), "[php]
+            std::fs::write(
+                root.path().join("usr/laragon.ini"),
+                "[php]
 Version=php-8.4.0-nts
-").unwrap();
+",
+            )
+            .unwrap();
         }
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let state = AppState::new(paths, PilotlightJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() });
+        let state = AppState::new(
+            paths,
+            PilotlightJson {
+                root: root.path().to_string_lossy().into_owned(),
+                versions: Default::default(),
+                prefs: Default::default(),
+                sites_php: Default::default(),
+                site_procs: Default::default(),
+                hidden_actions: Default::default(),
+                schedules: Default::default(),
+                profiles: Default::default(),
+            },
+        );
         (root, home, state)
     }
 
@@ -915,8 +1151,11 @@ Version=php-8.4.0-nts
         let conf = root.path().join("bin/apache/httpd-2.4.0/conf/httpd.conf");
         let err = ensure_apache_include_op(&state).unwrap_err();
         assert!(matches!(err, CmdError::Invalid(_)), "{err:?}");
-        assert_eq!(std::fs::read_to_string(conf).unwrap(), "Listen 80
-");
+        assert_eq!(
+            std::fs::read_to_string(conf).unwrap(),
+            "Listen 80
+"
+        );
         assert!(!root.path().join("etc/pilotlight/apache-php.conf").exists());
     }
 
@@ -938,11 +1177,23 @@ Version=php-8.4.0-nts
 
     #[test]
     fn open_path_allows_only_local_targets() {
-        assert_eq!(classify_target("http://127.0.0.1:8025/", &fs).unwrap(), OpenKind::Url);
-        assert_eq!(classify_target("http://localhost", &fs).unwrap(), OpenKind::Url);
-        assert_eq!(classify_target("http://localhost:80/x?y=1", &fs).unwrap(), OpenKind::Url);
+        assert_eq!(
+            classify_target("http://127.0.0.1:8025/", &fs).unwrap(),
+            OpenKind::Url
+        );
+        assert_eq!(
+            classify_target("http://localhost", &fs).unwrap(),
+            OpenKind::Url
+        );
+        assert_eq!(
+            classify_target("http://localhost:80/x?y=1", &fs).unwrap(),
+            OpenKind::Url
+        );
         assert_eq!(classify_target("C:\\dir", &fs).unwrap(), OpenKind::Dir);
-        assert_eq!(classify_target("C:\\dir\\a.log", &fs).unwrap(), OpenKind::File);
+        assert_eq!(
+            classify_target("C:\\dir\\a.log", &fs).unwrap(),
+            OpenKind::File
+        );
         for bad in [
             "http://evil.com",
             "http://localhost.evil.com/",
@@ -998,11 +1249,18 @@ pub async fn fix_site_mail(app: AppHandle, site: String) -> CmdResult<MailFixRep
 /// The Databases page: server status, databases with sizes, and which sites use which.
 #[tauri::command]
 pub async fn list_databases(app: AppHandle, engine: Option<DbEngine>) -> CmdResult<DatabasesState> {
-    blocking(app, move |s| Ok(crate::ops::databases::status(s, engine.unwrap_or_default()))).await
+    blocking(app, move |s| {
+        Ok(crate::ops::databases::status(s, engine.unwrap_or_default()))
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn create_database(app: AppHandle, engine: Option<DbEngine>, name: String) -> CmdResult<DatabasesState> {
+pub async fn create_database(
+    app: AppHandle,
+    engine: Option<DbEngine>,
+    name: String,
+) -> CmdResult<DatabasesState> {
     let engine = engine.unwrap_or_default();
     blocking(app, move |s| {
         let _op = s.try_op()?;
@@ -1025,7 +1283,13 @@ pub async fn create_site_database(app: AppHandle, site: String) -> CmdResult<Str
 
 /// Drops a database; `confirm` is its name typed again. Optionally backs it up first.
 #[tauri::command]
-pub async fn drop_database(app: AppHandle, engine: Option<DbEngine>, name: String, confirm: String, backup_first: bool) -> CmdResult<Option<DbBackup>> {
+pub async fn drop_database(
+    app: AppHandle,
+    engine: Option<DbEngine>,
+    name: String,
+    confirm: String,
+    backup_first: bool,
+) -> CmdResult<Option<DbBackup>> {
     blocking(app, move |s| {
         let _op = s.try_op()?;
         crate::ops::databases::drop_db(s, engine.unwrap_or_default(), &name, &confirm, backup_first)
@@ -1034,7 +1298,11 @@ pub async fn drop_database(app: AppHandle, engine: Option<DbEngine>, name: Strin
 }
 
 #[tauri::command]
-pub async fn backup_database(app: AppHandle, engine: Option<DbEngine>, name: String) -> CmdResult<DbBackup> {
+pub async fn backup_database(
+    app: AppHandle,
+    engine: Option<DbEngine>,
+    name: String,
+) -> CmdResult<DbBackup> {
     blocking(app, move |s| {
         let _op = s.try_op()?;
         crate::ops::databases::backup(s, engine.unwrap_or_default(), &name)
@@ -1045,7 +1313,11 @@ pub async fn backup_database(app: AppHandle, engine: Option<DbEngine>, name: Str
 /// Restores a backup from `backups\db` (by file name) on the server it came from, dumping
 /// the current database first unless `backup_first` is off.
 #[tauri::command]
-pub async fn restore_database_backup(app: AppHandle, file: String, backup_first: bool) -> CmdResult<crate::types::RestoreResult> {
+pub async fn restore_database_backup(
+    app: AppHandle,
+    file: String,
+    backup_first: bool,
+) -> CmdResult<crate::types::RestoreResult> {
     blocking(app, move |s| {
         let _op = s.try_op()?;
         crate::ops::databases::restore(s, &file, backup_first)
@@ -1054,7 +1326,10 @@ pub async fn restore_database_backup(app: AppHandle, file: String, backup_first:
 }
 
 #[tauri::command]
-pub async fn delete_database_backup(app: AppHandle, file: String) -> CmdResult<Vec<crate::types::DbBackupFile>> {
+pub async fn delete_database_backup(
+    app: AppHandle,
+    file: String,
+) -> CmdResult<Vec<crate::types::DbBackupFile>> {
     blocking(app, move |s| {
         crate::ops::databases::delete_backup(s, &file)?;
         Ok(crate::ops::databases::list_backups(s))
@@ -1081,12 +1356,20 @@ pub async fn list_shares(app: AppHandle) -> CmdResult<crate::types::SharesState>
 
 /// What is checked before `site` is shared through `provider`.
 #[tauri::command]
-pub async fn share_checks(app: AppHandle, site: String, provider: crate::ops::share::Provider) -> CmdResult<Vec<crate::types::ShareCheck>> {
+pub async fn share_checks(
+    app: AppHandle,
+    site: String,
+    provider: crate::ops::share::Provider,
+) -> CmdResult<Vec<crate::types::ShareCheck>> {
     blocking(app, move |s| crate::ops::share::checks(s, &site, provider)).await
 }
 
 #[tauri::command]
-pub async fn start_share(app: AppHandle, site: String, provider: crate::ops::share::Provider) -> CmdResult<crate::types::SharesState> {
+pub async fn start_share(
+    app: AppHandle,
+    site: String,
+    provider: crate::ops::share::Provider,
+) -> CmdResult<crate::types::SharesState> {
     blocking(app, move |s| {
         crate::ops::share::start(s, &site, provider)?;
         Ok(crate::ops::share::list(s))
@@ -1131,19 +1414,36 @@ pub async fn start_database_server(app: AppHandle, engine: Option<DbEngine>) -> 
 
 #[tauri::command]
 pub async fn open_heidisql(app: AppHandle, database: Option<String>) -> CmdResult<()> {
-    blocking(app, move |s| crate::ops::databases::open_heidisql(s, database.as_deref())).await
+    blocking(app, move |s| {
+        crate::ops::databases::open_heidisql(s, database.as_deref())
+    })
+    .await
 }
 
 /// Opens Adminer in the browser on a server (logged in to Pilotlight's own servers).
 #[tauri::command]
-pub async fn open_adminer(app: AppHandle, engine: Option<DbEngine>, database: Option<String>) -> CmdResult<()> {
-    blocking(app, move |s| crate::ops::databases::open_adminer(s, engine.unwrap_or_default(), database.as_deref())).await
+pub async fn open_adminer(
+    app: AppHandle,
+    engine: Option<DbEngine>,
+    database: Option<String>,
+) -> CmdResult<()> {
+    blocking(app, move |s| {
+        crate::ops::databases::open_adminer(s, engine.unwrap_or_default(), database.as_deref())
+    })
+    .await
 }
 
 /// Opens DBeaver with a temporary connection to a server.
 #[tauri::command]
-pub async fn open_dbeaver(app: AppHandle, engine: Option<DbEngine>, database: Option<String>) -> CmdResult<()> {
-    blocking(app, move |s| crate::ops::databases::open_dbeaver(s, engine.unwrap_or_default(), database.as_deref())).await
+pub async fn open_dbeaver(
+    app: AppHandle,
+    engine: Option<DbEngine>,
+    database: Option<String>,
+) -> CmdResult<()> {
+    blocking(app, move |s| {
+        crate::ops::databases::open_dbeaver(s, engine.unwrap_or_default(), database.as_deref())
+    })
+    .await
 }
 
 /// What the new site wizard can offer here (PHP, extensions, Composer, Node, MySQL, network).
@@ -1180,15 +1480,25 @@ pub fn cancel_new_site() {
 pub async fn list_actions(app: AppHandle) -> CmdResult<Vec<ActionInfo>> {
     blocking(app, |s| {
         let _ = std::fs::create_dir_all(&s.paths.actions); // so Open folder works
-        Ok(crate::actions::store::list(&s.paths.actions, &s.cfg().hidden_actions))
+        Ok(crate::actions::store::list(
+            &s.paths.actions,
+            &s.cfg().hidden_actions,
+        ))
     })
     .await
 }
 
 /// The actions offered on a site, a service, or globally (neither given).
 #[tauri::command]
-pub async fn action_offers(app: AppHandle, site: Option<String>, service: Option<String>) -> CmdResult<Vec<ActionOffer>> {
-    blocking(app, move |s| crate::actions::run::offers(s, &crate::actions::run::Target { site, service })).await
+pub async fn action_offers(
+    app: AppHandle,
+    site: Option<String>,
+    service: Option<String>,
+) -> CmdResult<Vec<ActionOffer>> {
+    blocking(app, move |s| {
+        crate::actions::run::offers(s, &crate::actions::run::Target { site, service })
+    })
+    .await
 }
 
 /// Site actions for every site at once (the command palette).
@@ -1197,17 +1507,41 @@ pub async fn site_action_offers(app: AppHandle) -> CmdResult<Vec<(String, Vec<Ac
     blocking(app, |s| {
         Ok(crate::ops::sites::found(s)
             .into_iter()
-            .filter_map(|f| crate::actions::run::offers(s, &crate::actions::run::Target { site: Some(f.name.clone()), service: None }).ok().map(|o| (f.name, o)))
+            .filter_map(|f| {
+                crate::actions::run::offers(
+                    s,
+                    &crate::actions::run::Target {
+                        site: Some(f.name.clone()),
+                        service: None,
+                    },
+                )
+                .ok()
+                .map(|o| (f.name, o))
+            })
             .collect())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn save_action(app: AppHandle, id: String, def: crate::actions::ActionDef, previous: Option<String>) -> CmdResult<Vec<ActionInfo>> {
+pub async fn save_action(
+    app: AppHandle,
+    id: String,
+    def: crate::actions::ActionDef,
+    previous: Option<String>,
+) -> CmdResult<Vec<ActionInfo>> {
     blocking(app, move |s| {
-        crate::actions::store::save(&s.paths.actions, &s.paths.backups, &id, &def, previous.as_deref())?;
-        Ok(crate::actions::store::list(&s.paths.actions, &s.cfg().hidden_actions))
+        crate::actions::store::save(
+            &s.paths.actions,
+            &s.paths.backups,
+            &id,
+            &def,
+            previous.as_deref(),
+        )?;
+        Ok(crate::actions::store::list(
+            &s.paths.actions,
+            &s.cfg().hidden_actions,
+        ))
     })
     .await
 }
@@ -1216,13 +1550,20 @@ pub async fn save_action(app: AppHandle, id: String, def: crate::actions::Action
 pub async fn delete_action(app: AppHandle, id: String) -> CmdResult<Vec<ActionInfo>> {
     blocking(app, move |s| {
         crate::actions::store::delete(&s.paths.actions, &s.paths.backups, &id)?;
-        Ok(crate::actions::store::list(&s.paths.actions, &s.cfg().hidden_actions))
+        Ok(crate::actions::store::list(
+            &s.paths.actions,
+            &s.cfg().hidden_actions,
+        ))
     })
     .await
 }
 
 #[tauri::command]
-pub async fn set_action_hidden(app: AppHandle, id: String, hidden: bool) -> CmdResult<Vec<ActionInfo>> {
+pub async fn set_action_hidden(
+    app: AppHandle,
+    id: String,
+    hidden: bool,
+) -> CmdResult<Vec<ActionInfo>> {
     blocking(app, move |s| {
         {
             let mut cfg = s.cfg_mut();
@@ -1236,7 +1577,10 @@ pub async fn set_action_hidden(app: AppHandle, id: String, hidden: bool) -> CmdR
                 return Err(CmdError::Io(format!("cannot save pilotlight.json: {e}")));
             }
         }
-        Ok(crate::actions::store::list(&s.paths.actions, &s.cfg().hidden_actions))
+        Ok(crate::actions::store::list(
+            &s.paths.actions,
+            &s.cfg().hidden_actions,
+        ))
     })
     .await
 }
@@ -1272,9 +1616,16 @@ pub async fn run_action(
 ) -> CmdResult<ActionRunReport> {
     let emitter = app.clone();
     blocking(app, move |s| {
-        crate::actions::run::run(s, &id, &crate::actions::run::Target { site, service }, &inputs, &run_id, &|p| {
-            let _ = emitter.emit("actions://progress", p);
-        })
+        crate::actions::run::run(
+            s,
+            &id,
+            &crate::actions::run::Target { site, service },
+            &inputs,
+            &run_id,
+            &|p| {
+                let _ = emitter.emit("actions://progress", p);
+            },
+        )
     })
     .await
 }
@@ -1296,7 +1647,10 @@ pub fn preview_schedule_when(when: crate::schedule::When) -> crate::types::WhenP
 }
 
 #[tauri::command]
-pub async fn save_schedule(app: AppHandle, def: crate::schedule::ScheduleDef) -> CmdResult<crate::types::SchedulesState> {
+pub async fn save_schedule(
+    app: AppHandle,
+    def: crate::schedule::ScheduleDef,
+) -> CmdResult<crate::types::SchedulesState> {
     blocking(app, move |s| {
         crate::schedule::save(s, def)?;
         Ok(crate::schedule::list(s))
@@ -1305,7 +1659,10 @@ pub async fn save_schedule(app: AppHandle, def: crate::schedule::ScheduleDef) ->
 }
 
 #[tauri::command]
-pub async fn delete_schedule(app: AppHandle, id: String) -> CmdResult<crate::types::SchedulesState> {
+pub async fn delete_schedule(
+    app: AppHandle,
+    id: String,
+) -> CmdResult<crate::types::SchedulesState> {
     blocking(app, move |s| {
         crate::schedule::delete(s, &id)?;
         Ok(crate::schedule::list(s))
@@ -1314,7 +1671,11 @@ pub async fn delete_schedule(app: AppHandle, id: String) -> CmdResult<crate::typ
 }
 
 #[tauri::command]
-pub async fn set_schedule_paused(app: AppHandle, id: String, paused: bool) -> CmdResult<crate::types::SchedulesState> {
+pub async fn set_schedule_paused(
+    app: AppHandle,
+    id: String,
+    paused: bool,
+) -> CmdResult<crate::types::SchedulesState> {
     blocking(app, move |s| {
         crate::schedule::set_paused(s, &id, paused)?;
         Ok(crate::schedule::list(s))
@@ -1324,14 +1685,21 @@ pub async fn set_schedule_paused(app: AppHandle, id: String, paused: bool) -> Cm
 
 /// Starts a run now (in the background; `schedules://changed` follows).
 #[tauri::command]
-pub async fn run_schedule_now(app: AppHandle, id: String) -> CmdResult<crate::types::SchedulesState> {
+pub async fn run_schedule_now(
+    app: AppHandle,
+    id: String,
+) -> CmdResult<crate::types::SchedulesState> {
     let handle = app.clone();
     blocking(app, move |s| {
         let def = crate::schedule::get(s, &id)?;
         if let Some(p) = crate::schedule::problem(s, &def) {
             return Err(CmdError::invalid(p));
         }
-        let start = s.scheduler.begin_manual(&def, crate::util::fs::now_ms() as i64, &crate::schedule::dir(s))?;
+        let start = s.scheduler.begin_manual(
+            &def,
+            crate::util::fs::now_ms() as i64,
+            &crate::schedule::dir(s),
+        )?;
         crate::schedule::runner::launch(&handle, start);
         Ok(crate::schedule::list(s))
     })
@@ -1344,17 +1712,29 @@ pub fn cancel_schedule_run(state: State<'_, AppState>, id: String) -> bool {
 }
 
 #[tauri::command]
-pub async fn schedule_history(app: AppHandle, id: String) -> CmdResult<Vec<crate::types::RunRecord>> {
-    blocking(app, move |s| Ok(s.scheduler.history(&crate::schedule::dir(s), &id))).await
+pub async fn schedule_history(
+    app: AppHandle,
+    id: String,
+) -> CmdResult<Vec<crate::types::RunRecord>> {
+    blocking(app, move |s| {
+        Ok(s.scheduler.history(&crate::schedule::dir(s), &id))
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn schedule_presets(app: AppHandle, site: String) -> CmdResult<Vec<crate::types::SchedulePreset>> {
+pub async fn schedule_presets(
+    app: AppHandle,
+    site: String,
+) -> CmdResult<Vec<crate::types::SchedulePreset>> {
     blocking(app, move |s| crate::schedule::presets(s, &site)).await
 }
 
 #[tauri::command]
-pub async fn import_cronical(app: AppHandle, lines: Vec<u32>) -> CmdResult<crate::types::SchedulesState> {
+pub async fn import_cronical(
+    app: AppHandle,
+    lines: Vec<u32>,
+) -> CmdResult<crate::types::SchedulesState> {
     blocking(app, move |s| {
         crate::schedule::cronical::import(s, &lines)?;
         Ok(crate::schedule::list(s))
@@ -1380,9 +1760,17 @@ pub async fn list_profiles(app: AppHandle) -> CmdResult<ProfilesState> {
 
 /// Saves the stack as it is now: a new profile, or over `id`.
 #[tauri::command]
-pub async fn save_profile(app: AppHandle, id: Option<String>, name: String, start: Vec<String>) -> CmdResult<ProfilesState> {
+pub async fn save_profile(
+    app: AppHandle,
+    id: Option<String>,
+    name: String,
+    start: Vec<String>,
+) -> CmdResult<ProfilesState> {
     let handle = app.clone();
-    let r = blocking(app, move |s| crate::ops::profiles::save(s, id.as_deref(), &name, &start)).await;
+    let r = blocking(app, move |s| {
+        crate::ops::profiles::save(s, id.as_deref(), &name, &start)
+    })
+    .await;
     crate::tray::refresh(&handle);
     r
 }
@@ -1407,11 +1795,28 @@ pub async fn delete_profile(app: AppHandle, id: String) -> CmdResult<ProfilesSta
 /// `apply_profile` command and the tray menu.
 pub fn apply_profile_with_events(app: &AppHandle, id: &str) -> CmdResult<ProfileReport> {
     let state = app.state::<AppState>();
-    let name = state.cfg().profiles.iter().find(|p| p.id == id).map_or_else(|| id.to_string(), |p| p.name.clone());
-    let result = state.try_op().and_then(|_op| crate::ops::profiles::apply(&state, id));
+    let name = state
+        .cfg()
+        .profiles
+        .iter()
+        .find(|p| p.id == id)
+        .map_or_else(|| id.to_string(), |p| p.name.clone());
+    let result = state
+        .try_op()
+        .and_then(|_op| crate::ops::profiles::apply(&state, id));
     let done = match &result {
-        Ok(report) => ProfileDone { ok: true, name, report: Some(report.clone()), error: None },
-        Err(e) => ProfileDone { ok: false, name, report: None, error: Some(e.clone()) },
+        Ok(report) => ProfileDone {
+            ok: true,
+            name,
+            report: Some(report.clone()),
+            error: None,
+        },
+        Err(e) => ProfileDone {
+            ok: false,
+            name,
+            report: None,
+            error: Some(e.clone()),
+        },
     };
     let _ = app.emit("profiles://switched", done);
     crate::tray::refresh(app);
@@ -1448,9 +1853,14 @@ pub async fn fix_site_redis(app: AppHandle, site: String, cache: bool) -> CmdRes
 pub async fn enable_service(app: AppHandle, name: String) -> CmdResult<()> {
     blocking(app, move |s| {
         if !["redis", "memcached"].contains(&name.as_str()) {
-            return Err(CmdError::invalid(format!("{name} is not turned on this way")));
+            return Err(CmdError::invalid(format!(
+                "{name} is not turned on this way"
+            )));
         }
-        crate::install::post::enable_service(&s.paths.services.join(format!("{name}.toml")), &s.paths.backups)?;
+        crate::install::post::enable_service(
+            &s.paths.services.join(format!("{name}.toml")),
+            &s.paths.backups,
+        )?;
         s.reload();
         Ok(())
     })
@@ -1473,9 +1883,15 @@ pub async fn list_themes(app: AppHandle) -> CmdResult<ThemesState> {
 /// `None` when the user cancelled; else the new theme's id.
 #[tauri::command]
 pub async fn import_theme(app: AppHandle) -> CmdResult<Option<String>> {
-    blocking(app, |s| match crate::util::win::pick_file("Import a Pilotlight theme", "Pilotlight themes (*.json)", "*.json") {
-        Some(p) => crate::themes::import(&s.paths.themes, &p).map(Some),
-        None => Ok(None),
+    blocking(app, |s| {
+        match crate::util::win::pick_file(
+            "Import a Pilotlight theme",
+            "Pilotlight themes (*.json)",
+            "*.json",
+        ) {
+            Some(p) => crate::themes::import(&s.paths.themes, &p).map(Some),
+            None => Ok(None),
+        }
     })
     .await
 }
@@ -1483,5 +1899,8 @@ pub async fn import_theme(app: AppHandle) -> CmdResult<Option<String>> {
 /// Writes a copy of theme `id` into the themes folder, to edit or share; returns its path.
 #[tauri::command]
 pub async fn copy_theme(app: AppHandle, id: String) -> CmdResult<String> {
-    blocking(app, move |s| crate::themes::copy(&s.paths.themes, &id).map(|p| p.to_string_lossy().into_owned())).await
+    blocking(app, move |s| {
+        crate::themes::copy(&s.paths.themes, &id).map(|p| p.to_string_lossy().into_owned())
+    })
+    .await
 }

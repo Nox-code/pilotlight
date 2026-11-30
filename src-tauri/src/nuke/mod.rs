@@ -44,7 +44,9 @@ pub fn stack_dirs(root: &Path, service_dirs: &[PathBuf]) -> Vec<PathBuf> {
             || same_path(&s, &root_s)
             || same_path(&s, &bin)
             || is_under_or_same(&s, &git)
-            || crate::util::paths::norm(&s).split('\\').any(|c| c == "cmder");
+            || crate::util::paths::norm(&s)
+                .split('\\')
+                .any(|c| c == "cmder");
         if inside_root && !forbidden && !out.iter().any(|o| same_path(&o.to_string_lossy(), &s)) {
             out.push(d.clone());
         }
@@ -73,9 +75,17 @@ pub fn list_processes(service_pids: &HashMap<u32, String>) -> Result<Vec<Process
 }
 
 /// Read-only: `(targets, skipped)` for the current machine state.
-pub fn scan(dirs: &[PathBuf], service_pids: &HashMap<u32, String>) -> Result<(Vec<ProcessRef>, Vec<ProcessRef>), CmdError> {
+pub fn scan(
+    dirs: &[PathBuf],
+    service_pids: &HashMap<u32, String>,
+) -> Result<(Vec<ProcessRef>, Vec<ProcessRef>), CmdError> {
     let procs = list_processes(service_pids)?;
-    Ok(select::select(&procs, dirs, watch_names(), std::process::id()))
+    Ok(select::select(
+        &procs,
+        dirs,
+        watch_names(),
+        std::process::id(),
+    ))
 }
 
 /// Result of a kill pass.
@@ -107,13 +117,19 @@ pub fn kill(targets: &[ProcessRef]) -> Result<KillOutcome, CmdError> {
             _ => false,
         };
         if !same {
-            out.failed.push(NukeFailure { process: t.clone(), error: "process changed since the scan; left alone".into() });
+            out.failed.push(NukeFailure {
+                process: t.clone(),
+                error: "process changed since the scan; left alone".into(),
+            });
             continue;
         }
         if p.kill() {
             attempted.push(t);
         } else {
-            out.failed.push(NukeFailure { process: t.clone(), error: "kill was refused (access denied?)".into() });
+            out.failed.push(NukeFailure {
+                process: t.clone(),
+                error: "kill was refused (access denied?)".into(),
+            });
         }
     }
 
@@ -122,7 +138,10 @@ pub fn kill(targets: &[ProcessRef]) -> Result<KillOutcome, CmdError> {
     sys.refresh_processes_specifics(ProcessesToUpdate::Some(&pids), true, refresh_kind());
     for t in attempted {
         if sys.process(Pid::from_u32(t.pid)).is_some() {
-            out.failed.push(NukeFailure { process: t.clone(), error: "still running after kill".into() });
+            out.failed.push(NukeFailure {
+                process: t.clone(),
+                error: "still running after kill".into(),
+            });
         } else {
             out.killed.push(t.clone());
         }
@@ -168,7 +187,13 @@ mod tests {
             PathBuf::from("C:\\laragon\\bin\\.\\x"),
         ];
         let d = stack_dirs(root, &svc);
-        assert_eq!(d.iter().map(|p| s(p)).collect::<Vec<_>>(), vec!["C:\\laragon\\bin\\php", "C:\\laragon\\bin\\redis\\redis-x64"]);
+        assert_eq!(
+            d.iter().map(|p| s(p)).collect::<Vec<_>>(),
+            vec![
+                "C:\\laragon\\bin\\php",
+                "C:\\laragon\\bin\\redis\\redis-x64"
+            ]
+        );
     }
 
     #[test]

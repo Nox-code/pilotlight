@@ -40,7 +40,11 @@ pub struct ProcSnap {
     pub start_secs: u64,
 }
 
-fn process_ref(snap: Option<&ProcSnap>, pid: u32, service_pids: &HashMap<u32, String>) -> ProcessRef {
+fn process_ref(
+    snap: Option<&ProcSnap>,
+    pid: u32,
+    service_pids: &HashMap<u32, String>,
+) -> ProcessRef {
     ProcessRef {
         pid,
         name: snap.map(|s| s.name.clone()).unwrap_or_default(),
@@ -59,8 +63,15 @@ pub fn build_tick(
     laragon_running: bool,
     now_ms: u64,
 ) -> MonitorTick {
-    let infos: Vec<ProcInfo> =
-        snaps.iter().map(|s| ProcInfo { pid: s.pid, ppid: s.ppid, cpu: s.cpu, mem: s.mem }).collect();
+    let infos: Vec<ProcInfo> = snaps
+        .iter()
+        .map(|s| ProcInfo {
+            pid: s.pid,
+            ppid: s.ppid,
+            cpu: s.cpu,
+            mem: s.mem,
+        })
+        .collect();
     let by_pid: HashMap<u32, &ProcSnap> = snaps.iter().map(|s| (s.pid, s)).collect();
 
     let mut services = Vec::with_capacity(inputs.len());
@@ -71,7 +82,8 @@ pub fn build_tick(
         let mut roots = input.pids.clone();
 
         // Not managed by us, but our binary is running: someone else started it.
-        let unmanaged = matches!(state, ServiceState::Stopped | ServiceState::Crashed) && roots.is_empty();
+        let unmanaged =
+            matches!(state, ServiceState::Stopped | ServiceState::Crashed) && roots.is_empty();
         if unmanaged {
             if let Some(bin) = input.bin.as_deref() {
                 let found: Vec<u32> = snaps
@@ -86,7 +98,11 @@ pub fn build_tick(
             }
         }
 
-        let pids = if roots.is_empty() { Vec::new() } else { descendants(&roots, &infos) };
+        let pids = if roots.is_empty() {
+            Vec::new()
+        } else {
+            descendants(&roots, &infos)
+        };
         let (cpu, mem_bytes) = aggregate(&pids, &infos);
         let pid_set: HashSet<u32> = pids.iter().copied().collect();
 
@@ -96,13 +112,21 @@ pub fn build_tick(
             .map(|&port| match listeners.get(&port) {
                 None => PortStatus::Free { port },
                 Some(&pid) if pid_set.contains(&pid) => PortStatus::Ours { port, pid },
-                Some(&pid) => PortStatus::Conflict { port, owner: process_ref(by_pid.get(&pid).copied(), pid, service_pids) },
+                Some(&pid) => PortStatus::Conflict {
+                    port,
+                    owner: process_ref(by_pid.get(&pid).copied(), pid, service_pids),
+                },
             })
             .collect();
 
         let uptime_secs = match state {
             ServiceState::External => {
-                let first = pids.iter().filter_map(|p| by_pid.get(p)).map(|s| s.start_secs).filter(|&s| s > 0).min();
+                let first = pids
+                    .iter()
+                    .filter_map(|p| by_pid.get(p))
+                    .map(|s| s.start_secs)
+                    .filter(|&s| s > 0)
+                    .min();
                 first.map(|s| (now_ms / 1000).saturating_sub(s))
             }
             ServiceState::Running | ServiceState::Starting | ServiceState::Stopping => {
@@ -113,10 +137,25 @@ pub fn build_tick(
 
         total_cpu += cpu;
         total_mem += mem_bytes;
-        services.push(ServiceSample { name: input.name.clone(), state, pids, cpu, mem_bytes, uptime_secs, ports });
+        services.push(ServiceSample {
+            name: input.name.clone(),
+            state,
+            pids,
+            cpu,
+            mem_bytes,
+            uptime_secs,
+            ports,
+        });
     }
 
-    MonitorTick { ts: now_ms, laragon_running, cpu_count, services, total_cpu, total_mem_bytes: total_mem }
+    MonitorTick {
+        ts: now_ms,
+        laragon_running,
+        cpu_count,
+        services,
+        total_cpu,
+        total_mem_bytes: total_mem,
+    }
 }
 
 /// Owns the sysinfo `System`. Keep one for the lifetime of the monitor loop: CPU % needs two
@@ -129,7 +168,9 @@ pub struct Sampler {
 impl Sampler {
     pub fn new() -> Result<Self, CmdError> {
         let sys = System::new().map_err(|e| CmdError::win32(format!("sysinfo: {e}")))?;
-        let cpu_count = std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(1);
+        let cpu_count = std::thread::available_parallelism()
+            .map(|n| n.get() as u32)
+            .unwrap_or(1);
         Ok(Self { sys, cpu_count })
     }
 
@@ -138,8 +179,12 @@ impl Sampler {
     }
 
     fn refresh(&mut self) {
-        let kind = ProcessRefreshKind::nothing().with_cpu().with_memory().with_exe(UpdateKind::OnlyIfNotSet);
-        self.sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+        let kind = ProcessRefreshKind::nothing()
+            .with_cpu()
+            .with_memory()
+            .with_exe(UpdateKind::OnlyIfNotSet);
+        self.sys
+            .refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
     }
 
     /// All processes as of the last refresh.
@@ -171,7 +216,15 @@ impl Sampler {
     ) -> MonitorTick {
         self.refresh();
         let snaps = self.snapshot();
-        build_tick(&snaps, inputs, listeners, service_pids, self.cpu_count, laragon_running, crate::util::fs::now_ms())
+        build_tick(
+            &snaps,
+            inputs,
+            listeners,
+            service_pids,
+            self.cpu_count,
+            laragon_running,
+            crate::util::fs::now_ms(),
+        )
     }
 }
 
@@ -180,11 +233,32 @@ mod tests {
     use super::*;
 
     fn snap(pid: u32, ppid: u32, name: &str, exe: Option<&str>, cpu: f32, mem: u64) -> ProcSnap {
-        ProcSnap { pid, ppid, name: name.into(), exe: exe.map(String::from), cpu, mem, start_secs: 1_000 }
+        ProcSnap {
+            pid,
+            ppid,
+            name: name.into(),
+            exe: exe.map(String::from),
+            cpu,
+            mem,
+            start_secs: 1_000,
+        }
     }
 
-    fn input(name: &str, state: ServiceState, pids: &[u32], bin: Option<&str>, ports: &[u16]) -> SampleInput {
-        SampleInput { name: name.into(), state, pids: pids.to_vec(), bin: bin.map(String::from), ports: ports.to_vec(), started_at_ms: Some(10_000) }
+    fn input(
+        name: &str,
+        state: ServiceState,
+        pids: &[u32],
+        bin: Option<&str>,
+        ports: &[u16],
+    ) -> SampleInput {
+        SampleInput {
+            name: name.into(),
+            state,
+            pids: pids.to_vec(),
+            bin: bin.map(String::from),
+            ports: ports.to_vec(),
+            started_at_ms: Some(10_000),
+        }
     }
 
     const MYSQLD: &str = "C:\\laragon\\bin\\mysql\\mysql-8.3.0-winx64\\bin\\mysqld.exe";
@@ -193,11 +267,32 @@ mod tests {
     #[test]
     fn managed_service_aggregates_children_and_owns_its_port() {
         let snaps = [
-            snap(10, 1, "httpd.exe", Some("C:\\laragon\\bin\\apache\\x\\bin\\httpd.exe"), 2.0, 100),
+            snap(
+                10,
+                1,
+                "httpd.exe",
+                Some("C:\\laragon\\bin\\apache\\x\\bin\\httpd.exe"),
+                2.0,
+                100,
+            ),
             snap(11, 10, "httpd.exe", None, 1.0, 50),
         ];
         let listeners = HashMap::from([(80u16, 11u32)]);
-        let t = build_tick(&snaps, &[input("apache", ServiceState::Running, &[10], None, &[80, 443])], &listeners, &HashMap::new(), 8, false, 70_000);
+        let t = build_tick(
+            &snaps,
+            &[input(
+                "apache",
+                ServiceState::Running,
+                &[10],
+                None,
+                &[80, 443],
+            )],
+            &listeners,
+            &HashMap::new(),
+            8,
+            false,
+            70_000,
+        );
         let s = &t.services[0];
         assert_eq!(s.pids, vec![10, 11]);
         assert_eq!(s.mem_bytes, 150);
@@ -205,7 +300,10 @@ mod tests {
         assert_eq!(s.uptime_secs, Some(60));
         assert!(matches!(s.ports[0], PortStatus::Ours { port: 80, pid: 11 }));
         assert!(matches!(s.ports[1], PortStatus::Free { port: 443 }));
-        assert_eq!((t.cpu_count, t.total_mem_bytes, t.laragon_running), (8, 150, false));
+        assert_eq!(
+            (t.cpu_count, t.total_mem_bytes, t.laragon_running),
+            (8, 150, false)
+        );
     }
 
     #[test]
@@ -213,13 +311,34 @@ mod tests {
         let snaps = [snap(500, 4, "mysqld.exe", Some(MYSQL80), 0.0, 1)];
         let listeners = HashMap::from([(3306u16, 500u32)]);
         let svc = HashMap::from([(500u32, "MySQL80".to_string())]);
-        let t = build_tick(&snaps, &[input("mysql", ServiceState::Stopped, &[], Some(MYSQLD), &[3306])], &listeners, &svc, 4, false, 0);
+        let t = build_tick(
+            &snaps,
+            &[input(
+                "mysql",
+                ServiceState::Stopped,
+                &[],
+                Some(MYSQLD),
+                &[3306],
+            )],
+            &listeners,
+            &svc,
+            4,
+            false,
+            0,
+        );
         let s = &t.services[0];
-        assert_eq!(s.state, ServiceState::Stopped, "MySQL80 is not our binary, so not external");
+        assert_eq!(
+            s.state,
+            ServiceState::Stopped,
+            "MySQL80 is not our binary, so not external"
+        );
         match &s.ports[0] {
             PortStatus::Conflict { port, owner } => {
                 assert_eq!(*port, 3306);
-                assert_eq!((owner.pid, owner.name.as_str(), owner.service.as_deref()), (500, "mysqld.exe", Some("MySQL80")));
+                assert_eq!(
+                    (owner.pid, owner.name.as_str(), owner.service.as_deref()),
+                    (500, "mysqld.exe", Some("MySQL80"))
+                );
                 assert_eq!(owner.exe.as_deref(), Some(MYSQL80));
             }
             other => panic!("expected conflict, got {other:?}"),
@@ -228,9 +347,30 @@ mod tests {
 
     #[test]
     fn unmanaged_instance_of_our_binary_is_external() {
-        let snaps = [snap(700, 4, "mysqld.exe", Some("c:/LARAGON/bin/mysql/mysql-8.3.0-winx64/bin/mysqld.exe"), 1.0, 10)];
+        let snaps = [snap(
+            700,
+            4,
+            "mysqld.exe",
+            Some("c:/LARAGON/bin/mysql/mysql-8.3.0-winx64/bin/mysqld.exe"),
+            1.0,
+            10,
+        )];
         let listeners = HashMap::from([(3306u16, 700u32)]);
-        let t = build_tick(&snaps, &[input("mysql", ServiceState::Stopped, &[], Some(MYSQLD), &[3306])], &listeners, &HashMap::new(), 4, true, 1_060_000);
+        let t = build_tick(
+            &snaps,
+            &[input(
+                "mysql",
+                ServiceState::Stopped,
+                &[],
+                Some(MYSQLD),
+                &[3306],
+            )],
+            &listeners,
+            &HashMap::new(),
+            4,
+            true,
+            1_060_000,
+        );
         let s = &t.services[0];
         assert_eq!(s.state, ServiceState::External);
         assert_eq!(s.pids, vec![700]);
@@ -241,9 +381,26 @@ mod tests {
 
     #[test]
     fn stopped_with_nothing_running_is_free_and_empty() {
-        let t = build_tick(&[], &[input("redis", ServiceState::Stopped, &[], Some("C:\\x\\redis-server.exe"), &[6379])], &HashMap::new(), &HashMap::new(), 2, false, 5);
+        let t = build_tick(
+            &[],
+            &[input(
+                "redis",
+                ServiceState::Stopped,
+                &[],
+                Some("C:\\x\\redis-server.exe"),
+                &[6379],
+            )],
+            &HashMap::new(),
+            &HashMap::new(),
+            2,
+            false,
+            5,
+        );
         let s = &t.services[0];
-        assert_eq!((s.state, s.pids.len(), s.uptime_secs), (ServiceState::Stopped, 0, None));
+        assert_eq!(
+            (s.state, s.pids.len(), s.uptime_secs),
+            (ServiceState::Stopped, 0, None)
+        );
         assert!(matches!(s.ports[0], PortStatus::Free { port: 6379 }));
         assert_eq!(t.total_cpu, 0.0);
     }

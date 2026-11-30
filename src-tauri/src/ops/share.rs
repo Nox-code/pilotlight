@@ -43,7 +43,12 @@ impl Provider {
 static PROVIDERS: Mutex<Option<HashMap<String, Provider>>> = Mutex::new(None);
 
 fn provider_of(site: &str) -> Option<Provider> {
-    PROVIDERS.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(site).copied()
+    PROVIDERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()?
+        .get(site)
+        .copied()
 }
 
 fn set_provider(site: &str, p: Option<Provider>) {
@@ -57,7 +62,10 @@ fn set_provider(site: &str, p: Option<Provider>) {
 
 fn sites_with_shares() -> Vec<String> {
     let g = PROVIDERS.lock().unwrap_or_else(|e| e.into_inner());
-    let mut v: Vec<String> = g.as_ref().map(|m| m.keys().cloned().collect()).unwrap_or_default();
+    let mut v: Vec<String> = g
+        .as_ref()
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default();
     v.sort();
     v
 }
@@ -72,7 +80,11 @@ pub fn parse_key(k: &str) -> Option<&str> {
 
 /// `bin\cloudflared\cloudflared.exe` in the stack (Setup installs it there), else PATH.
 pub fn cloudflared_exe(state: &AppState) -> Option<PathBuf> {
-    let p = state.root().join("bin").join("cloudflared").join("cloudflared.exe");
+    let p = state
+        .root()
+        .join("bin")
+        .join("cloudflared")
+        .join("cloudflared.exe");
     if p.is_file() {
         return Some(p);
     }
@@ -90,14 +102,20 @@ pub fn ngrok_exe(state: &AppState) -> Option<PathBuf> {
 
 /// ngrok's own config file (`ngrok config add-authtoken` writes it).
 fn ngrok_config() -> Option<PathBuf> {
-    let local = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("ngrok").join("ngrok.yml"));
-    let old = std::env::var_os("USERPROFILE").map(|d| PathBuf::from(d).join(".ngrok2").join("ngrok.yml"));
+    let local =
+        std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("ngrok").join("ngrok.yml"));
+    let old =
+        std::env::var_os("USERPROFILE").map(|d| PathBuf::from(d).join(".ngrok2").join("ngrok.yml"));
     [local, old].into_iter().flatten().find(|p| p.is_file())
 }
 
 /// An `authtoken:` line with a value, in ngrok.yml text (pure).
 pub fn yml_has_authtoken(text: &str) -> bool {
-    text.lines().any(|l| l.trim().strip_prefix("authtoken:").is_some_and(|v| !v.trim().trim_matches(['"', '\'']).is_empty()))
+    text.lines().any(|l| {
+        l.trim()
+            .strip_prefix("authtoken:")
+            .is_some_and(|v| !v.trim().trim_matches(['"', '\'']).is_empty())
+    })
 }
 
 /// Where ngrok's authtoken comes from: Pilotlight's Settings, or ngrok's own config.
@@ -105,7 +123,10 @@ fn ngrok_token_source(state: &AppState) -> Option<&'static str> {
     if !state.cfg().prefs.ngrok_authtoken.trim().is_empty() {
         return Some("settings");
     }
-    ngrok_config().and_then(|p| std::fs::read_to_string(p).ok()).filter(|t| yml_has_authtoken(t)).map(|_| "ngrok")
+    ngrok_config()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .filter(|t| yml_has_authtoken(t))
+        .map(|_| "ngrok")
 }
 
 fn log_path(state: &AppState, site: &str) -> PathBuf {
@@ -113,12 +134,19 @@ fn log_path(state: &AppState, site: &str) -> PathBuf {
 }
 
 fn log_source(state: &AppState, site: &str) -> LogSource {
-    LogSource { id: format!("share:{site}"), label: format!("{site} (sharing)"), path: log_path(state, site).to_string_lossy().into_owned() }
+    LogSource {
+        id: format!("share:{site}"),
+        label: format!("{site} (sharing)"),
+        path: log_path(state, site).to_string_lossy().into_owned(),
+    }
 }
 
 /// Every share log (for `read_log`), of shares started since Pilotlight opened.
 pub fn log_sources(state: &AppState) -> Vec<LogSource> {
-    sites_with_shares().iter().map(|s| log_source(state, s)).collect()
+    sites_with_shares()
+        .iter()
+        .map(|s| log_source(state, s))
+        .collect()
 }
 
 /// The tunnel's command line (pure).
@@ -126,23 +154,46 @@ pub fn args(provider: Provider, port: u16, domain: &str) -> Vec<String> {
     let origin = format!("http://127.0.0.1:{port}");
     match provider {
         // --no-autoupdate: Setup updates it; a quick tunnel never touches ~/.cloudflared tunnels
-        Provider::Cloudflared => vec!["tunnel".into(), "--no-autoupdate".into(), "--url".into(), origin, "--http-host-header".into(), domain.into()],
-        Provider::Ngrok => vec!["http".into(), origin, format!("--host-header={domain}"), "--log=stdout".into(), "--log-format=logfmt".into()],
+        Provider::Cloudflared => vec![
+            "tunnel".into(),
+            "--no-autoupdate".into(),
+            "--url".into(),
+            origin,
+            "--http-host-header".into(),
+            domain.into(),
+        ],
+        Provider::Ngrok => vec![
+            "http".into(),
+            origin,
+            format!("--host-header={domain}"),
+            "--log=stdout".into(),
+            "--log-format=logfmt".into(),
+        ],
     }
 }
 
 /// The public URL in a tunnel's output since its last start, if it printed one yet (pure).
 pub fn find_url(log: &str, provider: Provider) -> Option<String> {
-    let run = log.rsplit_once("=== pilotlight: starting ").map_or(log, |(_, r)| r);
-    let token_end = |s: &str| s.find(|c: char| c.is_whitespace() || matches!(c, '|' | '"' | '\'' | '<' | '>')).unwrap_or(s.len());
+    let run = log
+        .rsplit_once("=== pilotlight: starting ")
+        .map_or(log, |(_, r)| r);
+    let token_end = |s: &str| {
+        s.find(|c: char| c.is_whitespace() || matches!(c, '|' | '"' | '\'' | '<' | '>'))
+            .unwrap_or(s.len())
+    };
     let mut found = None;
     let mut rest = run;
     while let Some(i) = rest.find("https://") {
         let tail = &rest[i..];
         let url = &tail[..token_end(tail)];
-        let host = url["https://".len()..].split(['/', ':']).next().unwrap_or("");
+        let host = url["https://".len()..]
+            .split(['/', ':'])
+            .next()
+            .unwrap_or("");
         let ok = match provider {
-            Provider::Cloudflared => host.ends_with(".trycloudflare.com") && host != "api.trycloudflare.com",
+            Provider::Cloudflared => {
+                host.ends_with(".trycloudflare.com") && host != "api.trycloudflare.com"
+            }
             Provider::Ngrok => rest[..i].ends_with("url=") && host.contains("ngrok"),
         };
         if ok {
@@ -156,7 +207,9 @@ pub fn find_url(log: &str, provider: Provider) -> Option<String> {
 /// Whether the tunnel is connected, so its URL answers: cloudflared prints its URL before it
 /// connects, and a browser that asks DNS too early gets "no such host" cached for minutes (pure).
 pub fn connected(log: &str, provider: Provider) -> bool {
-    let run = log.rsplit_once("=== pilotlight: starting ").map_or(log, |(_, r)| r);
+    let run = log
+        .rsplit_once("=== pilotlight: starting ")
+        .map_or(log, |(_, r)| r);
     match provider {
         Provider::Cloudflared => run.contains("Registered tunnel connection"),
         Provider::Ngrok => find_url(run, provider).is_some(),
@@ -165,12 +218,20 @@ pub fn connected(log: &str, provider: Provider) -> bool {
 
 /// The line that says why a tunnel failed, from its output since the last start (pure).
 pub fn find_error(log: &str) -> Option<String> {
-    let run = log.rsplit_once("=== pilotlight: starting ").map_or(log, |(_, r)| r);
+    let run = log
+        .rsplit_once("=== pilotlight: starting ")
+        .map_or(log, |(_, r)| r);
     let mut pick = crate::schedule::runner::ErrorPick::default();
     for l in run.lines().skip(1) {
         let l = l.trim();
         // cloudflared prints "<time> ERR <message>", ngrok's logfmt "lvl=eror ... err=..."
-        if l.starts_with("ERR ") || l.contains(" ERR ") || l.contains("lvl=eror") || l.contains("lvl=crit") || l.starts_with("ERROR:") || l.starts_with("ERR_NGROK") {
+        if l.starts_with("ERR ")
+            || l.contains(" ERR ")
+            || l.contains("lvl=eror")
+            || l.contains("lvl=crit")
+            || l.starts_with("ERROR:")
+            || l.starts_with("ERR_NGROK")
+        {
             pick.see(l);
         }
     }
@@ -179,17 +240,29 @@ pub fn find_error(log: &str) -> Option<String> {
 }
 
 fn site(state: &AppState, name: &str) -> CmdResult<Found> {
-    crate::ops::sites::found(state).into_iter().find(|s| s.name == name).ok_or_else(|| CmdError::not_found(format!("no site named {name}")))
+    crate::ops::sites::found(state)
+        .into_iter()
+        .find(|s| s.name == name)
+        .ok_or_else(|| CmdError::not_found(format!("no site named {name}")))
 }
 
 fn resolve(state: &AppState, f: &Found, provider: Provider) -> CmdResult<ResolvedService> {
     resolve_on(state, f, provider, crate::ops::sites::web_port(state))
 }
 
-fn resolve_on(state: &AppState, f: &Found, provider: Provider, port: u16) -> CmdResult<ResolvedService> {
+fn resolve_on(
+    state: &AppState,
+    f: &Found,
+    provider: Provider,
+    port: u16,
+) -> CmdResult<ResolvedService> {
     let exe = match provider {
-        Provider::Cloudflared => cloudflared_exe(state).ok_or_else(|| CmdError::not_found("cloudflared is not installed: install it on the Setup page"))?,
-        Provider::Ngrok => ngrok_exe(state).ok_or_else(|| CmdError::not_found("ngrok.exe was not found in bin\\ngrok or on PATH"))?,
+        Provider::Cloudflared => cloudflared_exe(state).ok_or_else(|| {
+            CmdError::not_found("cloudflared is not installed: install it on the Setup page")
+        })?,
+        Provider::Ngrok => ngrok_exe(state).ok_or_else(|| {
+            CmdError::not_found("ngrok.exe was not found in bin\\ngrok or on PATH")
+        })?,
     };
     let mut env = std::collections::BTreeMap::new();
     let token = state.cfg().prefs.ngrok_authtoken.trim().to_string();
@@ -232,7 +305,8 @@ fn resolve_on(state: &AppState, f: &Found, provider: Provider, port: u16) -> Cmd
 /// `GET /` with the site's Host header: the status code, or why there was none.
 fn probe(port: u16, domain: &str) -> Result<u16, String> {
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(3)).map_err(|e| format!("nothing answers on port {port} ({e})"))?;
+    let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(3))
+        .map_err(|e| format!("nothing answers on port {port} ({e})"))?;
     let _ = s.set_read_timeout(Some(Duration::from_secs(20)));
     let _ = s.set_write_timeout(Some(Duration::from_secs(5)));
     s.write_all(format!("GET / HTTP/1.1\r\nHost: {domain}\r\nUser-Agent: Pilotlight share check\r\nConnection: close\r\n\r\n").as_bytes()).map_err(|e| e.to_string())?;
@@ -254,7 +328,13 @@ fn trusts_proxies(site: &Path) -> bool {
     if app.contains("trustProxies(") {
         return true;
     }
-    let mw = std::fs::read_to_string(site.join("app").join("Http").join("Middleware").join("TrustProxies.php")).unwrap_or_default();
+    let mw = std::fs::read_to_string(
+        site.join("app")
+            .join("Http")
+            .join("Middleware")
+            .join("TrustProxies.php"),
+    )
+    .unwrap_or_default();
     mw.contains("$proxies = '*'") || mw.contains("$proxies = \"*\"")
 }
 
@@ -262,9 +342,15 @@ fn trusts_proxies(site: &Path) -> bool {
 /// `->withMiddleware(...)` closure. None when there is no such closure (pure).
 pub fn add_trust_proxies(app_php: &str) -> Option<String> {
     let lines: Vec<&str> = app_php.split_inclusive('\n').collect();
-    let i = lines.iter().position(|l| l.contains("->withMiddleware(") && l.contains("$middleware") && l.trim_end().ends_with('{'))?;
+    let i = lines.iter().position(|l| {
+        l.contains("->withMiddleware(") && l.contains("$middleware") && l.trim_end().ends_with('{')
+    })?;
     let indent: String = lines[i].chars().take_while(|c| c.is_whitespace()).collect();
-    let nl = if lines[i].ends_with("\r\n") { "\r\n" } else { "\n" };
+    let nl = if lines[i].ends_with("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
     let mut out = String::with_capacity(app_php.len() + 64);
     for (n, l) in lines.iter().enumerate() {
         out.push_str(l);
@@ -278,21 +364,36 @@ pub fn add_trust_proxies(app_php: &str) -> Option<String> {
 /// Laravel 10 and older: `protected $proxies;` becomes `protected $proxies = '*';` (pure).
 pub fn set_proxies_star(middleware_php: &str) -> Option<String> {
     let at = middleware_php.find("protected $proxies;")?;
-    Some(format!("{}protected $proxies = '*';{}", &middleware_php[..at], &middleware_php[at + "protected $proxies;".len()..]))
+    Some(format!(
+        "{}protected $proxies = '*';{}",
+        &middleware_php[..at],
+        &middleware_php[at + "protected $proxies;".len()..]
+    ))
 }
 
 /// The one-click fix for a Laravel site that does not trust the tunnel (backup first).
 pub fn fix_trust_proxies(state: &AppState, name: &str) -> CmdResult<String> {
     let f = site(state, name)?;
     if !f.laravel {
-        return Err(CmdError::invalid(format!("{} is not a Laravel site", f.domain)));
+        return Err(CmdError::invalid(format!(
+            "{} is not a Laravel site",
+            f.domain
+        )));
     }
     if trusts_proxies(&f.path) {
         return Ok("it trusts proxies already".into());
     }
     let app = f.path.join("bootstrap").join("app.php");
-    let mw = f.path.join("app").join("Http").join("Middleware").join("TrustProxies.php");
-    let (file, new) = match std::fs::read_to_string(&app).ok().and_then(|t| add_trust_proxies(&t)) {
+    let mw = f
+        .path
+        .join("app")
+        .join("Http")
+        .join("Middleware")
+        .join("TrustProxies.php");
+    let (file, new) = match std::fs::read_to_string(&app)
+        .ok()
+        .and_then(|t| add_trust_proxies(&t))
+    {
         Some(n) => (app, n),
         None => {
             let n = std::fs::read_to_string(&mw).ok().and_then(|t| set_proxies_star(&t)).ok_or_else(|| {
@@ -303,11 +404,21 @@ pub fn fix_trust_proxies(state: &AppState, name: &str) -> CmdResult<String> {
     };
     let backup = crate::util::fs::backup_file(&file, &state.paths.backups)?;
     crate::util::fs::write_atomic(&file, new.as_bytes())?;
-    Ok(format!("changed {} (backup: {})", crate::ops::win_path(&file), crate::ops::win_path(&backup)))
+    Ok(format!(
+        "changed {} (backup: {})",
+        crate::ops::win_path(&file),
+        crate::ops::win_path(&backup)
+    ))
 }
 
 fn check(id: &str, level: &str, label: &str, detail: impl Into<String>) -> ShareCheck {
-    ShareCheck { id: id.into(), level: level.into(), label: label.into(), detail: detail.into(), fix: None }
+    ShareCheck {
+        id: id.into(),
+        level: level.into(),
+        label: label.into(),
+        detail: detail.into(),
+        fix: None,
+    }
 }
 
 /// What has to be true before a site is shared, and what would look broken to visitors.
@@ -317,17 +428,42 @@ pub fn checks(state: &AppState, name: &str, provider: Provider) -> CmdResult<Vec
     match provider {
         Provider::Cloudflared => out.push(match cloudflared_exe(state) {
             Some(p) => check("tool", "ok", "cloudflared", crate::ops::win_path(&p)),
-            None => check("tool", "fail", "cloudflared", "not installed: install it on the Setup page (free, no account needed)"),
+            None => check(
+                "tool",
+                "fail",
+                "cloudflared",
+                "not installed: install it on the Setup page (free, no account needed)",
+            ),
         }),
         Provider::Ngrok => {
             out.push(match ngrok_exe(state) {
                 Some(p) => check("tool", "ok", "ngrok", crate::ops::win_path(&p)),
-                None => check("tool", "fail", "ngrok", "ngrok.exe is not in bin\\ngrok or on PATH: download it from ngrok.com"),
+                None => check(
+                    "tool",
+                    "fail",
+                    "ngrok",
+                    "ngrok.exe is not in bin\\ngrok or on PATH: download it from ngrok.com",
+                ),
             });
             out.push(match ngrok_token_source(state) {
-                Some("settings") => check("token", "ok", "ngrok authtoken", "from Pilotlight's Settings"),
-                Some(_) => check("token", "ok", "ngrok authtoken", "from ngrok's own ngrok.yml"),
-                None => check("token", "fail", "ngrok authtoken", "ngrok needs your account's authtoken: paste it in Settings"),
+                Some("settings") => check(
+                    "token",
+                    "ok",
+                    "ngrok authtoken",
+                    "from Pilotlight's Settings",
+                ),
+                Some(_) => check(
+                    "token",
+                    "ok",
+                    "ngrok authtoken",
+                    "from ngrok's own ngrok.yml",
+                ),
+                None => check(
+                    "token",
+                    "fail",
+                    "ngrok authtoken",
+                    "ngrok needs your account's authtoken: paste it in Settings",
+                ),
             });
         }
     }
@@ -337,7 +473,11 @@ pub fn checks(state: &AppState, name: &str, provider: Provider) -> CmdResult<Vec
     let running = state.supervisor.status(web).state == ServiceState::Running;
     // without its own vhost the tunnel reaches the web server's default site: another site, or
     // a listing of the sites folder
-    let vhost = crate::ops::sites::status(state).sites.into_iter().find(|s| s.name == f.name).is_some_and(|s| s.vhost);
+    let vhost = crate::ops::sites::status(state)
+        .sites
+        .into_iter()
+        .find(|s| s.name == f.name)
+        .is_some_and(|s| s.vhost);
     if !vhost {
         out.push(check(
             "vhost",
@@ -347,14 +487,34 @@ pub fn checks(state: &AppState, name: &str, provider: Provider) -> CmdResult<Vec
         ));
     }
     match probe(port, &f.domain) {
-        Ok(code) if code >= 500 => out.push(check("answers", "warn", "The site answers", format!("with HTTP {code}: visitors will see that error too"))),
-        Ok(code) => out.push(check("answers", "ok", "The site answers", format!("HTTP {code} from {label} on port {port}"))),
-        Err(_) if !running => out.push(check("answers", "fail", "The site answers", format!("{label} is not running: start it on the Dashboard"))),
+        Ok(code) if code >= 500 => out.push(check(
+            "answers",
+            "warn",
+            "The site answers",
+            format!("with HTTP {code}: visitors will see that error too"),
+        )),
+        Ok(code) => out.push(check(
+            "answers",
+            "ok",
+            "The site answers",
+            format!("HTTP {code} from {label} on port {port}"),
+        )),
+        Err(_) if !running => out.push(check(
+            "answers",
+            "fail",
+            "The site answers",
+            format!("{label} is not running: start it on the Dashboard"),
+        )),
         Err(e) => out.push(check("answers", "fail", "The site answers", e)),
     }
     if f.laravel {
         if trusts_proxies(&f.path) {
-            out.push(check("proxies", "ok", "Laravel trusts the tunnel", "links and assets use the public https:// address"));
+            out.push(check(
+                "proxies",
+                "ok",
+                "Laravel trusts the tunnel",
+                "links and assets use the public https:// address",
+            ));
         } else {
             let mut c = check(
                 "proxies",
@@ -368,7 +528,9 @@ pub fn checks(state: &AppState, name: &str, provider: Provider) -> CmdResult<Vec
         if f.path.join("public").join("hot").is_file() {
             out.push(check("vite", "warn", "Vite's dev server is running", "visitors cannot reach it, so pages load without CSS and JS: stop Vite and run npm run build"));
         }
-        let app_url = crate::ops::artisan::read_env(&f.path).and_then(|t| crate::ops::artisan::env_value(&t, "APP_URL")).unwrap_or_default();
+        let app_url = crate::ops::artisan::read_env(&f.path)
+            .and_then(|t| crate::ops::artisan::env_value(&t, "APP_URL"))
+            .unwrap_or_default();
         if !app_url.is_empty() {
             out.push(check("appurl", "ok", "APP_URL stays", format!("{app_url}: pages use the tunnel's address; links built outside a request (mail, queued jobs) still use APP_URL")));
         }
@@ -380,17 +542,42 @@ pub fn checks(state: &AppState, name: &str, provider: Provider) -> CmdResult<Vec
 
 fn info(state: &AppState, site: &str, provider: Provider) -> ShareInfo {
     let st = state.supervisor.status(&key(site));
-    let text = std::fs::read(log_path(state, site)).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    let text = std::fs::read(log_path(state, site))
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default();
     let live = matches!(st.state, ServiceState::Starting | ServiceState::Running);
-    let domain = crate::ops::sites::found(state).into_iter().find(|s| s.name == site).map(|s| s.domain).unwrap_or_else(|| site.to_string());
-    let url = if live { find_url(&text, provider) } else { None };
+    let domain = crate::ops::sites::found(state)
+        .into_iter()
+        .find(|s| s.name == site)
+        .map(|s| s.domain)
+        .unwrap_or_else(|| site.to_string());
+    let url = if live {
+        find_url(&text, provider)
+    } else {
+        None
+    };
     let ready = url.is_some() && connected(&text, provider);
     let error = match st.state {
-        ServiceState::Crashed => find_error(&text).or_else(|| st.last_error.as_ref().and_then(|e| e.lines().next().map(str::to_string))),
+        ServiceState::Crashed => find_error(&text).or_else(|| {
+            st.last_error
+                .as_ref()
+                .and_then(|e| e.lines().next().map(str::to_string))
+        }),
         _ if live && url.is_none() => find_error(&text),
         _ => None,
     };
-    ShareInfo { site: site.to_string(), domain, provider, label: provider.label().into(), state: st.state, url, ready, error, started_at: st.started_at, log: log_source(state, site) }
+    ShareInfo {
+        site: site.to_string(),
+        domain,
+        provider,
+        label: provider.label().into(),
+        state: st.state,
+        url,
+        ready,
+        error,
+        started_at: st.started_at,
+        log: log_source(state, site),
+    }
 }
 
 pub fn list(state: &AppState) -> SharesState {
@@ -398,18 +585,27 @@ pub fn list(state: &AppState) -> SharesState {
         cloudflared: cloudflared_exe(state).map(|p| crate::ops::win_path(&p)),
         ngrok: ngrok_exe(state).map(|p| crate::ops::win_path(&p)),
         ngrok_token: ngrok_token_source(state).is_some(),
-        shares: sites_with_shares().into_iter().filter_map(|s| provider_of(&s).map(|p| info(state, &s, p))).collect(),
+        shares: sites_with_shares()
+            .into_iter()
+            .filter_map(|s| provider_of(&s).map(|p| info(state, &s, p)))
+            .collect(),
     }
 }
 
 /// Starts sharing a site once the checks that must pass do.
 pub fn start(state: &AppState, name: &str, provider: Provider) -> CmdResult<ShareInfo> {
     let f = site(state, name)?;
-    if let Some(c) = checks(state, name, provider)?.into_iter().find(|c| c.level == "fail") {
+    if let Some(c) = checks(state, name, provider)?
+        .into_iter()
+        .find(|c| c.level == "fail")
+    {
         return Err(CmdError::invalid(format!("{}: {}", c.label, c.detail)));
     }
     let k = key(name);
-    if matches!(state.supervisor.status(&k).state, ServiceState::Starting | ServiceState::Running) {
+    if matches!(
+        state.supervisor.status(&k).state,
+        ServiceState::Starting | ServiceState::Running
+    ) {
         return Err(CmdError::Busy(format!("{} is shared already", f.domain)));
     }
     let svc = resolve(state, &f, provider)?;
@@ -445,9 +641,25 @@ mod tests {
     fn tunnel_command_lines() {
         assert_eq!(
             args(Provider::Cloudflared, 80, "ally.test"),
-            ["tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:80", "--http-host-header", "ally.test"]
+            [
+                "tunnel",
+                "--no-autoupdate",
+                "--url",
+                "http://127.0.0.1:80",
+                "--http-host-header",
+                "ally.test"
+            ]
         );
-        assert_eq!(args(Provider::Ngrok, 8080, "a.test"), ["http", "http://127.0.0.1:8080", "--host-header=a.test", "--log=stdout", "--log-format=logfmt"]);
+        assert_eq!(
+            args(Provider::Ngrok, 8080, "a.test"),
+            [
+                "http",
+                "http://127.0.0.1:8080",
+                "--host-header=a.test",
+                "--log=stdout",
+                "--log-format=logfmt"
+            ]
+        );
     }
 
     #[test]
@@ -456,35 +668,70 @@ mod tests {
                   2026-11-17T18:00:02Z INF +--------------------------------------------------------------------------------------------+\n\
                   2026-11-17T18:00:02Z INF |  https://ending-quiet-ridge-plates.trycloudflare.com                                       |\n\
                   2026-11-17T18:00:02Z INF +--------------------------------------------------------------------------------------------+\n";
-        assert_eq!(find_url(cf, Provider::Cloudflared).as_deref(), Some("https://ending-quiet-ridge-plates.trycloudflare.com"));
+        assert_eq!(
+            find_url(cf, Provider::Cloudflared).as_deref(),
+            Some("https://ending-quiet-ridge-plates.trycloudflare.com")
+        );
         let older = format!("=== pilotlight: starting share:ally at 0 ===\nINF |  https://old-one.trycloudflare.com |\n{cf}");
-        assert_eq!(find_url(&older, Provider::Cloudflared).as_deref(), Some("https://ending-quiet-ridge-plates.trycloudflare.com"));
+        assert_eq!(
+            find_url(&older, Provider::Cloudflared).as_deref(),
+            Some("https://ending-quiet-ridge-plates.trycloudflare.com")
+        );
         assert_eq!(find_url("=== pilotlight: starting x ===\nINF |  https://old-one.trycloudflare.com |\n=== pilotlight: starting x ===\nINF Requesting\n", Provider::Cloudflared), None);
-        assert_eq!(find_url("see https://api.trycloudflare.com/tunnel", Provider::Cloudflared), None);
+        assert_eq!(
+            find_url(
+                "see https://api.trycloudflare.com/tunnel",
+                Provider::Cloudflared
+            ),
+            None
+        );
 
         let ng = "t=2026-11-17T18:00:00+0000 lvl=info msg=\"started tunnel\" obj=tunnels name=command_line addr=http://127.0.0.1:80 url=https://ab12-81-2-3-4.ngrok-free.app\n";
-        assert_eq!(find_url(ng, Provider::Ngrok).as_deref(), Some("https://ab12-81-2-3-4.ngrok-free.app"));
-        assert_eq!(find_url("lvl=info msg=\"open https://dashboard.ngrok.com/x\"", Provider::Ngrok), None);
+        assert_eq!(
+            find_url(ng, Provider::Ngrok).as_deref(),
+            Some("https://ab12-81-2-3-4.ngrok-free.app")
+        );
+        assert_eq!(
+            find_url(
+                "lvl=info msg=\"open https://dashboard.ngrok.com/x\"",
+                Provider::Ngrok
+            ),
+            None
+        );
     }
 
     #[test]
     fn ready_only_once_connected() {
-        let printed = "=== pilotlight: starting share:a at 1 ===\nINF |  https://a-b-c.trycloudflare.com |\n";
+        let printed =
+            "=== pilotlight: starting share:a at 1 ===\nINF |  https://a-b-c.trycloudflare.com |\n";
         assert!(!connected(printed, Provider::Cloudflared));
-        let joined = format!("{printed}INF Registered tunnel connection connIndex=0 location=lhr20 protocol=quic\n");
+        let joined = format!(
+            "{printed}INF Registered tunnel connection connIndex=0 location=lhr20 protocol=quic\n"
+        );
         assert!(connected(&joined, Provider::Cloudflared));
         let earlier = format!("INF Registered tunnel connection connIndex=0\n{printed}");
-        assert!(!connected(&earlier, Provider::Cloudflared), "a previous run's connection does not count");
-        assert!(connected("lvl=info msg=\"started tunnel\" url=https://x.ngrok-free.app", Provider::Ngrok));
+        assert!(
+            !connected(&earlier, Provider::Cloudflared),
+            "a previous run's connection does not count"
+        );
+        assert!(connected(
+            "lvl=info msg=\"started tunnel\" url=https://x.ngrok-free.app",
+            Provider::Ngrok
+        ));
     }
 
     #[test]
     fn finds_why_a_tunnel_failed() {
         let log = "=== pilotlight: starting share:a at 1 ===\nINF Requesting new quick Tunnel\nERR failed to request quick Tunnel: Post \"https://api.trycloudflare.com/tunnel\": dial tcp: no such host\n";
-        assert!(find_error(log).unwrap().contains("failed to request quick Tunnel"));
+        assert!(find_error(log)
+            .unwrap()
+            .contains("failed to request quick Tunnel"));
         let ng = "=== pilotlight: starting share:a at 1 ===\nt=1 lvl=eror msg=\"failed to reconnect session\" err=\"authentication failed: The authtoken you specified is invalid\"\n";
         assert!(find_error(ng).unwrap().contains("authtoken"));
-        assert_eq!(find_error("=== pilotlight: starting share:a at 1 ===\nINF all good\n"), None);
+        assert_eq!(
+            find_error("=== pilotlight: starting share:a at 1 ===\nINF all good\n"),
+            None
+        );
     }
 
     #[test]
@@ -493,7 +740,9 @@ mod tests {
         assert_eq!(status_code("HTTP/1.0 500 Internal"), Some(500));
         assert_eq!(status_code("SSH-2.0"), None);
         assert!(yml_has_authtoken("version: \"2\"\nauthtoken: 2abcDEF\n"));
-        assert!(yml_has_authtoken("version: 3\nagent:\n    authtoken: 2abc\n"));
+        assert!(yml_has_authtoken(
+            "version: 3\nagent:\n    authtoken: 2abc\n"
+        ));
         assert!(!yml_has_authtoken("version: \"2\"\nauthtoken: \"\"\n"));
     }
 
@@ -511,7 +760,13 @@ mod tests {
         let paths = AppPaths::from_home(base.join("home"), false);
         let cfg = crate::config::load(&paths).unwrap();
         let state = AppState::new(paths, cfg);
-        if !state.root().join("bin").join("cloudflared").join("cloudflared.exe").is_file() {
+        if !state
+            .root()
+            .join("bin")
+            .join("cloudflared")
+            .join("cloudflared.exe")
+            .is_file()
+        {
             let r = crate::install::install(&state, crate::types::Tool::Cloudflared, None, &|p| {
                 if let Some(l) = p.line {
                     println!("install: {l}");
@@ -520,7 +775,10 @@ mod tests {
             println!("install: {r:?}");
             r.unwrap();
         }
-        assert!(cloudflared_exe(&state).unwrap().starts_with(state.root()), "the stack's copy");
+        assert!(
+            cloudflared_exe(&state).unwrap().starts_with(state.root()),
+            "the stack's copy"
+        );
 
         // a page only this test serves
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -532,16 +790,31 @@ mod tests {
                 let mut buf = [0u8; 4096];
                 let n = s.read(&mut buf).unwrap_or(0);
                 let req = String::from_utf8_lossy(&buf[..n]).to_string();
-                if let Some(h) = req.lines().find_map(|l| l.strip_prefix("Host: ").or_else(|| l.strip_prefix("host: "))) {
+                if let Some(h) = req.lines().find_map(|l| {
+                    l.strip_prefix("Host: ")
+                        .or_else(|| l.strip_prefix("host: "))
+                }) {
                     seen.lock().unwrap().push(h.trim().to_string());
                 }
                 let body = "pilotlight share live test";
-                let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes());
+                let _ = s.write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                    .as_bytes(),
+                );
             }
         });
         assert_eq!(probe(port, "sharetest.test"), Ok(200));
 
-        let f = Found { name: "sharetest".into(), domain: "sharetest.test".into(), path: base.clone(), doc_root: base.clone(), laravel: false };
+        let f = Found {
+            name: "sharetest".into(),
+            domain: "sharetest.test".into(),
+            path: base.clone(),
+            doc_root: base.clone(),
+            laravel: false,
+        };
         let svc = resolve_on(&state, &f, Provider::Cloudflared, port).unwrap();
         let _ = std::fs::remove_file(&svc.console_log);
         set_provider("sharetest", Some(Provider::Cloudflared));
@@ -553,7 +826,11 @@ mod tests {
                 break u.clone();
             }
             assert!(i.state != ServiceState::Crashed, "crashed: {:?}", i.error);
-            assert!(t0.elapsed() < Duration::from_secs(60), "no URL after a minute: {:?}", i.error);
+            assert!(
+                t0.elapsed() < Duration::from_secs(60),
+                "no URL after a minute: {:?}",
+                i.error
+            );
             std::thread::sleep(Duration::from_millis(500));
         };
         println!("public URL: {url} after {:?}", t0.elapsed());
@@ -562,11 +839,32 @@ mod tests {
         let host = url.trim_start_matches("https://").to_string();
         let mut body = String::new();
         for _ in 0..30 {
-            let ns = std::process::Command::new("nslookup").args([&host, "1.1.1.1"]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-            let ip = ns.split_once(&host).map(|(_, after)| after).unwrap_or("").split_whitespace().find(|w| w.parse::<std::net::Ipv4Addr>().is_ok()).map(str::to_string);
+            let ns = std::process::Command::new("nslookup")
+                .args([&host, "1.1.1.1"])
+                .output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+                .unwrap_or_default();
+            let ip = ns
+                .split_once(&host)
+                .map(|(_, after)| after)
+                .unwrap_or("")
+                .split_whitespace()
+                .find(|w| w.parse::<std::net::Ipv4Addr>().is_ok())
+                .map(str::to_string);
             if let Some(ip) = ip {
-                let out = std::process::Command::new("curl.exe").args(["-s", "--max-time", "15", "--resolve", &format!("{host}:443:{ip}"), &url]).output();
-                body = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+                let out = std::process::Command::new("curl.exe")
+                    .args([
+                        "-s",
+                        "--max-time",
+                        "15",
+                        "--resolve",
+                        &format!("{host}:443:{ip}"),
+                        &url,
+                    ])
+                    .output();
+                body = out
+                    .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+                    .unwrap_or_default();
                 if body.contains("pilotlight share live test") {
                     break;
                 }
@@ -578,9 +876,18 @@ mod tests {
         }
         stop(&state, "sharetest");
         println!("hosts seen: {:?}", hosts.lock().unwrap());
-        assert!(body.contains("pilotlight share live test"), "fetched through the tunnel: {body:?}");
-        assert!(hosts.lock().unwrap().iter().any(|h| h == "sharetest.test"), "the vhost's Host header");
-        assert_eq!(state.supervisor.status("share:sharetest").state, ServiceState::Stopped);
+        assert!(
+            body.contains("pilotlight share live test"),
+            "fetched through the tunnel: {body:?}"
+        );
+        assert!(
+            hosts.lock().unwrap().iter().any(|h| h == "sharetest.test"),
+            "the vhost's Host header"
+        );
+        assert_eq!(
+            state.supervisor.status("share:sharetest").state,
+            ServiceState::Stopped
+        );
         assert!(list(&state).shares.is_empty());
     }
 
@@ -590,11 +897,15 @@ mod tests {
         let out = add_trust_proxies(app).unwrap();
         assert!(out.contains("    ->withMiddleware(function (Middleware $middleware): void {\n        // behind a tunnel (Pilotlight's Share): trust X-Forwarded-Proto and -Host\n        $middleware->trustProxies(at: '*');\n        //\n    })"));
         let crlf = app.replace('\n', "\r\n");
-        assert!(add_trust_proxies(&crlf).unwrap().contains("$middleware->trustProxies(at: '*');\r\n"));
+        assert!(add_trust_proxies(&crlf)
+            .unwrap()
+            .contains("$middleware->trustProxies(at: '*');\r\n"));
         assert_eq!(add_trust_proxies("<?php\nreturn $app;\n"), None);
 
         let old = "class TrustProxies extends Middleware\n{\n    protected $proxies;\n\n    protected $headers = 0;\n}\n";
-        assert!(set_proxies_star(old).unwrap().contains("    protected $proxies = '*';\n\n    protected $headers"));
+        assert!(set_proxies_star(old)
+            .unwrap()
+            .contains("    protected $proxies = '*';\n\n    protected $headers"));
         assert_eq!(set_proxies_star("protected $proxies = ['10.0.0.1'];"), None);
     }
 }

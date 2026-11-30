@@ -15,8 +15,12 @@ use crate::{ports, winsvc};
 const SERVICE_PIDS_TTL: Duration = Duration::from_secs(10);
 
 /// Builds sampler inputs from the cached entries plus what the supervisor manages (pure).
-pub fn build_inputs(entries: &[crate::services::manifest::ServiceEntry], managed: &[crate::services::supervisor::Managed]) -> Vec<SampleInput> {
-    let by_name: HashMap<&str, &crate::services::supervisor::Managed> = managed.iter().map(|m| (m.name.as_str(), m)).collect();
+pub fn build_inputs(
+    entries: &[crate::services::manifest::ServiceEntry],
+    managed: &[crate::services::supervisor::Managed],
+) -> Vec<SampleInput> {
+    let by_name: HashMap<&str, &crate::services::supervisor::Managed> =
+        managed.iter().map(|m| (m.name.as_str(), m)).collect();
     entries
         .iter()
         .map(|e| {
@@ -26,7 +30,12 @@ pub fn build_inputs(entries: &[crate::services::manifest::ServiceEntry], managed
                 state: m.map_or(ServiceState::Stopped, |m| m.state),
                 pids: m.map(|m| m.pids.clone()).unwrap_or_default(),
                 bin: e.info.bin.clone(),
-                ports: e.info.port.into_iter().chain(e.info.extra_ports.iter().copied()).collect(),
+                ports: e
+                    .info
+                    .port
+                    .into_iter()
+                    .chain(e.info.extra_ports.iter().copied())
+                    .collect(),
                 started_at_ms: m.and_then(|m| m.started_at),
             }
         })
@@ -55,13 +64,18 @@ fn report_crashes(app: &AppHandle, state: &AppState, names: &[String]) {
     let _ = app.emit("services://crashed", &crashes);
     let hidden = app
         .get_webview_window("main")
-        .is_none_or(|w| !w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false));    if hidden && state.cfg().prefs.notify_crash {
+        .is_none_or(|w| !w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false));
+    if hidden && state.cfg().prefs.notify_crash {
         for c in &crashes {
             let _ = app
                 .notification()
                 .builder()
                 .title(format!("{} stopped unexpectedly", c.label))
-                .body(c.error.clone().unwrap_or_else(|| "Open Pilotlight to see its log.".into()))
+                .body(
+                    c.error
+                        .clone()
+                        .unwrap_or_else(|| "Open Pilotlight to see its log.".into()),
+                )
                 .show();
         }
     }
@@ -70,37 +84,39 @@ fn report_crashes(app: &AppHandle, state: &AppState, names: &[String]) {
 /// Starts the loop on its own thread. The supervisor's change callback already emits
 /// `services://changed`, so `poll_exits` needs no extra event here.
 pub fn spawn(app: AppHandle) {
-    let spawned = std::thread::Builder::new().name("pilotlight-monitor".into()).spawn(move || {
-        let mut sampler = match Sampler::new() {
-            Ok(s) => s,
-            Err(e) => {
-                eprintln!("pilotlight: monitor disabled: {e}");
-                return;
-            }
-        };
-        // enumerating Windows services is comparatively costly: refresh it every ~10 s
-        let mut service_pids: HashMap<u32, String> = HashMap::new();
-        let mut services_at: Option<Instant> = None;
-        loop {
-            std::thread::sleep(Duration::from_secs(1));
-            let state = app.state::<AppState>();
-            let crashed = state.supervisor.poll_exits();
-            if !crashed.is_empty() {
-                report_crashes(&app, &state, &crashed);
-            }
+    let spawned = std::thread::Builder::new()
+        .name("pilotlight-monitor".into())
+        .spawn(move || {
+            let mut sampler = match Sampler::new() {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("pilotlight: monitor disabled: {e}");
+                    return;
+                }
+            };
+            // enumerating Windows services is comparatively costly: refresh it every ~10 s
+            let mut service_pids: HashMap<u32, String> = HashMap::new();
+            let mut services_at: Option<Instant> = None;
+            loop {
+                std::thread::sleep(Duration::from_secs(1));
+                let state = app.state::<AppState>();
+                let crashed = state.supervisor.poll_exits();
+                if !crashed.is_empty() {
+                    report_crashes(&app, &state, &crashed);
+                }
 
-            if services_at.is_none_or(|t| t.elapsed() >= SERVICE_PIDS_TTL) {
-                service_pids = winsvc::service_pids();
-                services_at = Some(Instant::now());
-            }
+                if services_at.is_none_or(|t| t.elapsed() >= SERVICE_PIDS_TTL) {
+                    service_pids = winsvc::service_pids();
+                    services_at = Some(Instant::now());
+                }
 
-            let inputs = build_inputs(&state.entries(), &state.supervisor.managed());
-            // laragon.exe is only looked for when the guard applies (laragon mode)
-            let laragon = guard::guard_applies(state.mode()) && guard::laragon_running();
-            let tick = sampler.sample(&inputs, &ports::listeners(), &service_pids, laragon);
-            let _ = app.emit("monitor://tick", tick);
-        }
-    });
+                let inputs = build_inputs(&state.entries(), &state.supervisor.managed());
+                // laragon.exe is only looked for when the guard applies (laragon mode)
+                let laragon = guard::guard_applies(state.mode()) && guard::laragon_running();
+                let tick = sampler.sample(&inputs, &ports::listeners(), &service_pids, laragon);
+                let _ = app.emit("monitor://tick", tick);
+            }
+        });
     if let Err(e) = spawned {
         eprintln!("pilotlight: cannot start monitor thread: {e}");
     }
@@ -139,9 +155,29 @@ mod tests {
 
     #[test]
     fn inputs_merge_entries_with_managed_state() {
-        let managed = [Managed { name: "a".into(), state: ServiceState::Running, root_pid: Some(5), pids: vec![5, 6], started_at: Some(9) }];
-        let inputs = build_inputs(&[entry("a", Some(80), &[443]), entry("b", None, &[])], &managed);
-        assert_eq!((inputs[0].state, inputs[0].pids.clone(), inputs[0].ports.clone(), inputs[0].started_at_ms), (ServiceState::Running, vec![5, 6], vec![80, 443], Some(9)));
-        assert_eq!((inputs[1].state, inputs[1].pids.len(), inputs[1].ports.len()), (ServiceState::Stopped, 0, 0));
+        let managed = [Managed {
+            name: "a".into(),
+            state: ServiceState::Running,
+            root_pid: Some(5),
+            pids: vec![5, 6],
+            started_at: Some(9),
+        }];
+        let inputs = build_inputs(
+            &[entry("a", Some(80), &[443]), entry("b", None, &[])],
+            &managed,
+        );
+        assert_eq!(
+            (
+                inputs[0].state,
+                inputs[0].pids.clone(),
+                inputs[0].ports.clone(),
+                inputs[0].started_at_ms
+            ),
+            (ServiceState::Running, vec![5, 6], vec![80, 443], Some(9))
+        );
+        assert_eq!(
+            (inputs[1].state, inputs[1].pids.len(), inputs[1].ports.len()),
+            (ServiceState::Stopped, 0, 0)
+        );
     }
 }

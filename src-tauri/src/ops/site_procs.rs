@@ -35,7 +35,11 @@ pub fn new_id(label: &str, taken: &[SiteProcDef]) -> String {
         .filter(|p| !p.is_empty())
         .collect::<Vec<_>>()
         .join("-");
-    let base = if base.is_empty() { "process".to_string() } else { base.chars().take(32).collect() };
+    let base = if base.is_empty() {
+        "process".to_string()
+    } else {
+        base.chars().take(32).collect()
+    };
     let mut id = base.clone();
     let mut n = 2;
     while taken.iter().any(|d| d.id == id) {
@@ -49,7 +53,11 @@ pub fn new_id(label: &str, taken: &[SiteProcDef]) -> String {
 /// asking a dead dev server for its assets. True for commands that run Vite.
 pub fn runs_vite(command: &str) -> bool {
     let c = command.to_ascii_lowercase();
-    c.contains("vite") || c.contains("npm run dev") || c.contains("yarn dev") || c.contains("pnpm dev") || c.contains("pnpm run dev")
+    c.contains("vite")
+        || c.contains("npm run dev")
+        || c.contains("yarn dev")
+        || c.contains("pnpm dev")
+        || c.contains("pnpm run dev")
 }
 
 fn log_path(state: &AppState, site: &str, id: &str) -> PathBuf {
@@ -60,7 +68,9 @@ fn log_source(state: &AppState, site: &str, def: &SiteProcDef) -> LogSource {
     LogSource {
         id: format!("proc:{site}:{}", def.id),
         label: format!("{} (output)", def.label),
-        path: log_path(state, site, &def.id).to_string_lossy().into_owned(),
+        path: log_path(state, site, &def.id)
+            .to_string_lossy()
+            .into_owned(),
     }
 }
 
@@ -87,7 +97,13 @@ pub fn list(state: &AppState, site: &str) -> Vec<SiteProc> {
 
 /// Every site process log (for `read_log`).
 pub fn log_sources(state: &AppState) -> Vec<LogSource> {
-    state.cfg().site_procs.iter().flat_map(|(site, defs)| defs.iter().map(move |d| (site.clone(), d.clone()))).map(|(s, d)| log_source(state, &s, &d)).collect()
+    state
+        .cfg()
+        .site_procs
+        .iter()
+        .flat_map(|(site, defs)| defs.iter().map(move |d| (site.clone(), d.clone())))
+        .map(|(s, d)| log_source(state, &s, &d))
+        .collect()
 }
 
 fn def_of(state: &AppState, site: &str, id: &str) -> CmdResult<SiteProcDef> {
@@ -102,7 +118,10 @@ fn def_of(state: &AppState, site: &str, id: &str) -> CmdResult<SiteProcDef> {
 /// The supervisor's view of a site process: `cmd.exe /d /s /c "<command>"` in the site folder.
 pub fn resolve(state: &AppState, site: &str, id: &str) -> CmdResult<ResolvedService> {
     let def = def_of(state, site, id)?;
-    let found = crate::ops::sites::found(state).into_iter().find(|s| s.name == site).ok_or_else(|| CmdError::not_found(format!("no site named {site}")))?;
+    let found = crate::ops::sites::found(state)
+        .into_iter()
+        .find(|s| s.name == site)
+        .ok_or_else(|| CmdError::not_found(format!("no site named {site}")))?;
     let (path, _) = crate::ops::sites::stack_path(state, &found.path);
     let mut env = std::collections::BTreeMap::new();
     env.insert("PATH".to_string(), path);
@@ -138,23 +157,30 @@ pub fn resolve(state: &AppState, site: &str, id: &str) -> CmdResult<ResolvedServ
 
 /// Removes the Vite hot file after a Vite process stopped (it cannot clean up when killed).
 fn after_stop(state: &AppState, site: &str, id: &str) {
-    let Ok(def) = def_of(state, site, id) else { return };
+    let Ok(def) = def_of(state, site, id) else {
+        return;
+    };
     if !runs_vite(&def.command) {
         return;
     }
-    if let Some(f) = crate::ops::sites::found(state).into_iter().find(|s| s.name == site) {
+    if let Some(f) = crate::ops::sites::found(state)
+        .into_iter()
+        .find(|s| s.name == site)
+    {
         let _ = std::fs::remove_file(f.path.join("public").join("hot"));
     }
 }
 
 pub fn start(state: &AppState, k: &str) -> CmdResult<ServiceStatus> {
-    let (site, id) = parse_key(k).ok_or_else(|| CmdError::invalid(format!("not a site process: {k}")))?;
+    let (site, id) =
+        parse_key(k).ok_or_else(|| CmdError::invalid(format!("not a site process: {k}")))?;
     let svc = resolve(state, site, id)?;
     state.supervisor.start(&svc)
 }
 
 pub fn stop(state: &AppState, k: &str) -> CmdResult<ServiceStatus> {
-    let (site, id) = parse_key(k).ok_or_else(|| CmdError::invalid(format!("not a site process: {k}")))?;
+    let (site, id) =
+        parse_key(k).ok_or_else(|| CmdError::invalid(format!("not a site process: {k}")))?;
     let st = match resolve(state, site, id) {
         Ok(svc) => state.supervisor.stop(&svc, &|_| None)?,
         Err(_) => {
@@ -176,10 +202,22 @@ pub fn label_of(state: &AppState, k: &str) -> Option<String> {
 
 /// Keys of processes flagged to start with "Start all".
 pub fn with_start_all(state: &AppState) -> Vec<String> {
-    state.cfg().site_procs.iter().flat_map(|(s, defs)| defs.iter().filter(|d| d.with_start_all).map(move |d| key(s, &d.id))).collect()
+    state
+        .cfg()
+        .site_procs
+        .iter()
+        .flat_map(|(s, defs)| {
+            defs.iter()
+                .filter(|d| d.with_start_all)
+                .map(move |d| key(s, &d.id))
+        })
+        .collect()
 }
 
-fn save(state: &AppState, change: impl FnOnce(&mut crate::config::PilotlightJson) -> CmdResult<()>) -> CmdResult<()> {
+fn save(
+    state: &AppState,
+    change: impl FnOnce(&mut crate::config::PilotlightJson) -> CmdResult<()>,
+) -> CmdResult<()> {
     let mut cfg = state.cfg_mut();
     let before = cfg.site_procs.clone();
     change(&mut cfg)?;
@@ -190,26 +228,47 @@ fn save(state: &AppState, change: impl FnOnce(&mut crate::config::PilotlightJson
     Ok(())
 }
 
-pub fn add(state: &AppState, site: &str, label: &str, command: &str, with_start_all: bool) -> CmdResult<()> {
+pub fn add(
+    state: &AppState,
+    site: &str,
+    label: &str,
+    command: &str,
+    with_start_all: bool,
+) -> CmdResult<()> {
     let (label, command) = (label.trim(), command.trim());
     if command.is_empty() || command.contains(['\r', '\n']) {
         return Err(CmdError::invalid("enter one command line"));
     }
-    if !crate::ops::sites::found(state).iter().any(|s| s.name == site) {
+    if !crate::ops::sites::found(state)
+        .iter()
+        .any(|s| s.name == site)
+    {
         return Err(CmdError::not_found(format!("no site named {site}")));
     }
-    let label = if label.is_empty() { command.to_string() } else { label.to_string() };
+    let label = if label.is_empty() {
+        command.to_string()
+    } else {
+        label.to_string()
+    };
     save(state, |cfg| {
         let list = cfg.site_procs.entry(site.to_string()).or_default();
         let id = new_id(&label, list);
-        list.push(SiteProcDef { id, label, command: command.to_string(), with_start_all });
+        list.push(SiteProcDef {
+            id,
+            label,
+            command: command.to_string(),
+            with_start_all,
+        });
         Ok(())
     })
 }
 
 pub fn remove(state: &AppState, site: &str, id: &str) -> CmdResult<()> {
     let k = key(site, id);
-    if !matches!(state.supervisor.status(&k).state, crate::types::ServiceState::Stopped) {
+    if !matches!(
+        state.supervisor.status(&k).state,
+        crate::types::ServiceState::Stopped
+    ) {
         stop(state, &k)?;
     }
     save(state, |cfg| {
@@ -240,14 +299,28 @@ mod tests {
     use super::*;
 
     fn def(id: &str) -> SiteProcDef {
-        SiteProcDef { id: id.into(), label: id.into(), command: "x".into(), with_start_all: false }
+        SiteProcDef {
+            id: id.into(),
+            label: id.into(),
+            command: "x".into(),
+            with_start_all: false,
+        }
     }
 
     #[test]
     fn ids_are_slugs_and_unique() {
         assert_eq!(new_id("Vite dev server", &[]), "vite-dev-server");
-        assert_eq!(new_id("Queue: emails!", &[def("queue-emails")]), "queue-emails-2");
-        assert_eq!(new_id("Queue: emails!", &[def("queue-emails"), def("queue-emails-2")]), "queue-emails-3");
+        assert_eq!(
+            new_id("Queue: emails!", &[def("queue-emails")]),
+            "queue-emails-2"
+        );
+        assert_eq!(
+            new_id(
+                "Queue: emails!",
+                &[def("queue-emails"), def("queue-emails-2")]
+            ),
+            "queue-emails-3"
+        );
         assert_eq!(new_id("!!!", &[]), "process");
     }
 
@@ -268,23 +341,48 @@ mod tests {
         std::fs::create_dir_all(site.join("public")).unwrap();
         std::fs::create_dir_all(root.path().join("bin")).unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
-        let cfg = PilotlightJson { root: root.path().to_string_lossy().into_owned(), ..Default::default() };
+        let cfg = PilotlightJson {
+            root: root.path().to_string_lossy().into_owned(),
+            ..Default::default()
+        };
         let state = AppState::new(paths, cfg);
 
         // "rem vite" makes it count as a Vite process without needing node
-        add(&state, "demo", "Vite", "ping -n 30 127.0.0.1 & rem vite", false).unwrap();
-        assert!(add(&state, "nope", "x", "y", false).is_err(), "unknown site");
-        assert!(add(&state, "demo", "x", "a\nb", false).is_err(), "one line only");
+        add(
+            &state,
+            "demo",
+            "Vite",
+            "ping -n 30 127.0.0.1 & rem vite",
+            false,
+        )
+        .unwrap();
+        assert!(
+            add(&state, "nope", "x", "y", false).is_err(),
+            "unknown site"
+        );
+        assert!(
+            add(&state, "demo", "x", "a\nb", false).is_err(),
+            "one line only"
+        );
         let procs = list(&state, "demo");
-        assert_eq!((procs[0].id.as_str(), procs[0].key.as_str()), ("vite", "site:demo:vite"));
+        assert_eq!(
+            (procs[0].id.as_str(), procs[0].key.as_str()),
+            ("vite", "site:demo:vite")
+        );
 
         std::fs::write(site.join("public").join("hot"), "http://127.0.0.1:5173").unwrap();
         let st = crate::ops::lifecycle::start(&state, "site:demo:vite").unwrap();
-        assert!(matches!(st.state, ServiceState::Starting | ServiceState::Running));
+        assert!(matches!(
+            st.state,
+            ServiceState::Starting | ServiceState::Running
+        ));
         assert!(!state.supervisor.job_pids("site:demo:vite").is_empty());
         let st = crate::ops::lifecycle::stop(&state, "site:demo:vite").unwrap();
         assert_eq!(st.state, ServiceState::Stopped);
-        assert!(!site.join("public").join("hot").exists(), "hot file left behind");
+        assert!(
+            !site.join("public").join("hot").exists(),
+            "hot file left behind"
+        );
 
         set_with_start_all(&state, "demo", "vite", true).unwrap();
         assert_eq!(with_start_all(&state), ["site:demo:vite"]);

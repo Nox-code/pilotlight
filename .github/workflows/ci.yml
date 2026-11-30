@@ -44,10 +44,12 @@ jobs:
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      # Formatting needs no build, so it fails fast. Fix with `cargo fmt --manifest-path src-tauri/Cargo.toml`.
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: pnpm install --frozen-lockfile
       # tauri::generate_context! embeds the built frontend, so dist/ must exist before Cargo compiles.
       - run: pnpm build

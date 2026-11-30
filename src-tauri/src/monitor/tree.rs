@@ -47,7 +47,10 @@ pub fn descendants(roots: &[u32], procs: &[ProcInfo]) -> Vec<u32> {
 /// Summed CPU % and memory of `pids` (unknown PIDs contribute nothing).
 pub fn aggregate(pids: &[u32], procs: &[ProcInfo]) -> (f32, u64) {
     let set: HashSet<u32> = pids.iter().copied().collect();
-    procs.iter().filter(|p| set.contains(&p.pid)).fold((0.0, 0), |(c, m), p| (c + p.cpu, m + p.mem))
+    procs
+        .iter()
+        .filter(|p| set.contains(&p.pid))
+        .fold((0.0, 0), |(c, m), p| (c + p.cpu, m + p.mem))
 }
 
 #[cfg(test)]
@@ -55,12 +58,23 @@ mod tests {
     use super::*;
 
     fn p(pid: u32, ppid: u32, cpu: f32, mem: u64) -> ProcInfo {
-        ProcInfo { pid, ppid, cpu, mem }
+        ProcInfo {
+            pid,
+            ppid,
+            cpu,
+            mem,
+        }
     }
 
     #[test]
     fn collects_children_and_grandchildren() {
-        let procs = [p(1, 0, 0.0, 0), p(10, 1, 1.0, 100), p(11, 10, 2.0, 200), p(12, 10, 0.5, 50), p(20, 1, 9.0, 9)];
+        let procs = [
+            p(1, 0, 0.0, 0),
+            p(10, 1, 1.0, 100),
+            p(11, 10, 2.0, 200),
+            p(12, 10, 0.5, 50),
+            p(20, 1, 9.0, 9),
+        ];
         let d = descendants(&[10], &procs);
         assert_eq!(d, vec![10, 11, 12]);
         assert!(!d.contains(&20) && !d.contains(&1));

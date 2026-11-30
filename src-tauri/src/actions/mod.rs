@@ -171,7 +171,9 @@ impl Step {
             "service" => capitalise(&self.service),
             "open" => format!("Open {}", self.open),
             "check" if !self.expect.url.is_empty() => format!("Check {} answers", self.expect.url),
-            "check" if self.expect.port != 0 => format!("Check port {} is listening", self.expect.port),
+            "check" if self.expect.port != 0 => {
+                format!("Check port {} is listening", self.expect.port)
+            }
             "check" => "Check files exist".into(),
             _ => self.run.clone(),
         }
@@ -180,12 +182,20 @@ impl Step {
 
 fn capitalise(s: &str) -> String {
     let mut c = s.chars();
-    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+    c.next()
+        .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+        .unwrap_or_default()
 }
 
 /// Ids are file names: lowercase letters, digits and hyphens (pure).
 pub fn valid_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') && !id.starts_with('-') && !id.ends_with('-')
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !id.starts_with('-')
+        && !id.ends_with('-')
 }
 
 /// A file-name id from a label: "Fresh DB + seed" -> "fresh-db-seed" (pure).
@@ -226,7 +236,9 @@ pub fn validate(def: &ActionDef) -> Vec<String> {
     for (i, input) in def.inputs.iter().enumerate() {
         let at = format!("input {}", i + 1);
         if !valid_id(&input.id.replace('_', "-")) {
-            errs.push(format!("{at}: the id must be lowercase letters, digits, - or _"));
+            errs.push(format!(
+                "{at}: the id must be lowercase letters, digits, - or _"
+            ));
         }
         if ids.contains(&&input.id) {
             errs.push(format!("{at}: the id {} is used twice", input.id));
@@ -236,40 +248,60 @@ pub fn validate(def: &ActionDef) -> Vec<String> {
             errs.push(format!("{at}: it needs a label"));
         }
         if let Some(bad) = input.choices.iter().find(|c| check_input(c).is_err()) {
-            errs.push(format!("{at}: the choice {bad:?} has characters cmd.exe treats specially"));
+            errs.push(format!(
+                "{at}: the choice {bad:?} has characters cmd.exe treats specially"
+            ));
         }
     }
     let input_ids: Vec<&str> = def.inputs.iter().map(|i| i.id.as_str()).collect();
     for (i, step) in def.steps.iter().enumerate() {
         let at = format!("step {}", i + 1);
-        let set = [&step.run, &step.script, &step.service, &step.open].iter().filter(|s| !s.trim().is_empty()).count();
-        let checks_only = step.expect.port != 0 || !step.expect.url.trim().is_empty() || !step.expect.files.is_empty();
+        let set = [&step.run, &step.script, &step.service, &step.open]
+            .iter()
+            .filter(|s| !s.trim().is_empty())
+            .count();
+        let checks_only = step.expect.port != 0
+            || !step.expect.url.trim().is_empty()
+            || !step.expect.files.is_empty();
         if set > 1 || (set == 0 && !checks_only) {
-            errs.push(format!("{at}: set exactly one of run, script, service or open (or only checks)"));
+            errs.push(format!(
+                "{at}: set exactly one of run, script, service or open (or only checks)"
+            ));
         }
         if !step.service.is_empty() {
             let mut w = step.service.split_whitespace();
             let ok = matches!((w.next(), w.next(), w.next()), (Some(v), Some(_), None) if SERVICE_VERBS.contains(&v));
             if !ok {
-                errs.push(format!("{at}: service must look like \"start mysql\" (start, stop or restart)"));
+                errs.push(format!(
+                    "{at}: service must look like \"start mysql\" (start, stop or restart)"
+                ));
             }
         }
         if !step.script.is_empty() && !valid_script_name(&step.script) {
-            errs.push(format!("{at}: script must be a file name from the scripts folder, without .ps1"));
+            errs.push(format!(
+                "{at}: script must be a file name from the scripts folder, without .ps1"
+            ));
         }
         for g in &step.only_if {
             if let Err(e) = guards::parse(g) {
                 errs.push(format!("{at}: only_if: {e}"));
             }
         }
-        for text in [&step.run, &step.open, &step.cwd, &step.expect.url].into_iter().chain(step.expect.files.iter()) {
+        for text in [&step.run, &step.open, &step.cwd, &step.expect.url]
+            .into_iter()
+            .chain(step.expect.files.iter())
+        {
             if let Err(e) = check_placeholders(text, &input_ids, def.scope) {
                 errs.push(format!("{at}: {e}"));
             }
         }
         let u = step.expect.url.trim();
-        if !u.is_empty() && !(u.starts_with("http://") || u.starts_with("https://") || u.starts_with('{')) {
-            errs.push(format!("{at}: expect.url must start with http:// or https://"));
+        if !u.is_empty()
+            && !(u.starts_with("http://") || u.starts_with("https://") || u.starts_with('{'))
+        {
+            errs.push(format!(
+                "{at}: expect.url must start with http:// or https://"
+            ));
         }
     }
     if let Err(e) = check_placeholders(&def.confirm, &input_ids, def.scope) {
@@ -283,8 +315,22 @@ fn valid_script_name(s: &str) -> bool {
 }
 
 /// Placeholders every scope has.
-pub const GLOBAL_VARS: &[&str] = &["root", "home", "php", "php.dir", "php.version", "date", "time"];
-pub const SITE_VARS: &[&str] = &["site.name", "site.domain", "site.path", "site.url", "site.public"];
+pub const GLOBAL_VARS: &[&str] = &[
+    "root",
+    "home",
+    "php",
+    "php.dir",
+    "php.version",
+    "date",
+    "time",
+];
+pub const SITE_VARS: &[&str] = &[
+    "site.name",
+    "site.domain",
+    "site.path",
+    "site.url",
+    "site.public",
+];
 pub const SERVICE_VARS: &[&str] = &["service.name", "service.port", "service.bin", "service.dir"];
 
 /// `{name}` placeholders in `text`, in order (pure). `{{` is a literal brace.
@@ -312,7 +358,8 @@ fn check_placeholders(text: &str, inputs: &[&str], scope: Scope) -> Result<(), S
         let known = GLOBAL_VARS.contains(&p.as_str())
             || (scope == Scope::Site && SITE_VARS.contains(&p.as_str()))
             || (scope == Scope::Service && SERVICE_VARS.contains(&p.as_str()))
-            || p.strip_prefix("input.").is_some_and(|id| inputs.contains(&id));
+            || p.strip_prefix("input.")
+                .is_some_and(|id| inputs.contains(&id));
         if !known {
             return Err(format!("unknown placeholder {{{p}}}"));
         }
@@ -404,7 +451,10 @@ expect = { output_lacks = ["SQLSTATE"] }
         assert_eq!(def.steps[0].expect.port, 3306);
         assert!(validate(&def).is_empty(), "{:?}", validate(&def));
         let text = to_toml(&def).unwrap();
-        assert!(!text.contains("timeout") && !text.contains("any_exit"), "defaults are left out:\n{text}");
+        assert!(
+            !text.contains("timeout") && !text.contains("any_exit"),
+            "defaults are left out:\n{text}"
+        );
         assert_eq!(from_toml(&text).unwrap(), def);
     }
 
@@ -413,14 +463,23 @@ expect = { output_lacks = ["SQLSTATE"] }
         assert!(from_toml("label = \"x\"\nnope = 1\n[[steps]]\nrun = \"a\"").is_err());
         let mut def = from_toml(SAMPLE).unwrap();
         def.steps[1].script = "x".into();
-        def.steps.push(Step { service: "launch mysql".into(), ..Default::default() });
-        def.steps.push(Step { run: "echo {site.nope} {input.missing}".into(), ..Default::default() });
+        def.steps.push(Step {
+            service: "launch mysql".into(),
+            ..Default::default()
+        });
+        def.steps.push(Step {
+            run: "echo {site.nope} {input.missing}".into(),
+            ..Default::default()
+        });
         def.scope = Scope::Global;
         let errs = validate(&def).join("\n");
         assert!(errs.contains("step 2: set exactly one"), "{errs}");
         assert!(errs.contains("step 3: service must"), "{errs}");
         assert!(errs.contains("unknown placeholder {site.nope}"), "{errs}");
-        assert!(errs.contains("confirm: unknown placeholder {site.domain}"), "site vars need site scope: {errs}");
+        assert!(
+            errs.contains("confirm: unknown placeholder {site.domain}"),
+            "site vars need site scope: {errs}"
+        );
     }
 
     #[test]
@@ -430,7 +489,13 @@ expect = { output_lacks = ["SQLSTATE"] }
             "input.x" => Some("Post".to_string()),
             _ => None,
         };
-        assert_eq!(expand("cd \"{site.path}\" && make {input.x} {other} {{literal}", &look), "cd \"C:\\www\\a\" && make Post {other} {literal}");
+        assert_eq!(
+            expand(
+                "cd \"{site.path}\" && make {input.x} {other} {{literal}",
+                &look
+            ),
+            "cd \"C:\\www\\a\" && make Post {other} {literal}"
+        );
         assert_eq!(placeholders("a {b} {{c} {d.e}"), ["b", "d.e"]);
         assert_eq!(expand("open {", &look), "open {");
     }

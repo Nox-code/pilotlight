@@ -28,7 +28,10 @@ const REFUSED_TLDS: &[(&str, &str)] = &[
     ("app", "browsers force https on .app (HSTS preload)"),
     ("page", "browsers force https on .page (HSTS preload)"),
     ("new", "browsers force https on .new (HSTS preload)"),
-    ("local", ".local is used by mDNS and resolves slowly or not at all"),
+    (
+        "local",
+        ".local is used by mDNS and resolves slowly or not at all",
+    ),
     ("com", ".com is a real public domain"),
     ("net", ".net is a real public domain"),
     ("org", ".org is a real public domain"),
@@ -42,12 +45,16 @@ pub fn validate_tld(tld: &str) -> Result<(), String> {
         && tld.len() <= 24
         && tld.starts_with(|c: char| c.is_ascii_lowercase())
         && !tld.ends_with('-')
-        && tld.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        && tld
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
     if !ok {
         return Err(format!("'{tld}' is not a valid TLD: use lowercase letters, digits and '-', starting with a letter"));
     }
     if let Some((_, why)) = REFUSED_TLDS.iter().find(|(t, _)| *t == tld) {
-        return Err(format!("'.{tld}' can't be used: {why}. Try .test (the default) or .localhost"));
+        return Err(format!(
+            "'.{tld}' can't be used: {why}. Try .test (the default) or .localhost"
+        ));
     }
     Ok(())
 }
@@ -84,7 +91,8 @@ pub struct Found {
 /// `artisan` plus `laravel/framework` in composer.json.
 pub fn is_laravel(dir: &Path) -> bool {
     dir.join("artisan").is_file()
-        && std::fs::read_to_string(dir.join("composer.json")).is_ok_and(|c| c.contains("\"laravel/framework\""))
+        && std::fs::read_to_string(dir.join("composer.json"))
+            .is_ok_and(|c| c.contains("\"laravel/framework\""))
 }
 
 /// A link in the sites directory (junction or symbolic link) that Pilotlight can't follow, so it is
@@ -102,12 +110,17 @@ pub struct Broken {
 /// leads nowhere usable, or something that is not a site (a file, a link to a file).
 enum Entry {
     Folder,
-    Broken { target: Option<PathBuf>, reason: String },
+    Broken {
+        target: Option<PathBuf>,
+        reason: String,
+    },
     Skip,
 }
 
 fn classify(e: &std::fs::DirEntry) -> Entry {
-    let Ok(t) = e.file_type() else { return Entry::Skip };
+    let Ok(t) = e.file_type() else {
+        return Entry::Skip;
+    };
     if t.is_dir() {
         return Entry::Folder;
     }
@@ -116,8 +129,17 @@ fn classify(e: &std::fs::DirEntry) -> Entry {
     }
     let path = e.path();
     // relative targets are relative to the link's folder
-    let target = std::fs::read_link(&path).ok().map(|t| if t.is_relative() { path.parent().map_or(t.clone(), |p| p.join(&t)) } else { t });
-    let shown = target.as_ref().map(|t| format!(" to {}", win_display(t))).unwrap_or_default();
+    let target = std::fs::read_link(&path).ok().map(|t| {
+        if t.is_relative() {
+            path.parent().map_or(t.clone(), |p| p.join(&t))
+        } else {
+            t
+        }
+    });
+    let shown = target
+        .as_ref()
+        .map(|t| format!(" to {}", win_display(t)))
+        .unwrap_or_default();
     match std::fs::metadata(&path) {
         Ok(m) if m.is_dir() => Entry::Folder,
         Ok(_) => Entry::Skip, // a link to a file
@@ -146,13 +168,20 @@ fn win_display(p: &Path) -> String {
 /// Folders linked in (junctions, symbolic links) count; links whose target is missing are left
 /// out here and listed by [`scan_broken`].
 pub fn scan(dir: &Path, tld: &str) -> Vec<Found> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
     let mut found: Vec<Found> = Vec::new();
-    let mut entries: Vec<_> = rd.flatten().filter(|e| matches!(classify(e), Entry::Folder)).collect();
+    let mut entries: Vec<_> = rd
+        .flatten()
+        .filter(|e| matches!(classify(e), Entry::Folder))
+        .collect();
     entries.sort_by_key(|e| e.file_name());
     for e in entries {
         let folder = e.file_name().to_string_lossy().into_owned();
-        let Some(name) = site_name(&folder) else { continue };
+        let Some(name) = site_name(&folder) else {
+            continue;
+        };
         if found.iter().any(|f| f.name == name) {
             continue;
         }
@@ -164,7 +193,13 @@ pub fn scan(dir: &Path, tld: &str) -> Vec<Found> {
             .map(|d| path.join(d))
             .find(|d| d.join("index.php").is_file() || d.join("index.html").is_file())
             .unwrap_or_else(|| path.clone());
-        found.push(Found { domain: format!("{name}.{tld}"), laravel: is_laravel(&path), name, path, doc_root });
+        found.push(Found {
+            domain: format!("{name}.{tld}"),
+            laravel: is_laravel(&path),
+            name,
+            path,
+            doc_root,
+        });
     }
     found
 }
@@ -172,14 +207,21 @@ pub fn scan(dir: &Path, tld: &str) -> Vec<Found> {
 /// Links in `dir` that would be sites if they led to a folder, sorted by name. Hidden names and
 /// names with no usable hostname are left out, like in [`scan`].
 pub fn scan_broken(dir: &Path) -> Vec<Broken> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
     let mut out: Vec<Broken> = rd
         .flatten()
         .filter_map(|e| {
             let folder = e.file_name().to_string_lossy().into_owned();
             site_name(&folder)?;
             match classify(&e) {
-                Entry::Broken { target, reason } => Some(Broken { folder, path: e.path(), target, reason }),
+                Entry::Broken { target, reason } => Some(Broken {
+                    folder,
+                    path: e.path(),
+                    target,
+                    reason,
+                }),
                 _ => None,
             }
         })
@@ -191,21 +233,29 @@ pub fn scan_broken(dir: &Path) -> Vec<Broken> {
 /// `storage\logs\*.log` of a Laravel site, newest first, as log viewer sources.
 pub fn laravel_logs(site: &Found) -> Vec<LogSource> {
     let dir = site.path.join("storage").join("logs");
-    let Ok(rd) = std::fs::read_dir(&dir) else { return Vec::new() };
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        return Vec::new();
+    };
     let mut files: Vec<(std::time::SystemTime, String, PathBuf)> = rd
         .flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
             let modified = e.metadata().and_then(|m| m.modified()).ok()?;
-            name.to_ascii_lowercase().ends_with(".log").then(|| (modified, name, e.path()))
+            name.to_ascii_lowercase()
+                .ends_with(".log")
+                .then(|| (modified, name, e.path()))
         })
         .collect();
     files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     files
         .into_iter()
         .take(MAX_SITE_LOGS)
-        .map(|(_, name, path)| LogSource { id: format!("site:{}:{name}", site.name), label: name, path: path.to_string_lossy().into_owned() })
+        .map(|(_, name, path)| LogSource {
+            id: format!("site:{}:{name}", site.name),
+            label: name,
+            path: path.to_string_lossy().into_owned(),
+        })
         .collect()
 }
 
@@ -252,7 +302,13 @@ pub fn php_override(php_dir: &Path) -> String {
 
 /// One site's vhost (pure). `php` pins the site to one PHP folder; `ssl` (certificate, key)
 /// adds a :443 block.
-pub fn render_vhost(domain: &str, doc_root: &Path, port: u16, php: Option<&Path>, ssl: Option<(&Path, &Path)>) -> String {
+pub fn render_vhost(
+    domain: &str,
+    doc_root: &Path,
+    port: u16,
+    php: Option<&Path>,
+    ssl: Option<(&Path, &Path)>,
+) -> String {
     let root = fwd(doc_root);
     let server = format!("ServerName {domain}\r\n    ServerAlias *.{domain}");
     let php_lines = php.map(php_override).unwrap_or_default();
@@ -281,7 +337,10 @@ pub fn render_tool_vhost(domain: &str, doc_root: &Path, port: u16) -> String {
 
 /// Standalone catch-all so the first site does not become the default host (pure).
 pub fn render_default(www: &Path, port: u16) -> String {
-    format!("{MARKER}\r\n\r\n{}", block(port, "ServerName localhost", &fwd(www), ""))
+    format!(
+        "{MARKER}\r\n\r\n{}",
+        block(port, "ServerName localhost", &fwd(www), "")
+    )
 }
 
 /// Files to write (content differs or missing) and Pilotlight files to delete (no longer wanted).
@@ -312,7 +371,10 @@ pub fn plan_vhosts(dir: &Path, desired: &[(String, String)]) -> VhostPlan {
             .flatten()
             .map(|e| e.path())
             .filter(|p| {
-                let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let n = p
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
                 n.ends_with(".conf") && !desired.iter().any(|(d, _)| *d == n)
             })
             .filter(|p| std::fs::read_to_string(p).is_ok_and(|c| c.starts_with(MARKER)))
@@ -356,7 +418,12 @@ pub fn listens_443(conf: &str) -> bool {
     conf.lines().any(|l| {
         let t = l.trim();
         let mut parts = t.split_whitespace();
-        parts.next().is_some_and(|w| w.eq_ignore_ascii_case("listen")) && parts.next().is_some_and(|a| a == "443" || a.ends_with(":443"))
+        parts
+            .next()
+            .is_some_and(|w| w.eq_ignore_ascii_case("listen"))
+            && parts
+                .next()
+                .is_some_and(|a| a == "443" || a.ends_with(":443"))
     })
 }
 
@@ -375,11 +442,23 @@ pub fn desired_vhosts(
         .map(|s| {
             let ssl = ssl_of(s);
             let ssl_ref = ssl.as_ref().map(|(c, k)| (c.as_path(), k.as_path()));
-            (vhost_file_name(&s.domain), render_vhost(&s.domain, &s.doc_root, port, php_of(&s.name).as_deref(), ssl_ref))
+            (
+                vhost_file_name(&s.domain),
+                render_vhost(
+                    &s.domain,
+                    &s.doc_root,
+                    port,
+                    php_of(&s.name).as_deref(),
+                    ssl_ref,
+                ),
+            )
         })
         .collect();
     if mode == Mode::Standalone && !sites.is_empty() {
-        out.insert(0, (DEFAULT_VHOST_FILE.to_string(), render_default(www, port)));
+        out.insert(
+            0,
+            (DEFAULT_VHOST_FILE.to_string(), render_default(www, port)),
+        );
     }
     out
 }
@@ -390,11 +469,21 @@ mod tests {
 
     #[test]
     fn tool_vhost_is_local_only() {
-        let v = render_tool_vhost("adminer.test", Path::new(r"C:\pilotlight\bin\adminer"), 8089);
+        let v = render_tool_vhost(
+            "adminer.test",
+            Path::new(r"C:\pilotlight\bin\adminer"),
+            8089,
+        );
         assert!(v.starts_with(MARKER));
         assert!(v.contains("<VirtualHost *:8089>") && v.contains("ServerName adminer.test\r\n"));
-        assert!(v.contains("DocumentRoot \"C:/pilotlight/bin/adminer\"") && v.contains("Require local"));
-        assert!(!v.contains("all granted") && !v.contains("ServerAlias") && !v.contains("AllowOverride All"));
+        assert!(
+            v.contains("DocumentRoot \"C:/pilotlight/bin/adminer\"") && v.contains("Require local")
+        );
+        assert!(
+            !v.contains("all granted")
+                && !v.contains("ServerAlias")
+                && !v.contains("AllowOverride All")
+        );
         let n = nginx::render_tool("adminer.test", Path::new(r"C:\pilotlight\bin\adminer"), 80);
         assert!(n.starts_with(MARKER) && n.contains("server_name adminer.test;"));
         assert!(n.contains("allow 127.0.0.1;\r\n    allow ::1;\r\n    deny all;"));
@@ -418,7 +507,10 @@ mod tests {
     fn site_names() {
         assert_eq!(site_name("Price Guard").as_deref(), Some("price-guard"));
         assert_eq!(site_name("my_app.v2").as_deref(), Some("my-app-v2"));
-        assert_eq!(site_name("pootangclan-discord-bot").as_deref(), Some("pootangclan-discord-bot"));
+        assert_eq!(
+            site_name("pootangclan-discord-bot").as_deref(),
+            Some("pootangclan-discord-bot")
+        );
         assert_eq!(site_name(".git"), None);
         assert_eq!(site_name("___"), None);
         assert_eq!(site_name("ünï").as_deref(), Some("n"));
@@ -433,7 +525,11 @@ mod tests {
         std::fs::create_dir_all(lara.join("storage/logs")).unwrap();
         std::fs::write(lara.join("public/index.php"), "").unwrap();
         std::fs::write(lara.join("artisan"), "").unwrap();
-        std::fs::write(lara.join("composer.json"), r#"{"require":{"laravel/framework":"^12.0"}}"#).unwrap();
+        std::fs::write(
+            lara.join("composer.json"),
+            r#"{"require":{"laravel/framework":"^12.0"}}"#,
+        )
+        .unwrap();
         std::fs::write(lara.join("storage/logs/laravel.log"), "x").unwrap();
         std::fs::write(lara.join("storage/logs/notes.txt"), "x").unwrap();
         std::fs::create_dir_all(www.path().join("plain")).unwrap();
@@ -443,19 +539,34 @@ mod tests {
         std::fs::write(www.path().join("file.txt"), "").unwrap();
 
         let found = scan(www.path(), "test");
-        assert_eq!(found.iter().map(|f| f.domain.as_str()).collect::<Vec<_>>(), ["ally.test", "drupal.test", "plain.test"]);
+        assert_eq!(
+            found.iter().map(|f| f.domain.as_str()).collect::<Vec<_>>(),
+            ["ally.test", "drupal.test", "plain.test"]
+        );
         assert!(found[0].laravel && found[0].doc_root.ends_with("public"));
         assert!(!found[1].laravel && found[1].doc_root.ends_with("web"));
         assert!(!found[2].laravel && found[2].doc_root == found[2].path);
         let logs = laravel_logs(&found[0]);
         assert_eq!(logs.len(), 1);
-        assert_eq!((logs[0].id.as_str(), logs[0].label.as_str()), ("site:ally:laravel.log", "laravel.log"));
+        assert_eq!(
+            (logs[0].id.as_str(), logs[0].label.as_str()),
+            ("site:ally:laravel.log", "laravel.log")
+        );
     }
 
     /// `mklink /J` (junctions need no admin or developer mode, unlike symbolic links).
     fn junction(link: &Path, target: &Path) {
-        let out = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(target).output().unwrap();
-        assert!(out.status.success(), "mklink: {}", String::from_utf8_lossy(&out.stderr));
+        let out = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "mklink: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 
     #[test]
@@ -474,37 +585,99 @@ mod tests {
         std::fs::create_dir_all(www.path().join("plain")).unwrap();
 
         let found = scan(www.path(), "test");
-        assert_eq!(found.iter().map(|f| f.domain.as_str()).collect::<Vec<_>>(), ["plain.test", "shop.test"]);
-        assert_eq!(found[1].path, www.path().join("shop"), "served through the link");
+        assert_eq!(
+            found.iter().map(|f| f.domain.as_str()).collect::<Vec<_>>(),
+            ["plain.test", "shop.test"]
+        );
+        assert_eq!(
+            found[1].path,
+            www.path().join("shop"),
+            "served through the link"
+        );
         assert!(found[1].doc_root.ends_with("public"));
 
         let broken = scan_broken(www.path());
         assert_eq!(broken.len(), 1, "{broken:?}");
         assert_eq!(broken[0].folder, "Old_Blog");
-        assert!(broken[0].target.as_deref().is_some_and(|t| t.ends_with("gone")), "{:?}", broken[0].target);
-        assert!(broken[0].reason.contains("junction or symbolic link") && broken[0].reason.contains("doesn't exist"), "{}", broken[0].reason);
+        assert!(
+            broken[0]
+                .target
+                .as_deref()
+                .is_some_and(|t| t.ends_with("gone")),
+            "{:?}",
+            broken[0].target
+        );
+        assert!(
+            broken[0].reason.contains("junction or symbolic link")
+                && broken[0].reason.contains("doesn't exist"),
+            "{}",
+            broken[0].reason
+        );
         assert!(!broken[0].reason.contains(r"\\?\"), "{}", broken[0].reason);
     }
 
     #[test]
     fn renders_vhosts_with_optional_ssl() {
-        let v = render_vhost("ally.test", Path::new("C:\\laragon\\www\\ally\\public"), 80, None, None);
+        let v = render_vhost(
+            "ally.test",
+            Path::new("C:\\laragon\\www\\ally\\public"),
+            80,
+            None,
+            None,
+        );
         assert!(v.starts_with(MARKER));
-        assert!(v.contains("<VirtualHost *:80>") && v.contains("DocumentRoot \"C:/laragon/www/ally/public\""));
+        assert!(
+            v.contains("<VirtualHost *:80>")
+                && v.contains("DocumentRoot \"C:/laragon/www/ally/public\"")
+        );
         assert!(v.contains("ServerName ally.test\r\n    ServerAlias *.ally.test"));
         assert!(!v.contains("443") && !v.contains("Fcgid"));
-        let s = render_vhost("a.test", Path::new("C:/w/a"), 8080, None, Some((Path::new("C:/s/l.crt"), Path::new("C:/s/l.key"))));
-        assert!(s.contains("<VirtualHost *:8080>") && s.contains("<VirtualHost *:443>") && s.contains("SSLCertificateFile      \"C:/s/l.crt\""));
-        let p = render_vhost("a.test", Path::new("C:/w/a"), 80, Some(Path::new("C:\\l\\bin\\php\\php-8.3.6")), Some((Path::new("C:/c"), Path::new("C:/k"))));
-        assert_eq!(p.matches("FcgidWrapper \"C:/l/bin/php/php-8.3.6/php-cgi.exe\" .php").count(), 2, "both :80 and :443");
+        let s = render_vhost(
+            "a.test",
+            Path::new("C:/w/a"),
+            8080,
+            None,
+            Some((Path::new("C:/s/l.crt"), Path::new("C:/s/l.key"))),
+        );
+        assert!(
+            s.contains("<VirtualHost *:8080>")
+                && s.contains("<VirtualHost *:443>")
+                && s.contains("SSLCertificateFile      \"C:/s/l.crt\"")
+        );
+        let p = render_vhost(
+            "a.test",
+            Path::new("C:/w/a"),
+            80,
+            Some(Path::new("C:\\l\\bin\\php\\php-8.3.6")),
+            Some((Path::new("C:/c"), Path::new("C:/k"))),
+        );
+        assert_eq!(
+            p.matches("FcgidWrapper \"C:/l/bin/php/php-8.3.6/php-cgi.exe\" .php")
+                .count(),
+            2,
+            "both :80 and :443"
+        );
         assert!(p.contains("FcgidInitialEnv PHPRC \"C:/l/bin/php/php-8.3.6\""));
     }
 
     #[test]
     fn pilotlight_files_sort_between_laragons_default_and_its_auto_files() {
-        let mut names = vec!["auto.ally.test.conf".to_string(), vhost_file_name("ally.test"), DEFAULT_VHOST_FILE.to_string(), "00-default.conf".to_string()];
+        let mut names = vec![
+            "auto.ally.test.conf".to_string(),
+            vhost_file_name("ally.test"),
+            DEFAULT_VHOST_FILE.to_string(),
+            "00-default.conf".to_string(),
+        ];
         names.sort();
-        assert_eq!(names, ["00-default.conf", "00-pilotlight-default.conf", "00-pilotlight.ally.test.conf", "auto.ally.test.conf"]);
+        assert_eq!(
+            names,
+            [
+                "00-default.conf",
+                "00-pilotlight-default.conf",
+                "00-pilotlight.ally.test.conf",
+                "auto.ally.test.conf"
+            ]
+        );
     }
 
     #[test]
@@ -512,12 +685,22 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
         std::fs::write(d.join("auto.ally.test.conf"), "laragon's own").unwrap();
-        std::fs::write(d.join("pilotlight.old.test.conf"), format!("{MARKER}\r\nold")).unwrap();
+        std::fs::write(
+            d.join("pilotlight.old.test.conf"),
+            format!("{MARKER}\r\nold"),
+        )
+        .unwrap();
         std::fs::write(d.join("pilotlight.same.test.conf"), "SAME").unwrap();
         std::fs::write(d.join("hand-made.conf"), "mine").unwrap();
-        let desired = vec![("pilotlight.same.test.conf".to_string(), "SAME".to_string()), ("pilotlight.new.test.conf".to_string(), "NEW".to_string())];
+        let desired = vec![
+            ("pilotlight.same.test.conf".to_string(), "SAME".to_string()),
+            ("pilotlight.new.test.conf".to_string(), "NEW".to_string()),
+        ];
         let plan = plan_vhosts(d, &desired);
-        assert_eq!(plan.write, [(d.join("pilotlight.new.test.conf"), "NEW".to_string())]);
+        assert_eq!(
+            plan.write,
+            [(d.join("pilotlight.new.test.conf"), "NEW".to_string())]
+        );
         assert_eq!(plan.remove, [d.join("pilotlight.old.test.conf")]);
         apply_plan(d, &plan).unwrap();
         assert!(plan_vhosts(d, &desired).is_empty(), "second run is a no-op");
@@ -535,15 +718,33 @@ mod tests {
         }];
         let none = |_: &str| None;
         let no_ssl = |_: &Found| None;
-        let s = desired_vhosts(&sites, Mode::Standalone, Path::new("C:/w"), 80, &none, &no_ssl);
+        let s = desired_vhosts(
+            &sites,
+            Mode::Standalone,
+            Path::new("C:/w"),
+            80,
+            &none,
+            &no_ssl,
+        );
         assert_eq!(s[0].0, DEFAULT_VHOST_FILE);
-        assert!(s[0].1.contains("ServerName localhost") && s[0].1.contains("DocumentRoot \"C:/w\""));
+        assert!(
+            s[0].1.contains("ServerName localhost") && s[0].1.contains("DocumentRoot \"C:/w\"")
+        );
         let l = desired_vhosts(&sites, Mode::Laragon, Path::new("C:/w"), 80, &none, &no_ssl);
         assert_eq!(l.len(), 1, "Laragon ships its own 00-default.conf");
-        assert!(desired_vhosts(&[], Mode::Standalone, Path::new("C:/w"), 80, &none, &no_ssl).is_empty());
-        let ssl = |f: &Found| Some((PathBuf::from(format!("C:/c/{}.crt", f.domain)), PathBuf::from("C:/c/k")));
+        assert!(
+            desired_vhosts(&[], Mode::Standalone, Path::new("C:/w"), 80, &none, &no_ssl).is_empty()
+        );
+        let ssl = |f: &Found| {
+            Some((
+                PathBuf::from(format!("C:/c/{}.crt", f.domain)),
+                PathBuf::from("C:/c/k"),
+            ))
+        };
         let h = desired_vhosts(&sites, Mode::Standalone, Path::new("C:/w"), 80, &none, &ssl);
-        assert!(h[1].1.contains("SSLCertificateFile      \"C:/c/a.test.crt\""));
+        assert!(h[1]
+            .1
+            .contains("SSLCertificateFile      \"C:/c/a.test.crt\""));
     }
 
     #[test]
@@ -553,8 +754,20 @@ mod tests {
         assert!(!listens_443("Listen 80\n# Listen 443\nListen 4433"));
         assert!(render_ssl_base(true).contains("\r\nListen 443\r\n"));
         assert!(!render_ssl_base(false).contains("Listen"));
-        let mut names = vec![vhost_file_name("a.test"), SSL_BASE_FILE.to_string(), DEFAULT_VHOST_FILE.to_string()];
+        let mut names = vec![
+            vhost_file_name("a.test"),
+            SSL_BASE_FILE.to_string(),
+            DEFAULT_VHOST_FILE.to_string(),
+        ];
         names.sort();
-        assert_eq!(names, [DEFAULT_VHOST_FILE, SSL_BASE_FILE, "00-pilotlight.a.test.conf"], "mod_ssl loads before any vhost uses it");
+        assert_eq!(
+            names,
+            [
+                DEFAULT_VHOST_FILE,
+                SSL_BASE_FILE,
+                "00-pilotlight.a.test.conf"
+            ],
+            "mod_ssl loads before any vhost uses it"
+        );
     }
 }

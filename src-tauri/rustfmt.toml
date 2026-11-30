@@ -1,0 +1,3 @@
+# Pilotlight uses rustfmt's defaults, the standard Rust style. CI runs `cargo fmt --check`.
+# `edition` is repeated from Cargo.toml so editors that call rustfmt directly format the same way.
+edition = "2021"

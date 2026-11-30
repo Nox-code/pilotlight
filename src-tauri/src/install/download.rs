@@ -6,12 +6,16 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use sha2::{Digest, Sha256};
 use sha1::Sha1;
+use sha2::{Digest, Sha256};
 
 use crate::error::CmdError;
 
-const USER_AGENT: &str = concat!("Pilotlight/", env!("CARGO_PKG_VERSION"), " (local PHP stack manager)");
+const USER_AGENT: &str = concat!(
+    "Pilotlight/",
+    env!("CARGO_PKG_VERSION"),
+    " (local PHP stack manager)"
+);
 
 fn agent(total: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
@@ -32,15 +36,28 @@ fn http_err(url: &str, e: ureq::Error) -> CmdError {
 
 /// GET a text resource (at most 16 MiB).
 pub fn get_text(url: &str) -> Result<String, CmdError> {
-    let mut resp = agent(Duration::from_secs(60)).get(url).call().map_err(|e| http_err(url, e))?;
-    resp.body_mut().with_config().limit(16 * 1024 * 1024).read_to_string().map_err(|e| http_err(url, e))
+    let mut resp = agent(Duration::from_secs(60))
+        .get(url)
+        .call()
+        .map_err(|e| http_err(url, e))?;
+    resp.body_mut()
+        .with_config()
+        .limit(16 * 1024 * 1024)
+        .read_to_string()
+        .map_err(|e| http_err(url, e))
 }
 
 /// HEAD request: `Ok(Some(size))` when the URL serves a file, `Ok(None)` on 403/404 (S3
 /// answers 403 for keys that do not exist), an error when the server cannot be reached.
 pub fn head_size(url: &str) -> Result<Option<u64>, CmdError> {
     match agent(Duration::from_secs(30)).head(url).call() {
-        Ok(resp) => Ok(Some(resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse().ok()).unwrap_or(0))),
+        Ok(resp) => Ok(Some(
+            resp.headers()
+                .get("content-length")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(0),
+        )),
         Err(ureq::Error::StatusCode(403 | 404)) => Ok(None),
         Err(e) => Err(http_err(url, e)),
     }
@@ -102,14 +119,22 @@ pub fn verify(expect: &Expect, got: Option<&str>, what: &str) -> Result<(), CmdE
     };
     match got {
         Some(g) if g.eq_ignore_ascii_case(want) => Ok(()),
-        Some(g) => Err(CmdError::invalid(format!("{what} failed its {kind} check (expected {want}, got {g}); the download was deleted"))),
+        Some(g) => Err(CmdError::invalid(format!(
+            "{what} failed its {kind} check (expected {want}, got {g}); the download was deleted"
+        ))),
         None => Err(CmdError::invalid(format!("{what}: no {kind} computed"))),
     }
 }
 
 /// Streams `url` into `dest` via `dest.part`, reporting `(done, total)` about four times a
 /// second. The part file is deleted on any failure, cancel or checksum mismatch.
-pub fn download(url: &str, dest: &Path, expect: &Expect, cancel: &AtomicBool, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), CmdError> {
+pub fn download(
+    url: &str,
+    dest: &Path,
+    expect: &Expect,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(u64, Option<u64>),
+) -> Result<(), CmdError> {
     let mut part = dest.as_os_str().to_owned();
     part.push(".part");
     let part = std::path::PathBuf::from(part);
@@ -117,7 +142,10 @@ pub fn download(url: &str, dest: &Path, expect: &Expect, cancel: &AtomicBool, pr
         std::fs::create_dir_all(dir)?;
     }
     let result = (|| {
-        let resp = agent(Duration::from_secs(60 * 60)).get(url).call().map_err(|e| http_err(url, e))?;
+        let resp = agent(Duration::from_secs(60 * 60))
+            .get(url)
+            .call()
+            .map_err(|e| http_err(url, e))?;
         let total = resp.body().content_length();
         let mut reader = resp.into_body().into_reader();
         let mut file = std::fs::File::create(&part)?;
@@ -130,7 +158,9 @@ pub fn download(url: &str, dest: &Path, expect: &Expect, cancel: &AtomicBool, pr
             if cancel.load(Ordering::SeqCst) {
                 return Err(CmdError::Cancelled("the download was cancelled".into()));
             }
-            let n = reader.read(&mut buf).map_err(|e| CmdError::Io(format!("download of {url} broke off: {e}")))?;
+            let n = reader
+                .read(&mut buf)
+                .map_err(|e| CmdError::Io(format!("download of {url} broke off: {e}")))?;
             if n == 0 {
                 break;
             }
@@ -147,10 +177,16 @@ pub fn download(url: &str, dest: &Path, expect: &Expect, cancel: &AtomicBool, pr
         progress(done, total);
         if let Some(t) = total {
             if done < t {
-                return Err(CmdError::Io(format!("download of {url} stopped at {done} of {t} bytes")));
+                return Err(CmdError::Io(format!(
+                    "download of {url} stopped at {done} of {t} bytes"
+                )));
             }
         }
-        verify(expect, hasher.hex().as_deref(), &crate::install::display_name(dest))?;
+        verify(
+            expect,
+            hasher.hex().as_deref(),
+            &crate::install::display_name(dest),
+        )?;
         if dest.exists() {
             std::fs::remove_file(dest)?;
         }
@@ -170,12 +206,21 @@ mod tests {
     #[test]
     fn hashes_and_verifies() {
         let h = sha256_hex(b"abc");
-        assert_eq!(h, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            h,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
         assert!(verify(&Expect::Sha256(h.to_uppercase()), Some(&h), "x").is_ok());
-        assert!(matches!(verify(&Expect::Sha256("00".into()), Some(&h), "x"), Err(CmdError::Invalid(_))));
+        assert!(matches!(
+            verify(&Expect::Sha256("00".into()), Some(&h), "x"),
+            Err(CmdError::Invalid(_))
+        ));
         assert!(verify(&Expect::Unchecked, None, "x").is_ok());
         let mut s1 = Hasher::new(&Expect::Sha1(String::new()));
         s1.update(b"abc");
-        assert_eq!(s1.hex().as_deref(), Some("a9993e364706816aba3e25717850c26c9cd0d89d"));
+        assert_eq!(
+            s1.hex().as_deref(),
+            Some("a9993e364706816aba3e25717850c26c9cd0d89d")
+        );
     }
 }

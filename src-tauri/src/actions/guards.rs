@@ -52,7 +52,12 @@ pub fn parse(text: &str) -> Result<Guard, String> {
     let kind = if t == "laravel" {
         Kind::Laravel
     } else if let Some(v) = t.strip_prefix("php>=") {
-        let parts: Vec<u64> = v.trim().split('.').map(|p| p.parse::<u64>()).collect::<Result<_, _>>().map_err(|_| format!("{text}: write a version like php>=8.3"))?;
+        let parts: Vec<u64> = v
+            .trim()
+            .split('.')
+            .map(|p| p.parse::<u64>())
+            .collect::<Result<_, _>>()
+            .map_err(|_| format!("{text}: write a version like php>=8.3"))?;
         Kind::PhpAtLeast(parts)
     } else if let Some((k, v)) = t.split_once(':') {
         match k {
@@ -64,7 +69,9 @@ pub fn parse(text: &str) -> Result<Guard, String> {
                 Kind::File(p)
             }
             "env" => match v.split_once('=') {
-                Some((key, val)) => Kind::Env(plain(key, "the .env key")?, Some(val.trim().to_string())),
+                Some((key, val)) => {
+                    Kind::Env(plain(key, "the .env key")?, Some(val.trim().to_string()))
+                }
                 None => Kind::Env(plain(v, "the .env key")?, None),
             },
             "service" => Kind::Service(plain(v, "the service name")?),
@@ -109,28 +116,71 @@ pub fn check(g: &Guard, f: &dyn Facts) -> Result<(), String> {
     let (holds, yes, no) = match &g.kind {
         Kind::Laravel => {
             let l = f.laravel().unwrap_or(false);
-            (l, "it is a Laravel app".to_string(), "it is not a Laravel app".to_string())
+            (
+                l,
+                "it is a Laravel app".to_string(),
+                "it is not a Laravel app".to_string(),
+            )
         }
-        Kind::File(p) => (f.exists(p), format!("{p} exists"), format!("{p} does not exist")),
+        Kind::File(p) => (
+            f.exists(p),
+            format!("{p} exists"),
+            format!("{p} does not exist"),
+        ),
         Kind::Env(k, None) => {
             let v = f.env(k).filter(|v| !v.is_empty());
-            (v.is_some(), format!(".env sets {k}"), format!(".env does not set {k}"))
+            (
+                v.is_some(),
+                format!(".env sets {k}"),
+                format!(".env does not set {k}"),
+            )
         }
         Kind::Env(k, Some(want)) => {
             let v = f.env(k);
             let holds = v.as_deref().is_some_and(|v| v.eq_ignore_ascii_case(want));
-            (holds, format!("{k} is {want}"), format!("{k} is {}", v.map_or("not set".into(), |v| if v.is_empty() { "empty".into() } else { v })))
+            (
+                holds,
+                format!("{k} is {want}"),
+                format!(
+                    "{k} is {}",
+                    v.map_or("not set".into(), |v| if v.is_empty() {
+                        "empty".into()
+                    } else {
+                        v
+                    })
+                ),
+            )
         }
-        Kind::Service(n) => (f.service(n), format!("{n} is configured"), format!("no {n} service is configured")),
-        Kind::Running(n) => (f.running(n), format!("{n} is running"), format!("{n} is not running")),
-        Kind::Ext(n) => (f.ext(n), format!("PHP loads {n}"), format!("PHP does not load the {n} extension")),
+        Kind::Service(n) => (
+            f.service(n),
+            format!("{n} is configured"),
+            format!("no {n} service is configured"),
+        ),
+        Kind::Running(n) => (
+            f.running(n),
+            format!("{n} is running"),
+            format!("{n} is not running"),
+        ),
+        Kind::Ext(n) => (
+            f.ext(n),
+            format!("PHP loads {n}"),
+            format!("PHP does not load the {n} extension"),
+        ),
         Kind::PhpAtLeast(min) => {
             let v = f.php_version();
             let holds = v.as_ref().is_some_and(|v| v.as_slice() >= min.as_slice());
             let have = v.map_or("no PHP".to_string(), |v| format!("PHP {}", ver(&v)));
-            (holds, format!("{have} is {} or newer", ver(min)), format!("needs PHP {} or newer ({have})", ver(min)))
+            (
+                holds,
+                format!("{have} is {} or newer", ver(min)),
+                format!("needs PHP {} or newer ({have})", ver(min)),
+            )
         }
-        Kind::Tool(t) => (f.tool(t), format!("{t} is available"), format!("{t} was not found")),
+        Kind::Tool(t) => (
+            f.tool(t),
+            format!("{t} is available"),
+            format!("{t} was not found"),
+        ),
     };
     match (holds, g.negate) {
         (true, false) | (false, true) => Ok(()),
@@ -185,9 +235,21 @@ mod tests {
 
     #[test]
     fn parses_every_kind() {
-        assert_eq!(parse("!running:mysql").unwrap(), Guard { negate: true, kind: Kind::Running("mysql".into()) });
-        assert_eq!(parse("env:DB_CONNECTION=mysql").unwrap().kind, Kind::Env("DB_CONNECTION".into(), Some("mysql".into())));
-        assert_eq!(parse("php>=8.3").unwrap().kind, Kind::PhpAtLeast(vec![8, 3]));
+        assert_eq!(
+            parse("!running:mysql").unwrap(),
+            Guard {
+                negate: true,
+                kind: Kind::Running("mysql".into())
+            }
+        );
+        assert_eq!(
+            parse("env:DB_CONNECTION=mysql").unwrap().kind,
+            Kind::Env("DB_CONNECTION".into(), Some("mysql".into()))
+        );
+        assert_eq!(
+            parse("php>=8.3").unwrap().kind,
+            Kind::PhpAtLeast(vec![8, 3])
+        );
         assert!(parse("tool:docker").is_err());
         assert!(parse("file:../x").is_err());
         assert!(parse("php>=eight").is_err());
@@ -198,13 +260,21 @@ mod tests {
     #[test]
     fn checks_against_facts() {
         assert!(ok("laravel") && ok("file:package.json") && !ok("file:composer.lock"));
-        assert!(ok("env:DB_CONNECTION=MySQL") && !ok("env:DB_CONNECTION=sqlite") && !ok("env:APP_KEY"));
+        assert!(
+            ok("env:DB_CONNECTION=MySQL") && !ok("env:DB_CONNECTION=sqlite") && !ok("env:APP_KEY")
+        );
         assert!(ok("service:mysql") && !ok("running:mysql") && ok("!running:mysql"));
         assert!(ok("ext:pdo_mysql") && !ok("ext:redis"));
         assert!(ok("php>=8.2") && ok("php>=8.3") && !ok("php>=8.4"));
         assert!(ok("tool:npm") && !ok("tool:node"));
-        assert_eq!(check(&parse("php>=8.4").unwrap(), &Fake).unwrap_err(), "needs PHP 8.4 or newer (PHP 8.3.6)");
-        assert_eq!(first_failure(&["laravel".into(), "running:mysql".into()], &Fake).as_deref(), Some("mysql is not running"));
+        assert_eq!(
+            check(&parse("php>=8.4").unwrap(), &Fake).unwrap_err(),
+            "needs PHP 8.4 or newer (PHP 8.3.6)"
+        );
+        assert_eq!(
+            first_failure(&["laravel".into(), "running:mysql".into()], &Fake).as_deref(),
+            Some("mysql is not running")
+        );
         assert_eq!(first_failure(&[], &Fake), None);
     }
 }

@@ -33,7 +33,10 @@ pub const BUILTINS: &[(&str, &str)] = builtin!(
 );
 
 pub fn builtin(id: &str) -> Option<ActionDef> {
-    BUILTINS.iter().find(|b| b.0 == id).and_then(|b| from_toml(b.1).ok())
+    BUILTINS
+        .iter()
+        .find(|b| b.0 == id)
+        .and_then(|b| from_toml(b.1).ok())
 }
 
 fn file_of(dir: &Path, id: &str) -> PathBuf {
@@ -42,14 +45,22 @@ fn file_of(dir: &Path, id: &str) -> PathBuf {
 
 /// User action files in `dir`: (id, path, parsed or the parse error).
 fn user_files(dir: &Path) -> Vec<(String, PathBuf, Result<ActionDef, String>)> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
     let mut out: Vec<_> = rd
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("toml")))
+        .filter(|p| {
+            p.is_file()
+                && p.extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case("toml"))
+        })
         .filter_map(|p| {
             let id = p.file_stem()?.to_string_lossy().into_owned();
-            let parsed = std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| from_toml(&String::from_utf8_lossy(&b)));
+            let parsed = std::fs::read(&p)
+                .map_err(|e| e.to_string())
+                .and_then(|b| from_toml(&String::from_utf8_lossy(&b)));
             Some((id, p, parsed))
         })
         .collect();
@@ -68,7 +79,9 @@ pub fn list(dir: &Path, hidden: &[String]) -> Vec<ActionInfo> {
         };
         let mut problems = def.as_ref().map(validate).unwrap_or_default();
         if !valid_id(&id) {
-            problems.push(format!("the file name {id}.toml must be lowercase letters, digits and hyphens"));
+            problems.push(format!(
+                "the file name {id}.toml must be lowercase letters, digits and hyphens"
+            ));
         }
         out.push(ActionInfo {
             source: if is_builtin { "override" } else { "user" }.into(),
@@ -88,10 +101,23 @@ pub fn list(dir: &Path, hidden: &[String]) -> Vec<ActionInfo> {
             Ok(d) => (Some(d), None),
             Err(e) => (None, Some(e)),
         };
-        out.push(ActionInfo { id: id.to_string(), source: "builtin".into(), path: None, hidden: hidden.iter().any(|h| h == id), def, error, problems: Vec::new() });
+        out.push(ActionInfo {
+            id: id.to_string(),
+            source: "builtin".into(),
+            path: None,
+            hidden: hidden.iter().any(|h| h == id),
+            def,
+            error,
+            problems: Vec::new(),
+        });
     }
     out.sort_by(|a, b| {
-        let key = |x: &ActionInfo| x.def.as_ref().map(|d| (d.group.to_lowercase(), d.label.to_lowercase())).unwrap_or_default();
+        let key = |x: &ActionInfo| {
+            x.def
+                .as_ref()
+                .map(|d| (d.group.to_lowercase(), d.label.to_lowercase()))
+                .unwrap_or_default()
+        };
         key(a).cmp(&key(b)).then_with(|| a.id.cmp(&b.id))
     });
     out
@@ -103,8 +129,11 @@ pub fn get(dir: &Path, id: &str) -> CmdResult<ActionDef> {
         return Err(CmdError::invalid(format!("invalid action id {id:?}")));
     }
     let def = match std::fs::read(file_of(dir, id)) {
-        Ok(b) => from_toml(&String::from_utf8_lossy(&b)).map_err(|e| CmdError::invalid(format!("{id}.toml: {e}")))?,
-        Err(_) => builtin(id).ok_or_else(|| CmdError::not_found(format!("no action named {id}")))?,
+        Ok(b) => from_toml(&String::from_utf8_lossy(&b))
+            .map_err(|e| CmdError::invalid(format!("{id}.toml: {e}")))?,
+        Err(_) => {
+            builtin(id).ok_or_else(|| CmdError::not_found(format!("no action named {id}")))?
+        }
     };
     let problems = validate(&def);
     if !problems.is_empty() {
@@ -115,9 +144,17 @@ pub fn get(dir: &Path, id: &str) -> CmdResult<ActionDef> {
 
 /// Saves `def` as `<id>.toml`. `previous` is the id it was opened under: renaming removes the
 /// old file; a new action may not take an id that is already used.
-pub fn save(dir: &Path, backups: &Path, id: &str, def: &ActionDef, previous: Option<&str>) -> CmdResult<()> {
+pub fn save(
+    dir: &Path,
+    backups: &Path,
+    id: &str,
+    def: &ActionDef,
+    previous: Option<&str>,
+) -> CmdResult<()> {
     if !valid_id(id) {
-        return Err(CmdError::invalid("the id must be lowercase letters, digits and hyphens"));
+        return Err(CmdError::invalid(
+            "the id must be lowercase letters, digits and hyphens",
+        ));
     }
     let problems = validate(def);
     if !problems.is_empty() {
@@ -126,7 +163,9 @@ pub fn save(dir: &Path, backups: &Path, id: &str, def: &ActionDef, previous: Opt
     let path = file_of(dir, id);
     let taken = path.exists() || BUILTINS.iter().any(|b| b.0 == id);
     if taken && previous != Some(id) {
-        return Err(CmdError::invalid(format!("an action called {id} already exists; pick another id")));
+        return Err(CmdError::invalid(format!(
+            "an action called {id} already exists; pick another id"
+        )));
     }
     std::fs::create_dir_all(dir)?;
     let text = to_toml(def).map_err(CmdError::Io)?;
@@ -151,7 +190,11 @@ pub fn delete(dir: &Path, backups: &Path, id: &str) -> CmdResult<()> {
     }
     let path = file_of(dir, id);
     if !path.is_file() {
-        return Err(CmdError::not_found(if BUILTINS.iter().any(|b| b.0 == id) { format!("{id} is built in; hide it instead") } else { format!("no action file {id}.toml") }));
+        return Err(CmdError::not_found(if BUILTINS.iter().any(|b| b.0 == id) {
+            format!("{id} is built in; hide it instead")
+        } else {
+            format!("no action file {id}.toml")
+        }));
     }
     crate::util::fs::backup_file(&path, backups)?;
     std::fs::remove_file(path)?;
@@ -177,11 +220,24 @@ mod tests {
         let (dir, backups) = (home.path().join("actions"), home.path().join("backups"));
         let mut def = builtin("laravel-migrate").unwrap();
         def.label = "My migrate".into();
-        assert!(save(&dir, &backups, "laravel-migrate", &def, None).is_err(), "a new action cannot take a built-in id");
-        save(&dir, &backups, "laravel-migrate", &def, Some("laravel-migrate")).unwrap();
+        assert!(
+            save(&dir, &backups, "laravel-migrate", &def, None).is_err(),
+            "a new action cannot take a built-in id"
+        );
+        save(
+            &dir,
+            &backups,
+            "laravel-migrate",
+            &def,
+            Some("laravel-migrate"),
+        )
+        .unwrap();
         let all = list(&dir, &[]);
         let m = all.iter().find(|a| a.id == "laravel-migrate").unwrap();
-        assert_eq!((m.source.as_str(), m.def.as_ref().unwrap().label.as_str()), ("override", "My migrate"));
+        assert_eq!(
+            (m.source.as_str(), m.def.as_ref().unwrap().label.as_str()),
+            ("override", "My migrate")
+        );
         assert_eq!(get(&dir, "laravel-migrate").unwrap().label, "My migrate");
         delete(&dir, &backups, "laravel-migrate").unwrap();
         assert_ne!(get(&dir, "laravel-migrate").unwrap().label, "My migrate");
@@ -198,10 +254,16 @@ mod tests {
         save(&dir, &backups, "hello", &def, Some("hi")).unwrap();
         assert!(!dir.join("hi.toml").exists() && dir.join("hello.toml").exists());
         std::fs::write(dir.join("broken.toml"), "label = ").unwrap();
-        let b = list(&dir, &[]).into_iter().find(|a| a.id == "broken").unwrap();
+        let b = list(&dir, &[])
+            .into_iter()
+            .find(|a| a.id == "broken")
+            .unwrap();
         assert!(b.def.is_none() && b.error.is_some());
         assert!(get(&dir, "broken").is_err());
-        let bad = ActionDef { label: "x".into(), ..Default::default() };
+        let bad = ActionDef {
+            label: "x".into(),
+            ..Default::default()
+        };
         assert!(save(&dir, &backups, "x", &bad, None).is_err(), "no steps");
     }
 }

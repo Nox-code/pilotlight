@@ -14,7 +14,11 @@ use crate::types::{NukePreview, NukeReport};
 use crate::{env, nuke, winsvc};
 
 fn dirs_of(state: &AppState) -> Vec<PathBuf> {
-    let service_dirs: Vec<PathBuf> = state.resolved().into_iter().filter_map(|s| s.service_dir).collect();
+    let service_dirs: Vec<PathBuf> = state
+        .resolved()
+        .into_iter()
+        .filter_map(|s| s.service_dir)
+        .collect();
     nuke::stack_dirs(&state.root(), &service_dirs)
 }
 
@@ -22,21 +26,33 @@ fn dirs_of(state: &AppState) -> Vec<PathBuf> {
 pub fn preview(state: &AppState) -> CmdResult<NukePreview> {
     let dirs = dirs_of(state);
     let (targets, skipped) = nuke::scan(&dirs, &winsvc::service_pids())?;
-    let path_entries = env::read_user_path_value().map(|p| remove_under(&p, &dirs).removed).unwrap_or_default();
-    Ok(NukePreview { targets, skipped, path_entries })
+    let path_entries = env::read_user_path_value()
+        .map(|p| remove_under(&p, &dirs).removed)
+        .unwrap_or_default();
+    Ok(NukePreview {
+        targets,
+        skipped,
+        path_entries,
+    })
 }
 
 pub fn run(state: &AppState, clean_path: bool) -> CmdResult<NukeReport> {
     run_with(state, clean_path, &super::real_path_edit)
 }
 
-pub fn run_with(state: &AppState, clean_path: bool, edit_path: PathEditFn) -> CmdResult<NukeReport> {
+pub fn run_with(
+    state: &AppState,
+    clean_path: bool,
+    edit_path: PathEditFn,
+) -> CmdResult<NukeReport> {
     let dirs = dirs_of(state);
 
     // stop what Pilotlight manages first (graceful where the manifest allows), then sweep the rest
     let listeners = crate::ports::listeners();
     let stopped = state.supervisor.running_names();
-    state.supervisor.stop_everything(&state.resolved(), &|p| listeners.get(&p).copied());
+    state
+        .supervisor
+        .stop_everything(&state.resolved(), &|p| listeners.get(&p).copied());
 
     let (targets, skipped) = nuke::scan(&dirs, &winsvc::service_pids())?;
     let killed = nuke::kill(&targets)?;
@@ -78,20 +94,42 @@ mod tests {
         std::fs::create_dir_all(root.path().join("bin/apache/httpd-2.4.0/bin")).unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let state = AppState::new(paths, PilotlightJson { root: r.clone(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() });
+        let state = AppState::new(
+            paths,
+            PilotlightJson {
+                root: r.clone(),
+                versions: Default::default(),
+                prefs: Default::default(),
+                sites_php: Default::default(),
+                site_procs: Default::default(),
+                hidden_actions: Default::default(),
+                schedules: Default::default(),
+                profiles: Default::default(),
+            },
+        );
 
         let before = format!("{r}\\bin\\php\\php-8.4.0;{r}\\bin\\apache\\httpd-2.4.0\\bin;{r}\\bin\\git\\cmd;C:\\Python;{r}\\bin");
         let edit = |_: &Path, f: &dyn Fn(&str) -> String| {
             let after = f(&before);
-            Ok(PathEditOutcome { before: before.clone(), after, changed: true, backup: None })
+            Ok(PathEditOutcome {
+                before: before.clone(),
+                after,
+                changed: true,
+                backup: None,
+            })
         };
         let report = run_with(&state, true, &edit).unwrap();
         assert_eq!(report.path_removed.len(), 2, "{:?}", report.path_removed);
-        assert!(report.path_removed.iter().all(|e| e.contains("bin\\php") || e.contains("bin\\apache")));
+        assert!(report
+            .path_removed
+            .iter()
+            .all(|e| e.contains("bin\\php") || e.contains("bin\\apache")));
         assert!(report.killed.is_empty() && report.failed.is_empty());
 
         // without the opt-in, PATH is never touched
-        let untouched = |_: &Path, _: &dyn Fn(&str) -> String| -> CmdResult<PathEditOutcome> { panic!("PATH edited without opt-in") };
+        let untouched = |_: &Path, _: &dyn Fn(&str) -> String| -> CmdResult<PathEditOutcome> {
+            panic!("PATH edited without opt-in")
+        };
         let report = run_with(&state, false, &untouched).unwrap();
         assert!(report.path_removed.is_empty() && report.path_backup.is_none());
     }

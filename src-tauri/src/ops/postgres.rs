@@ -24,7 +24,9 @@ const QUERY_TIMEOUT: Duration = Duration::from_secs(15);
 pub fn client(state: &AppState) -> Option<(PathBuf, u16)> {
     let svc = state.resolved().into_iter().find(|s| s.name == SERVICE)?;
     let client = svc.bin.parent()?.join("psql.exe");
-    client.is_file().then(|| (client, svc.port.unwrap_or(DEFAULT_PORT)))
+    client
+        .is_file()
+        .then(|| (client, svc.port.unwrap_or(DEFAULT_PORT)))
 }
 
 /// A temporary UTF-8 `.sql` file for psql, deleted when dropped.
@@ -34,7 +36,8 @@ impl SqlFile {
     fn new(sql: &str) -> CmdResult<Self> {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("pilotlight-psql-{}-{n}.sql", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("pilotlight-psql-{}-{n}.sql", std::process::id()));
         std::fs::write(&path, sql)?;
         Ok(SqlFile(path))
     }
@@ -58,10 +61,22 @@ pub struct PgConn {
 /// give up connecting after 3 s, UTF-8 both ways, and none of the user's PG* settings that
 /// could send it to another server.
 fn client_env(c: &mut Command) {
-    for v in ["PGHOST", "PGHOSTADDR", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD", "PGSERVICE", "PGSERVICEFILE", "PGOPTIONS", "PGPASSFILE"] {
+    for v in [
+        "PGHOST",
+        "PGHOSTADDR",
+        "PGPORT",
+        "PGDATABASE",
+        "PGUSER",
+        "PGPASSWORD",
+        "PGSERVICE",
+        "PGSERVICEFILE",
+        "PGOPTIONS",
+        "PGPASSFILE",
+    ] {
         c.env_remove(v);
     }
-    c.env("PGCONNECT_TIMEOUT", "3").env("PGCLIENTENCODING", "UTF8");
+    c.env("PGCONNECT_TIMEOUT", "3")
+        .env("PGCLIENTENCODING", "UTF8");
 }
 
 impl PgConn {
@@ -73,7 +88,25 @@ impl PgConn {
     /// first error, no psqlrc.
     pub fn psql(&self, database: &str) -> Command {
         let mut c = Command::new(&self.client);
-        c.args(["-X", "-w", "-q", "-A", "-t", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", &self.port.to_string(), "-U", &self.user, "-d", database]);
+        c.args([
+            "-X",
+            "-w",
+            "-q",
+            "-A",
+            "-t",
+            "-F",
+            "\t",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-h",
+            "127.0.0.1",
+            "-p",
+            &self.port.to_string(),
+            "-U",
+            &self.user,
+            "-d",
+            database,
+        ]);
         client_env(&mut c);
         c
     }
@@ -88,7 +121,10 @@ impl PgConn {
         match capture_split(&mut c, QUERY_TIMEOUT) {
             Some((true, out, _)) => Ok(out),
             Some((false, _, err)) => Err(CmdError::Io(client_error(&err))),
-            None => Err(CmdError::Io(format!("PostgreSQL did not answer within {} s", QUERY_TIMEOUT.as_secs()))),
+            None => Err(CmdError::Io(format!(
+                "PostgreSQL did not answer within {} s",
+                QUERY_TIMEOUT.as_secs()
+            ))),
         }
     }
 
@@ -104,7 +140,17 @@ impl PgConn {
     /// database and connects to it, so a restore is `psql -f` on `postgres`.
     pub fn dump_cmd(&self, database: &str, file: &Path) -> Option<Command> {
         let mut c = Command::new(self.dump_exe()?);
-        c.args(["-w", "-h", "127.0.0.1", "-p", &self.port.to_string(), "-U", &self.user, "--create", "--encoding=UTF8"]);
+        c.args([
+            "-w",
+            "-h",
+            "127.0.0.1",
+            "-p",
+            &self.port.to_string(),
+            "-U",
+            &self.user,
+            "--create",
+            "--encoding=UTF8",
+        ]);
         c.arg(format!("--file={}", file.to_string_lossy()));
         c.arg(database);
         client_env(&mut c);
@@ -122,18 +168,36 @@ impl PgConn {
 /// The useful line of a psql / pg_dump failure (`ERROR:`, `FATAL:` or `psql: error:`), with
 /// the doubled spaces PostgreSQL puts after the level collapsed. Pure.
 pub fn client_error(stderr: &str) -> String {
-    let lines: Vec<&str> = stderr.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let lines: Vec<&str> = stderr
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
     let pick = lines
         .iter()
         .find(|l| l.contains("FATAL:") || l.contains("ERROR:"))
         .or_else(|| lines.iter().find(|l| l.contains(": error:")))
-        .or_else(|| lines.iter().find(|l| !l.starts_with("NOTICE:") && !l.starts_with("WARNING:")));
-    pick.map_or_else(|| "psql.exe failed without a message".to_string(), |l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .or_else(|| {
+            lines
+                .iter()
+                .find(|l| !l.starts_with("NOTICE:") && !l.starts_with("WARNING:"))
+        });
+    pick.map_or_else(
+        || "psql.exe failed without a message".to_string(),
+        |l| l.split_whitespace().collect::<Vec<_>>().join(" "),
+    )
 }
 
 /// Why a connection failed, roughly: the login was refused (true) or nothing answered. Pure.
 pub fn login_refused(stderr: &str) -> bool {
-    ["password authentication failed", "no password supplied", "no pg_hba.conf entry", "role \""].iter().any(|s| stderr.contains(s))
+    [
+        "password authentication failed",
+        "no password supplied",
+        "no pg_hba.conf entry",
+        "role \"",
+    ]
+    .iter()
+    .any(|s| stderr.contains(s))
 }
 
 /// "PostgreSQL 18.7" from `SELECT version()` ("PostgreSQL 18.7, compiled by ..."). Pure.
@@ -162,7 +226,8 @@ pub fn parse_listing(out: &str) -> Vec<(String, u64)> {
         .collect()
 }
 
-pub const LISTING: &str = "SELECT datname, pg_database_size(oid) FROM pg_database WHERE datallowconn ORDER BY datname";
+pub const LISTING: &str =
+    "SELECT datname, pg_database_size(oid) FROM pg_database WHERE datallowconn ORDER BY datname";
 pub const TABLE_COUNT: &str = "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')";
 pub const EXISTING: &str = "SELECT datname FROM pg_database";
 
@@ -186,7 +251,10 @@ pub fn dump_database(head: &str) -> Option<String> {
         }
         return None;
     }
-    let name: String = rest.chars().take_while(|c| !c.is_whitespace() && *c != ';').collect();
+    let name: String = rest
+        .chars()
+        .take_while(|c| !c.is_whitespace() && *c != ';')
+        .collect();
     (!name.is_empty()).then_some(name)
 }
 
@@ -194,14 +262,21 @@ pub fn dump_database(head: &str) -> Option<String> {
 /// `\restrict <random key>` pair, so those lines are not compared; everything else must
 /// match. Pure.
 pub fn same_dump(a: &str, b: &str) -> bool {
-    let body = |s: &str| -> Vec<String> { s.lines().filter(|l| !l.starts_with("\\restrict ") && !l.starts_with("\\unrestrict ")).map(str::to_string).collect() };
+    let body = |s: &str| -> Vec<String> {
+        s.lines()
+            .filter(|l| !l.starts_with("\\restrict ") && !l.starts_with("\\unrestrict "))
+            .map(str::to_string)
+            .collect()
+    };
     body(a) == body(b)
 }
 
 /// PostgreSQL has its port open but is not taking queries yet (recovering after an unclean
 /// stop, or still starting). Pure.
 pub fn starting_up(stderr: &str) -> bool {
-    stderr.contains("the database system is starting up") || stderr.contains("not yet accepting connections") || stderr.contains("in recovery mode")
+    stderr.contains("the database system is starting up")
+        || stderr.contains("not yet accepting connections")
+        || stderr.contains("in recovery mode")
 }
 
 /// Starts Pilotlight's PostgreSQL service and waits until it takes queries: its port opens before
@@ -215,22 +290,42 @@ pub fn start_server(state: &AppState) -> CmdResult<()> {
         let s = state.supervisor.status(SERVICE);
         match s.state {
             ServiceState::Running => break,
-            ServiceState::Starting if started.elapsed() < timeout => std::thread::sleep(Duration::from_millis(200)),
-            ServiceState::Starting => return Err(CmdError::Io("PostgreSQL did not start in time; its console log (Logs page) says why".into())),
+            ServiceState::Starting if started.elapsed() < timeout => {
+                std::thread::sleep(Duration::from_millis(200))
+            }
+            ServiceState::Starting => {
+                return Err(CmdError::Io(
+                    "PostgreSQL did not start in time; its console log (Logs page) says why".into(),
+                ))
+            }
             _ => {
                 let why = s.last_error.unwrap_or_else(|| "it exited".into());
-                return Err(CmdError::Io(format!("PostgreSQL did not start ({why}); its console log (Logs page) says why")));
+                return Err(CmdError::Io(format!(
+                    "PostgreSQL did not start ({why}); its console log (Logs page) says why"
+                )));
             }
         }
     }
-    let Some((client, port)) = client(state) else { return Ok(()) };
-    let conn = PgConn { client, port, user: USER.into() };
+    let Some((client, port)) = client(state) else {
+        return Ok(());
+    };
+    let conn = PgConn {
+        client,
+        port,
+        user: USER.into(),
+    };
     loop {
         let mut c = conn.psql("postgres");
         c.args(["-c", "SELECT 1"]);
         match capture_split(&mut c, Duration::from_secs(8)) {
-            Some((false, _, err)) if starting_up(&err) && started.elapsed() < timeout => std::thread::sleep(Duration::from_millis(250)),
-            Some((false, _, err)) if starting_up(&err) => return Err(CmdError::Io("PostgreSQL is running but still recovering; try again in a moment".into())),
+            Some((false, _, err)) if starting_up(&err) && started.elapsed() < timeout => {
+                std::thread::sleep(Duration::from_millis(250))
+            }
+            Some((false, _, err)) if starting_up(&err) => {
+                return Err(CmdError::Io(
+                    "PostgreSQL is running but still recovering; try again in a moment".into(),
+                ))
+            }
             // answered, or failed for a reason waiting will not fix: the caller's probe says which
             _ => return Ok(()),
         }
@@ -246,7 +341,10 @@ mod tests {
         let refused = "psql: error: connection to server at \"127.0.0.1\", port 5432 failed: Connection refused (0x0000274D/10061)\n\tIs the server running on that host and accepting TCP/IP connections?\n";
         assert!(client_error(refused).starts_with("psql: error: connection to server at \"127.0.0.1\", port 5432 failed: Connection refused"));
         assert!(!login_refused(refused));
-        assert_eq!(client_error("ERROR:  database \"a\" already exists\n"), "ERROR: database \"a\" already exists");
+        assert_eq!(
+            client_error("ERROR:  database \"a\" already exists\n"),
+            "ERROR: database \"a\" already exists"
+        );
         let pw = "psql: error: connection to server at \"127.0.0.1\", port 5432 failed: FATAL:  password authentication failed for user \"postgres\"\n";
         assert!(client_error(pw).contains("FATAL: password authentication failed"));
         assert!(login_refused(pw));
@@ -254,15 +352,24 @@ mod tests {
 ";
         assert!(starting_up(recovering) && !login_refused(recovering));
         assert!(!starting_up(pw));
-        assert_eq!(client_error("NOTICE:  x\npg_dump: error: query failed"), "pg_dump: error: query failed");
+        assert_eq!(
+            client_error("NOTICE:  x\npg_dump: error: query failed"),
+            "pg_dump: error: query failed"
+        );
         assert_eq!(client_error(""), "psql.exe failed without a message");
     }
 
     #[test]
     fn versions_listings_and_names() {
-        assert_eq!(product("PostgreSQL 18.7, compiled by Visual C++ build 1944, 64-bit\n"), "PostgreSQL 18.7");
+        assert_eq!(
+            product("PostgreSQL 18.7, compiled by Visual C++ build 1944, 64-bit\n"),
+            "PostgreSQL 18.7"
+        );
         assert_eq!(product(" PostgreSQL 19.0 on x86_64"), "PostgreSQL 19.0");
-        assert_eq!(parse_listing("my-app\t7859715\npostgres\t7614979\n\n"), vec![("my-app".into(), 7_859_715), ("postgres".into(), 7_614_979)]);
+        assert_eq!(
+            parse_listing("my-app\t7859715\npostgres\t7614979\n\n"),
+            vec![("my-app".into(), 7_859_715), ("postgres".into(), 7_614_979)]
+        );
         assert_eq!(quote_ident("my-app"), "\"my-app\"");
         assert_eq!(quote_ident("a\"b"), "\"a\"\"b\"");
     }
@@ -271,8 +378,14 @@ mod tests {
     fn dumps_name_their_database() {
         let head = "\\restrict abc\n--\n-- PostgreSQL database dump\n--\nSET statement_timeout = 0;\n\nCREATE DATABASE shop WITH TEMPLATE = template0 ENCODING = 'UTF8' LOCALE_PROVIDER = builtin LOCALE = 'C' BUILTIN_LOCALE = 'C.UTF-8';\n\\connect shop\n";
         assert_eq!(dump_database(head).as_deref(), Some("shop"));
-        assert_eq!(dump_database("CREATE DATABASE \"my-app\" WITH TEMPLATE = template0;").as_deref(), Some("my-app"));
-        assert_eq!(dump_database("CREATE DATABASE \"a\"\"b\" WITH x;").as_deref(), Some("a\"b"));
+        assert_eq!(
+            dump_database("CREATE DATABASE \"my-app\" WITH TEMPLATE = template0;").as_deref(),
+            Some("my-app")
+        );
+        assert_eq!(
+            dump_database("CREATE DATABASE \"a\"\"b\" WITH x;").as_deref(),
+            Some("a\"b")
+        );
         assert_eq!(dump_database("CREATE DATABASE x;").as_deref(), Some("x"));
         assert_eq!(dump_database("-- no database\nCREATE TABLE t ();"), None);
     }
@@ -298,19 +411,40 @@ mod tests {
         let cfg = crate::config::load(&paths).unwrap();
         let state = AppState::new(paths, cfg);
         let root = state.root();
-        if crate::install::detect::version_folders(&root.join("bin").join("postgresql"), "bin\\postgres.exe").is_empty() {
-            let r = crate::install::install(&state, Tool::Postgresql, std::env::var("PILOTLIGHT_LIVE_PG").ok(), &|p| {
-                if let Some(l) = p.line {
-                    println!("  [{}] {l}", p.phase);
-                }
-            })
+        if crate::install::detect::version_folders(
+            &root.join("bin").join("postgresql"),
+            "bin\\postgres.exe",
+        )
+        .is_empty()
+        {
+            let r = crate::install::install(
+                &state,
+                Tool::Postgresql,
+                std::env::var("PILOTLIGHT_LIVE_PG").ok(),
+                &|p| {
+                    if let Some(l) = p.line {
+                        println!("  [{}] {l}", p.phase);
+                    }
+                },
+            )
             .unwrap_or_else(|e| panic!("install: {e}"));
-            println!("installed {}: notes {:?} warnings {:?}", r.version, r.notes, r.warnings);
+            println!(
+                "installed {}: notes {:?} warnings {:?}",
+                r.version, r.notes, r.warnings
+            );
             assert!(r.warnings.is_empty(), "{:?}", r.warnings);
         }
-        let entry = state.entries().into_iter().find(|e| e.info.name == SERVICE).unwrap();
+        let entry = state
+            .entries()
+            .into_iter()
+            .find(|e| e.info.name == SERVICE)
+            .unwrap();
         assert!(entry.info.enabled, "the service was turned on");
-        assert_eq!(db::probe_pg(&state).0.state, DbServerState::Stopped, "starts stopped (nothing else on 5432)");
+        assert_eq!(
+            db::probe_pg(&state).0.state,
+            DbServerState::Stopped,
+            "starts stopped (nothing else on 5432)"
+        );
 
         let mut failures = Vec::new();
         let mut check = |what: &str, ok: bool| {
@@ -321,85 +455,238 @@ mod tests {
         };
         db::start_server(&state, PG).unwrap();
         for leftover in ["kl_pg", "kl_site_db"] {
-            println!("leftover {leftover}: {:?}", db::drop_db(&state, PG, leftover, leftover, false));
+            println!(
+                "leftover {leftover}: {:?}",
+                db::drop_db(&state, PG, leftover, leftover, false)
+            );
         }
         let s = db::status(&state, PG);
         println!("server: {:?}", s.server);
-        check("answers as postgres", s.server.state == DbServerState::Ok && !s.server.external && s.server.can_dump);
-        check("engines list both", s.engines.contains(&DbEngine::Postgresql));
-        check("postgres is a system database", s.databases.iter().any(|d| d.name == "postgres" && d.system));
+        check(
+            "answers as postgres",
+            s.server.state == DbServerState::Ok && !s.server.external && s.server.can_dump,
+        );
+        check(
+            "engines list both",
+            s.engines.contains(&DbEngine::Postgresql),
+        );
+        check(
+            "postgres is a system database",
+            s.databases.iter().any(|d| d.name == "postgres" && d.system),
+        );
 
         check("create", db::create(&state, PG, "kl_pg").is_ok());
-        check("create duplicate refused", db::create(&state, PG, "kl_pg").is_err());
-        check("system name refused", db::create(&state, PG, "template1").is_err());
-        let conn = PgConn { client: client(&state).unwrap().0, port: DEFAULT_PORT, user: USER.into() };
-        conn.query_on("kl_pg", "CREATE TABLE t (id int PRIMARY KEY, v text); INSERT INTO t VALUES (1, 'kept ünïcode')").unwrap();
+        check(
+            "create duplicate refused",
+            db::create(&state, PG, "kl_pg").is_err(),
+        );
+        check(
+            "system name refused",
+            db::create(&state, PG, "template1").is_err(),
+        );
+        let conn = PgConn {
+            client: client(&state).unwrap().0,
+            port: DEFAULT_PORT,
+            user: USER.into(),
+        };
+        conn.query_on(
+            "kl_pg",
+            "CREATE TABLE t (id int PRIMARY KEY, v text); INSERT INTO t VALUES (1, 'kept ünïcode')",
+        )
+        .unwrap();
         let s = db::status(&state, PG);
-        check("table counted", s.databases.iter().any(|d| d.name == "kl_pg" && d.tables == 1 && d.bytes > 0));
+        check(
+            "table counted",
+            s.databases
+                .iter()
+                .any(|d| d.name == "kl_pg" && d.tables == 1 && d.bytes > 0),
+        );
 
         // a Laravel-shaped site on pgsql whose database is missing
         let site = root.join("www").join("kl-pg");
         std::fs::create_dir_all(&site).unwrap();
         std::fs::write(site.join(".env"), "DB_CONNECTION=pgsql\nDB_HOST=127.0.0.1\nDB_PORT=5432\nDB_DATABASE=kl_site_db\nDB_USERNAME=postgres\n").unwrap();
         let s = db::status(&state, PG);
-        check("site listed as missing its database", s.sites.iter().any(|x| x.site == "kl-pg" && !x.exists && x.problem.is_none()));
-        check("not listed on the MySQL side", !db::status(&state, DbEngine::Mysql).sites.iter().any(|x| x.site == "kl-pg"));
-        check("create for site", db::create_for_site(&state, "kl-pg").ok().as_deref() == Some("kl_site_db"));
-        check("database shows its site", db::status(&state, PG).databases.iter().any(|d| d.name == "kl_site_db" && d.sites == ["kl-pg.test"]));
+        check(
+            "site listed as missing its database",
+            s.sites
+                .iter()
+                .any(|x| x.site == "kl-pg" && !x.exists && x.problem.is_none()),
+        );
+        check(
+            "not listed on the MySQL side",
+            !db::status(&state, DbEngine::Mysql)
+                .sites
+                .iter()
+                .any(|x| x.site == "kl-pg"),
+        );
+        check(
+            "create for site",
+            db::create_for_site(&state, "kl-pg").ok().as_deref() == Some("kl_site_db"),
+        );
+        check(
+            "database shows its site",
+            db::status(&state, PG)
+                .databases
+                .iter()
+                .any(|d| d.name == "kl_site_db" && d.sites == ["kl-pg.test"]),
+        );
 
         let b = db::backup(&state, PG, "kl_pg").unwrap();
         println!("backup: {b:?}");
         let dump = std::fs::read_to_string(&b.path).unwrap_or_default();
-        check("backup is a .pg.sql that recreates the database", b.path.ends_with(".pg.sql") && dump.contains("CREATE DATABASE kl_pg") && dump.contains("kept ünïcode"));
-        check("listed as PostgreSQL's", db::status(&state, PG).backups.iter().any(|f| f.path == b.path && f.database == "kl_pg"));
-        check("not on the MySQL side", !db::status(&state, DbEngine::Mysql).backups.iter().any(|f| f.path == b.path));
+        check(
+            "backup is a .pg.sql that recreates the database",
+            b.path.ends_with(".pg.sql")
+                && dump.contains("CREATE DATABASE kl_pg")
+                && dump.contains("kept ünïcode"),
+        );
+        check(
+            "listed as PostgreSQL's",
+            db::status(&state, PG)
+                .backups
+                .iter()
+                .any(|f| f.path == b.path && f.database == "kl_pg"),
+        );
+        check(
+            "not on the MySQL side",
+            !db::status(&state, DbEngine::Mysql)
+                .backups
+                .iter()
+                .any(|f| f.path == b.path),
+        );
 
         // automatic backups: unchanged twice (pg_dump's random \restrict keys aside) -> one file
-        let autos = || db::list_backups(&state).into_iter().filter(|f| f.engine == PG && f.database == "kl_pg" && f.kind == BackupKind::Auto.as_str()).count();
+        let autos = || {
+            db::list_backups(&state)
+                .into_iter()
+                .filter(|f| {
+                    f.engine == PG && f.database == "kl_pg" && f.kind == BackupKind::Auto.as_str()
+                })
+                .count()
+        };
         let never = AtomicBool::new(false);
         let before = autos();
         let r = db::auto_backup(&state, &never, Instant::now() + Duration::from_secs(300));
         println!("auto: {:?}", r.lines);
-        check("auto backup ran", r.error.is_none() && autos() == before + 1);
+        check(
+            "auto backup ran",
+            r.error.is_none() && autos() == before + 1,
+        );
         let r = db::auto_backup(&state, &never, Instant::now() + Duration::from_secs(300));
         println!("auto again: {:?}", r.lines);
-        check("unchanged database is not dumped again", autos() == before + 1 && r.lines.iter().any(|l| l.contains("kl_pg: unchanged")));
+        check(
+            "unchanged database is not dumped again",
+            autos() == before + 1 && r.lines.iter().any(|l| l.contains("kl_pg: unchanged")),
+        );
 
         // restore the hand-made backup over later changes, with a connection held open
-        conn.query_on("kl_pg", "DELETE FROM t; CREATE TABLE newer (id int)").unwrap();
+        conn.query_on("kl_pg", "DELETE FROM t; CREATE TABLE newer (id int)")
+            .unwrap();
         let file = b.path.rsplit('\\').next().unwrap().to_string();
         let restored = db::restore(&state, &file, true);
         println!("restore: {restored:?}");
-        check("restore made a before-restore backup", restored.as_ref().is_ok_and(|r| r.backup.as_ref().is_some_and(|b| b.path.ends_with("-before-restore.pg.sql"))));
-        check("restored rows", conn.query_on("kl_pg", "SELECT v FROM t").unwrap_or_default().trim() == "kept ünïcode");
-        check("tables made after the backup are gone", conn.query_on("kl_pg", "SELECT count(*) FROM pg_tables WHERE tablename = 'newer'").unwrap_or_default().trim() == "0");
-        check("drop needs the typed name", db::drop_db(&state, PG, "kl_pg", "kl", false).is_err());
-        check("system database refused", db::drop_db(&state, PG, "postgres", "postgres", false).is_err());
-        check("drop with backup", matches!(db::drop_db(&state, PG, "kl_pg", "kl_pg", true), Ok(Some(_))));
-        check("restore a dropped database", db::restore(&state, &file, true).is_ok_and(|r| r.backup.is_none()));
-        check("restored again", conn.query_on("kl_pg", "SELECT count(*) FROM t").unwrap_or_default().trim() == "1");
+        check(
+            "restore made a before-restore backup",
+            restored.as_ref().is_ok_and(|r| {
+                r.backup
+                    .as_ref()
+                    .is_some_and(|b| b.path.ends_with("-before-restore.pg.sql"))
+            }),
+        );
+        check(
+            "restored rows",
+            conn.query_on("kl_pg", "SELECT v FROM t")
+                .unwrap_or_default()
+                .trim()
+                == "kept ünïcode",
+        );
+        check(
+            "tables made after the backup are gone",
+            conn.query_on(
+                "kl_pg",
+                "SELECT count(*) FROM pg_tables WHERE tablename = 'newer'",
+            )
+            .unwrap_or_default()
+            .trim()
+                == "0",
+        );
+        check(
+            "drop needs the typed name",
+            db::drop_db(&state, PG, "kl_pg", "kl", false).is_err(),
+        );
+        check(
+            "system database refused",
+            db::drop_db(&state, PG, "postgres", "postgres", false).is_err(),
+        );
+        check(
+            "drop with backup",
+            matches!(db::drop_db(&state, PG, "kl_pg", "kl_pg", true), Ok(Some(_))),
+        );
+        check(
+            "restore a dropped database",
+            db::restore(&state, &file, true).is_ok_and(|r| r.backup.is_none()),
+        );
+        check(
+            "restored again",
+            conn.query_on("kl_pg", "SELECT count(*) FROM t")
+                .unwrap_or_default()
+                .trim()
+                == "1",
+        );
 
         // killed with writes in flight (as when Pilotlight or the PC dies): the next start recovers
         // first, and start_server must not return before queries work
-        conn.query_on("kl_pg", "INSERT INTO t SELECT g, 'bulk' FROM generate_series(2, 20000) g").unwrap();
+        conn.query_on(
+            "kl_pg",
+            "INSERT INTO t SELECT g, 'bulk' FROM generate_series(2, 20000) g",
+        )
+        .unwrap();
         state.supervisor.terminate_unchecked(SERVICE);
         check("start after a kill", db::start_server(&state, PG).is_ok());
-        check("create works straight away", db::create(&state, PG, "kl_after_crash").is_ok());
-        check("committed rows survived", conn.query_on("kl_pg", "SELECT count(*) FROM t").unwrap_or_default().trim() == "20000");
-        check("drop works", db::drop_db(&state, PG, "kl_after_crash", "kl_after_crash", false).is_ok());
+        check(
+            "create works straight away",
+            db::create(&state, PG, "kl_after_crash").is_ok(),
+        );
+        check(
+            "committed rows survived",
+            conn.query_on("kl_pg", "SELECT count(*) FROM t")
+                .unwrap_or_default()
+                .trim()
+                == "20000",
+        );
+        check(
+            "drop works",
+            db::drop_db(&state, PG, "kl_after_crash", "kl_after_crash", false).is_ok(),
+        );
 
-        for f in db::list_backups(&state).iter().filter(|f| f.engine == PG && (f.database == "kl_pg" || f.database == "kl_site_db")) {
+        for f in db::list_backups(&state)
+            .iter()
+            .filter(|f| f.engine == PG && (f.database == "kl_pg" || f.database == "kl_site_db"))
+        {
             db::delete_backup(&state, &f.file).unwrap();
         }
-        check("clean up", db::drop_db(&state, PG, "kl_pg", "kl_pg", false).is_ok() && db::drop_db(&state, PG, "kl_site_db", "kl_site_db", false).is_ok());
+        check(
+            "clean up",
+            db::drop_db(&state, PG, "kl_pg", "kl_pg", false).is_ok()
+                && db::drop_db(&state, PG, "kl_site_db", "kl_site_db", false).is_ok(),
+        );
         std::fs::remove_dir_all(&site).unwrap();
 
         lifecycle::stop(&state, SERVICE).unwrap();
-        let log = std::fs::read_to_string(state.paths.logs.join("postgresql.console.log")).unwrap_or_default();
+        let log = std::fs::read_to_string(state.paths.logs.join("postgresql.console.log"))
+            .unwrap_or_default();
         let tail: Vec<&str> = log.lines().rev().take(6).collect();
         println!("console log, last lines: {tail:?}");
-        check("fast shutdown, not killed", tail.iter().any(|l| l.contains("database system is shut down")));
-        check("stopped again", db::probe_pg(&state).0.state == DbServerState::Stopped);
+        check(
+            "fast shutdown, not killed",
+            tail.iter()
+                .any(|l| l.contains("database system is shut down")),
+        );
+        check(
+            "stopped again",
+            db::probe_pg(&state).0.state == DbServerState::Stopped,
+        );
         assert!(failures.is_empty(), "failed: {failures:?}");
     }
 

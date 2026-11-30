@@ -33,7 +33,14 @@ fn write<T>(l: &RwLock<T>) -> RwLockWriteGuard<'_, T> {
 
 impl AppState {
     pub fn new(paths: AppPaths, cfg: PilotlightJson) -> Self {
-        let state = AppState { paths, config: RwLock::new(cfg), supervisor: Supervisor::new(), op: Mutex::new(()), scheduler: Default::default(), entries: RwLock::new(Vec::new()) };
+        let state = AppState {
+            paths,
+            config: RwLock::new(cfg),
+            supervisor: Supervisor::new(),
+            op: Mutex::new(()),
+            scheduler: Default::default(),
+            entries: RwLock::new(Vec::new()),
+        };
         state.reload();
         state
     }
@@ -61,10 +68,23 @@ impl AppState {
             let mut entries = manifest::load_all(&self.paths, &mut cfg).entries;
             manifest::apply_web_server(&mut entries, &cfg.prefs.web_server);
             let pinned: Vec<String> = cfg.sites_php.values().cloned().collect();
-            if let Some(svc) = entries.iter_mut().find(|e| e.info.name == php_pool::SERVICE).and_then(|e| e.resolved.as_mut()) {
-                php_pool::configure(svc, cfg.prefs.php_processes, cfg.prefs.php_max_requests, &pinned, &|p| p.is_file());
+            if let Some(svc) = entries
+                .iter_mut()
+                .find(|e| e.info.name == php_pool::SERVICE)
+                .and_then(|e| e.resolved.as_mut())
+            {
+                php_pool::configure(
+                    svc,
+                    cfg.prefs.php_processes,
+                    cfg.prefs.php_max_requests,
+                    &pinned,
+                    &|p| p.is_file(),
+                );
             }
-            if let Some(e) = entries.iter_mut().find(|e| e.info.name == php_pool::SERVICE) {
+            if let Some(e) = entries
+                .iter_mut()
+                .find(|e| e.info.name == php_pool::SERVICE)
+            {
                 if let Some(r) = &e.resolved {
                     e.info.extra_ports = r.extra_ports.clone();
                 }
@@ -82,16 +102,27 @@ impl AppState {
 
     /// Cached entries that resolved, sorted by (order, name).
     pub fn resolved(&self) -> Vec<ResolvedService> {
-        read(&self.entries).iter().filter_map(|e| e.resolved.clone()).collect()
+        read(&self.entries)
+            .iter()
+            .filter_map(|e| e.resolved.clone())
+            .collect()
     }
 
     /// One resolved service by name; a broken manifest yields its error.
     pub fn service(&self, name: &str) -> CmdResult<ResolvedService> {
         let entries = read(&self.entries);
-        let e = entries.iter().find(|e| e.info.name == name).ok_or_else(|| CmdError::not_found(format!("unknown service: {name}")))?;
-        e.resolved
-            .clone()
-            .ok_or_else(|| CmdError::Manifest(e.info.error.clone().unwrap_or_else(|| format!("{name} has no valid manifest"))))
+        let e = entries
+            .iter()
+            .find(|e| e.info.name == name)
+            .ok_or_else(|| CmdError::not_found(format!("unknown service: {name}")))?;
+        e.resolved.clone().ok_or_else(|| {
+            CmdError::Manifest(
+                e.info
+                    .error
+                    .clone()
+                    .unwrap_or_else(|| format!("{name} has no valid manifest")),
+            )
+        })
     }
 
     /// `try_lock` on the operation mutex; `busy` when another long operation is running.
@@ -99,7 +130,9 @@ impl AppState {
         match self.op.try_lock() {
             Ok(g) => Ok(g),
             Err(std::sync::TryLockError::Poisoned(p)) => Ok(p.into_inner()),
-            Err(std::sync::TryLockError::WouldBlock) => Err(CmdError::Busy("another operation is already running".into())),
+            Err(std::sync::TryLockError::WouldBlock) => Err(CmdError::Busy(
+                "another operation is already running".into(),
+            )),
         }
     }
 }

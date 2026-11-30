@@ -33,7 +33,10 @@ fn include_arg(line: &str) -> Option<String> {
 
 /// True if any non-comment `Include`/`IncludeOptional` line names `include_path` (normalised compare).
 pub fn content_includes(content: &str, include_path: &str) -> bool {
-    content.lines().filter_map(include_arg).any(|a| same_path(&a, include_path))
+    content
+        .lines()
+        .filter_map(include_arg)
+        .any(|a| same_path(&a, include_path))
 }
 
 pub fn status(main_config: Option<&Path>, include_path: &Path) -> ApacheIncludeStatus {
@@ -42,13 +45,21 @@ pub fn status(main_config: Option<&Path>, include_path: &Path) -> ApacheIncludeS
         .and_then(|m| std::fs::read(m).ok())
         .map(|b| content_includes(&String::from_utf8_lossy(&b), &inc))
         .unwrap_or(false);
-    ApacheIncludeStatus { main_config: main_config.map(|m| m.to_string_lossy().into_owned()), include_path: inc, included }
+    ApacheIncludeStatus {
+        main_config: main_config.map(|m| m.to_string_lossy().into_owned()),
+        include_path: inc,
+        included,
+    }
 }
 
 /// The text to append (pure): matches the file's line ending (CRLF when ambiguous/empty), and
 /// starts on a fresh line.
 pub fn append_text(existing: &str, include_path: &str) -> String {
-    let eol = if existing.contains("\r\n") || !existing.contains('\n') { "\r\n" } else { "\n" };
+    let eol = if existing.contains("\r\n") || !existing.contains('\n') {
+        "\r\n"
+    } else {
+        "\n"
+    };
     let line = format!("IncludeOptional \"{}\"", include_path.replace('\\', "/"));
     let mut out = String::new();
     if !existing.is_empty() && !existing.ends_with('\n') {
@@ -71,7 +82,10 @@ pub fn ensure(
     backups_dir: &Path,
 ) -> Result<(ApacheIncludeStatus, Option<PathBuf>), CmdError> {
     if !main_config.is_file() {
-        return Err(CmdError::not_found(format!("Apache main config not found: {}", main_config.display())));
+        return Err(CmdError::not_found(format!(
+            "Apache main config not found: {}",
+            main_config.display()
+        )));
     }
     let bytes = std::fs::read(main_config)?;
     let text = String::from_utf8(bytes)
@@ -96,12 +110,30 @@ mod tests {
 
     #[test]
     fn detects_include_and_includeoptional_with_normalised_paths() {
-        assert!(content_includes("Include \"C:/pilotlight/etc/pilotlight/apache-php.conf\"\r\n", INC));
-        assert!(content_includes("  includeoptional \"c:/PILOTLIGHT/etc/pilotlight/apache-php.conf\"", INC));
-        assert!(content_includes("IncludeOptional C:/pilotlight/etc/pilotlight/apache-php.conf", INC));
-        assert!(!content_includes("# Include \"C:/pilotlight/etc/pilotlight/apache-php.conf\"", INC));
-        assert!(!content_includes("Include \"C:/pilotlight/etc/pilotlight/other.conf\"", INC));
-        assert!(!content_includes("ServerRoot \"C:/pilotlight/etc/pilotlight/apache-php.conf\"", INC));
+        assert!(content_includes(
+            "Include \"C:/pilotlight/etc/pilotlight/apache-php.conf\"\r\n",
+            INC
+        ));
+        assert!(content_includes(
+            "  includeoptional \"c:/PILOTLIGHT/etc/pilotlight/apache-php.conf\"",
+            INC
+        ));
+        assert!(content_includes(
+            "IncludeOptional C:/pilotlight/etc/pilotlight/apache-php.conf",
+            INC
+        ));
+        assert!(!content_includes(
+            "# Include \"C:/pilotlight/etc/pilotlight/apache-php.conf\"",
+            INC
+        ));
+        assert!(!content_includes(
+            "Include \"C:/pilotlight/etc/pilotlight/other.conf\"",
+            INC
+        ));
+        assert!(!content_includes(
+            "ServerRoot \"C:/pilotlight/etc/pilotlight/apache-php.conf\"",
+            INC
+        ));
         assert!(!content_includes("", INC));
     }
 
@@ -133,8 +165,13 @@ mod tests {
         assert_eq!(std::fs::read_to_string(backup.unwrap()).unwrap(), original);
         let after = std::fs::read_to_string(&conf).unwrap();
         assert!(after.starts_with(original));
-        assert!(after.ends_with("IncludeOptional \"C:/pilotlight/etc/pilotlight/apache-php.conf\"\r\n"));
-        assert!(!after.replace("\r\n", "").contains('\n'), "no bare LF introduced");
+        assert!(
+            after.ends_with("IncludeOptional \"C:/pilotlight/etc/pilotlight/apache-php.conf\"\r\n")
+        );
+        assert!(
+            !after.replace("\r\n", "").contains('\n'),
+            "no bare LF introduced"
+        );
 
         let (st2, backup2) = ensure(&conf, inc, &bk).unwrap();
         assert!(st2.included && backup2.is_none());

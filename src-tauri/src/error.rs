@@ -74,8 +74,12 @@ mod tests {
 
     #[test]
     fn serialises_as_kind_and_message() {
-        let v = serde_json::to_value(CmdError::LaragonRunning("Laragon is running".into())).unwrap();
-        assert_eq!(v, serde_json::json!({ "kind": "laragonRunning", "message": "Laragon is running" }));
+        let v =
+            serde_json::to_value(CmdError::LaragonRunning("Laragon is running".into())).unwrap();
+        assert_eq!(
+            v,
+            serde_json::json!({ "kind": "laragonRunning", "message": "Laragon is running" })
+        );
         let v = serde_json::to_value(CmdError::PortInUse("x".into())).unwrap();
         assert_eq!(v["kind"], "portInUse");
         let v = serde_json::to_value(CmdError::Cancelled("no".into())).unwrap();

@@ -60,7 +60,10 @@ mod tests {
     #[test]
     fn is_under_respects_component_boundary() {
         let dir = "C:\\laragon\\bin\\mysql";
-        assert!(is_under("C:\\laragon\\bin\\mysql\\mysql-8.3.0\\bin\\mysqld.exe", dir));
+        assert!(is_under(
+            "C:\\laragon\\bin\\mysql\\mysql-8.3.0\\bin\\mysqld.exe",
+            dir
+        ));
         assert!(is_under("c:/LARAGON/bin/MySQL/x", dir));
         assert!(!is_under("C:\\laragon\\bin\\mysql-old\\x.exe", dir));
         assert!(!is_under("C:\\laragon\\bin\\mysql", dir));

@@ -12,26 +12,44 @@ pub fn wide(s: &str) -> Vec<u16> {
 pub fn system_dir() -> std::path::PathBuf {
     let mut buf = [0u16; 260];
     // SAFETY: the buffer is valid for `buf.len()` UTF-16 units.
-    let n = unsafe { windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(buf.as_mut_ptr(), buf.len() as u32) } as usize;
+    let n = unsafe {
+        windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(
+            buf.as_mut_ptr(),
+            buf.len() as u32,
+        )
+    } as usize;
     if n > 0 && n < buf.len() {
         return std::path::PathBuf::from(String::from_utf16_lossy(&buf[..n]));
     }
-    std::env::var_os("SystemRoot").map_or_else(|| std::path::PathBuf::from("C:\\Windows"), std::path::PathBuf::from).join("System32")
+    std::env::var_os("SystemRoot")
+        .map_or_else(
+            || std::path::PathBuf::from("C:\\Windows"),
+            std::path::PathBuf::from,
+        )
+        .join("System32")
 }
 
 /// Runs `file params` elevated (UAC prompt, hidden window) and waits up to `timeout` for it to
 /// exit. `file` must be an absolute path so nothing is searched for while elevated. Errors:
 /// `Cancelled` when the prompt is declined, `Win32` on a non-zero exit code or a timeout.
-pub fn run_elevated(file: &std::path::Path, params: &str, timeout: std::time::Duration) -> Result<(), crate::error::CmdError> {
+pub fn run_elevated(
+    file: &std::path::Path,
+    params: &str,
+    timeout: std::time::Duration,
+) -> Result<(), crate::error::CmdError> {
     use crate::error::CmdError;
     use windows_sys::Win32::Foundation::{GetLastError, WAIT_OBJECT_0};
     use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
-    use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+    use windows_sys::Win32::UI::Shell::{
+        ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+    };
     const ERROR_CANCELLED: u32 = 1223;
     const SW_HIDE: i32 = 0;
     crate::util::sandbox::guard("running a program as administrator")?;
     if !file.is_absolute() {
-        return Err(CmdError::invalid("elevated program must be an absolute path"));
+        return Err(CmdError::invalid(
+            "elevated program must be an absolute path",
+        ));
     }
     let verb = wide("runas");
     let file_w = wide(&file.to_string_lossy());
@@ -59,12 +77,19 @@ pub fn run_elevated(file: &std::path::Path, params: &str, timeout: std::time::Du
     let ms = timeout.as_millis().min(u32::MAX as u128) as u32;
     // SAFETY: `h` is a live process handle.
     if unsafe { WaitForSingleObject(h.as_raw(), ms) } != WAIT_OBJECT_0 {
-        return Err(CmdError::win32(format!("{} did not finish within {}s", file.display(), timeout.as_secs())));
+        return Err(CmdError::win32(format!(
+            "{} did not finish within {}s",
+            file.display(),
+            timeout.as_secs()
+        )));
     }
     let mut code: u32 = 0;
     // SAFETY: `h` is a live process handle; `code` is a valid out pointer.
     if unsafe { GetExitCodeProcess(h.as_raw(), &mut code) } != 0 && code != 0 {
-        return Err(CmdError::win32(format!("{} exited with code {code}", file.display())));
+        return Err(CmdError::win32(format!(
+            "{} exited with code {code}",
+            file.display()
+        )));
     }
     Ok(())
 }
@@ -74,7 +99,8 @@ pub fn signal_event(name: &str) -> std::io::Result<()> {
     use windows_sys::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};
     let w = wide(name);
     // SAFETY: `w` is a NUL-terminated UTF-16 string that outlives the call.
-    let h = OwnedHandle::new(unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, w.as_ptr()) }).ok_or_else(std::io::Error::last_os_error)?;
+    let h = OwnedHandle::new(unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, w.as_ptr()) })
+        .ok_or_else(std::io::Error::last_os_error)?;
     // SAFETY: `h` is a live event handle opened with EVENT_MODIFY_STATE.
     if unsafe { SetEvent(h.as_raw()) } == 0 {
         return Err(std::io::Error::last_os_error());
@@ -116,7 +142,10 @@ impl Drop for OwnedHandle {
 /// The Windows "Open" dialog for one file matching `pattern` (like `*.zip`). `None` when the
 /// user cancels. Blocks until the dialog closes, so call it off the UI thread.
 pub fn pick_file(title: &str, filter_name: &str, pattern: &str) -> Option<std::path::PathBuf> {
-    use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW};
+    use windows_sys::Win32::UI::Controls::Dialogs::{
+        GetOpenFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST,
+        OPENFILENAMEW,
+    };
     // filter: "Name\0*.zip\0\0"
     let mut filter: Vec<u16> = filter_name.encode_utf16().collect();
     filter.push(0);
@@ -137,7 +166,9 @@ pub fn pick_file(title: &str, filter_name: &str, pattern: &str) -> Option<std::p
         return None;
     }
     let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-    Some(std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len])))
+    Some(std::path::PathBuf::from(String::from_utf16_lossy(
+        &buf[..len],
+    )))
 }
 
 #[cfg(test)]
@@ -149,7 +180,11 @@ mod tests {
         let d = system_dir();
         assert!(d.is_absolute());
         assert!(d.join("sc.exe").is_file());
-        assert!(d.join("WindowsPowerShell").join("v1.0").join("powershell.exe").is_file());
+        assert!(d
+            .join("WindowsPowerShell")
+            .join("v1.0")
+            .join("powershell.exe")
+            .is_file());
     }
 
     #[test]
@@ -157,10 +192,14 @@ mod tests {
         use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
         use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
         let name = format!("dev.pilotlight.test.event.{}", std::process::id());
-        assert!(signal_event(&name).is_err(), "missing event must be an error");
+        assert!(
+            signal_event(&name).is_err(),
+            "missing event must be an error"
+        );
         let w = wide(&name);
         // SAFETY: manual-reset, initially unset, named event; `w` outlives the call.
-        let h = OwnedHandle::new(unsafe { CreateEventW(std::ptr::null(), 1, 0, w.as_ptr()) }).unwrap();
+        let h =
+            OwnedHandle::new(unsafe { CreateEventW(std::ptr::null(), 1, 0, w.as_ptr()) }).unwrap();
         signal_event(&name).unwrap();
         // SAFETY: `h` is a live event handle.
         assert_eq!(unsafe { WaitForSingleObject(h.as_raw(), 0) }, WAIT_OBJECT_0);

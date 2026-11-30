@@ -6,8 +6,9 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{GetLastError, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Services::{
     CloseServiceHandle, EnumServicesStatusExW, OpenSCManagerW, OpenServiceW, QueryServiceStatus,
-    ENUM_SERVICE_STATUS_PROCESSW, SC_ENUM_PROCESS_INFO, SC_MANAGER_CONNECT, SC_MANAGER_ENUMERATE_SERVICE,
-    SERVICE_ACTIVE, SERVICE_QUERY_STATUS, SERVICE_STATUS, SERVICE_STOPPED, SERVICE_WIN32,
+    ENUM_SERVICE_STATUS_PROCESSW, SC_ENUM_PROCESS_INFO, SC_MANAGER_CONNECT,
+    SC_MANAGER_ENUMERATE_SERVICE, SERVICE_ACTIVE, SERVICE_QUERY_STATUS, SERVICE_STATUS,
+    SERVICE_STOPPED, SERVICE_WIN32,
 };
 use windows_sys::Win32::System::Threading::WaitForSingleObject;
 use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
@@ -21,7 +22,10 @@ const SW_HIDE: i32 = 0;
 
 /// `^[A-Za-z0-9_.\- ]+$`, hand-checked (no regex crate).
 pub fn is_valid_service_name(name: &str) -> bool {
-    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-' | ' '))
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-' | ' '))
 }
 
 /// Active Win32 services mapped by hosting PID. A PID hosting more than one service (shared
@@ -30,7 +34,11 @@ pub fn service_pids() -> HashMap<u32, String> {
     let mut counts: HashMap<u32, Vec<String>> = HashMap::new();
     // SAFETY: plain SCM calls; every handle is closed, the buffer outlives the calls.
     unsafe {
-        let scm = OpenSCManagerW(std::ptr::null(), std::ptr::null(), SC_MANAGER_ENUMERATE_SERVICE);
+        let scm = OpenSCManagerW(
+            std::ptr::null(),
+            std::ptr::null(),
+            SC_MANAGER_ENUMERATE_SERVICE,
+        );
         if scm.is_null() {
             return HashMap::new();
         }
@@ -60,7 +68,10 @@ pub fn service_pids() -> HashMap<u32, String> {
                 let e = &*entries.add(i);
                 let pid = e.ServiceStatusProcess.dwProcessId;
                 if pid != 0 && !e.lpServiceName.is_null() {
-                    counts.entry(pid).or_default().push(pwstr_to_string(e.lpServiceName));
+                    counts
+                        .entry(pid)
+                        .or_default()
+                        .push(pwstr_to_string(e.lpServiceName));
                 }
             }
             if ok != 0 {
@@ -71,7 +82,13 @@ pub fn service_pids() -> HashMap<u32, String> {
     }
     let hosts: HashMap<u32, String> = counts
         .into_iter()
-        .filter_map(|(pid, mut names)| if names.len() == 1 { names.pop().map(|n| (pid, n)) } else { None })
+        .filter_map(|(pid, mut names)| {
+            if names.len() == 1 {
+                names.pop().map(|n| (pid, n))
+            } else {
+                None
+            }
+        })
         .collect();
     with_descendants(hosts, &parent_map())
 }
@@ -82,7 +99,10 @@ const SERVICE_CHILD_DEPTH: usize = 3;
 
 /// Extends a host-PID -> service map to the hosts' descendants (bounded depth). A process that
 /// is itself a host keeps its own entry. Pure, so it is unit-tested.
-pub fn with_descendants(hosts: HashMap<u32, String>, parent_of: &HashMap<u32, u32>) -> HashMap<u32, String> {
+pub fn with_descendants(
+    hosts: HashMap<u32, String>,
+    parent_of: &HashMap<u32, u32>,
+) -> HashMap<u32, String> {
     let mut out = hosts.clone();
     for (&pid, &ppid) in parent_of {
         if out.contains_key(&pid) || pid == ppid {
@@ -106,7 +126,8 @@ pub fn with_descendants(hosts: HashMap<u32, String>, parent_of: &HashMap<u32, u3
 /// PID -> parent PID for every process (Toolhelp snapshot; needs no extra rights).
 fn parent_map() -> HashMap<u32, u32> {
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
     };
     let mut map = HashMap::new();
     // SAFETY: the snapshot handle is owned and closed on drop; the entry struct is sized via dwSize.
@@ -128,7 +149,6 @@ fn parent_map() -> HashMap<u32, u32> {
     }
     map
 }
-
 
 unsafe fn pwstr_to_string(p: *const u16) -> String {
     let mut len = 0;
@@ -169,7 +189,11 @@ pub fn stop_elevated(name: &str, timeout: Duration) -> Result<(), CmdError> {
     let start = Instant::now();
     let verb = wide("runas");
     // absolute path: never let ShellExecute search the current directory / PATH while elevating
-    let file = wide(&crate::util::win::system_dir().join("sc.exe").to_string_lossy());
+    let file = wide(
+        &crate::util::win::system_dir()
+            .join("sc.exe")
+            .to_string_lossy(),
+    );
     let params = wide(&format!("stop \"{name}\""));
 
     // SAFETY: `info` is fully initialised (zeroed + set fields); the wide buffers outlive the call.
@@ -193,7 +217,10 @@ pub fn stop_elevated(name: &str, timeout: Duration) -> Result<(), CmdError> {
     };
 
     if let Some(h) = &process {
-        let remaining = timeout.saturating_sub(start.elapsed()).as_millis().min(u32::MAX as u128) as u32;
+        let remaining = timeout
+            .saturating_sub(start.elapsed())
+            .as_millis()
+            .min(u32::MAX as u128) as u32;
         // SAFETY: valid process handle owned by `h`.
         let w = unsafe { WaitForSingleObject(h.as_raw(), remaining) };
         let _ = w == WAIT_OBJECT_0; // sc.exe exit code is not needed; the service state decides.
@@ -209,7 +236,10 @@ pub fn stop_elevated(name: &str, timeout: Duration) -> Result<(), CmdError> {
     if query_state(name) == Some(SERVICE_STOPPED) {
         return Ok(());
     }
-    Err(CmdError::win32(format!("service {name} did not stop within {}s", timeout.as_secs())))
+    Err(CmdError::win32(format!(
+        "service {name} did not stop within {}s",
+        timeout.as_secs()
+    )))
 }
 
 #[cfg(test)]
@@ -240,11 +270,14 @@ mod tests {
         let parents = HashMap::from([
             (8300, 1548),
             (9724, 8300),
-            (9999, 9724),       // grandchild
-            (1, 2), (2, 3), (3, 4), (4, 8300), // too deep (4 generations)
-            (500, 1548),        // sibling of the host, not a child
-            (700, 8300),        // a host under a host keeps its own name
-            (0, 0),             // self-parent loop must terminate
+            (9999, 9724), // grandchild
+            (1, 2),
+            (2, 3),
+            (3, 4),
+            (4, 8300),   // too deep (4 generations)
+            (500, 1548), // sibling of the host, not a child
+            (700, 8300), // a host under a host keeps its own name
+            (0, 0),      // self-parent loop must terminate
         ]);
         let m = with_descendants(hosts, &parents);
         assert_eq!(m.get(&9724).map(String::as_str), Some("MySQL80"));

@@ -14,13 +14,13 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
 };
 use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation,
-    QueryInformationJobObject, SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicProcessIdList,
+    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
+    TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows_sys::Win32::System::Threading::{
-    OpenProcess, OpenThread, ResumeThread, CREATE_NO_WINDOW, CREATE_SUSPENDED, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
-    THREAD_SUSPEND_RESUME,
+    OpenProcess, OpenThread, ResumeThread, CREATE_NO_WINDOW, CREATE_SUSPENDED, PROCESS_SET_QUOTA,
+    PROCESS_TERMINATE, THREAD_SUSPEND_RESUME,
 };
 
 use crate::util::win::OwnedHandle;
@@ -49,7 +49,11 @@ impl Job {
     pub fn set_kill_on_close(&self, on: bool) -> io::Result<()> {
         // SAFETY: zeroed is a valid initial value for this plain-data struct.
         let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { zeroed() };
-        info.BasicLimitInformation.LimitFlags = if on { JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE } else { 0 };
+        info.BasicLimitInformation.LimitFlags = if on {
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        } else {
+            0
+        };
         // SAFETY: `info` is valid for the stated size for the duration of the call.
         let ok = unsafe {
             SetInformationJobObject(
@@ -72,7 +76,9 @@ impl Job {
         let job = Self::new(kill_on_close)?;
         for &pid in pids {
             // SAFETY: plain open; the handle is checked and owned.
-            let h = OwnedHandle::new(unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid) });
+            let h = OwnedHandle::new(unsafe {
+                OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid)
+            });
             let Some(h) = h else {
                 let e = io::Error::last_os_error();
                 // gone between the scan and now: nothing to adopt
@@ -92,7 +98,8 @@ impl Job {
     /// Adds a running process to the job.
     fn assign(&self, child: &Child) -> io::Result<()> {
         // SAFETY: both handles are valid; the child handle lives as long as `child`.
-        let ok = unsafe { AssignProcessToJobObject(self.handle.as_raw(), child.as_raw_handle() as _) };
+        let ok =
+            unsafe { AssignProcessToJobObject(self.handle.as_raw(), child.as_raw_handle() as _) };
         if ok == 0 {
             Err(io::Error::last_os_error())
         } else {
@@ -136,7 +143,10 @@ impl Job {
             }
             let header = buf[0] as u64;
             let listed = (header >> 32) as usize;
-            return buf[1..1 + listed.min(cap)].iter().map(|&p| p as u32).collect();
+            return buf[1..1 + listed.min(cap)]
+                .iter()
+                .map(|&p| p as u32)
+                .collect();
         }
     }
 }
@@ -160,7 +170,9 @@ impl Job {
     pub fn spawn(&self, cmd: &mut Command) -> io::Result<Child> {
         cmd.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
         let mut child = cmd.spawn()?;
-        let result = self.assign(&child).and_then(|_| resume_primary_thread(child.id()));
+        let result = self
+            .assign(&child)
+            .and_then(|_| resume_primary_thread(child.id()));
         if let Err(e) = result {
             let _ = child.kill();
             let _ = child.wait();
@@ -199,7 +211,9 @@ fn resume_primary_thread(pid: u32) -> io::Result<()> {
     if resumed {
         Ok(())
     } else {
-        Err(io::Error::other(format!("could not resume the main thread of pid {pid}")))
+        Err(io::Error::other(format!(
+            "could not resume the main thread of pid {pid}"
+        )))
     }
 }
 
@@ -208,7 +222,9 @@ mod tests {
     use super::*;
     use std::time::{Duration, Instant};
     use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
-    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+    };
 
     fn wait_until(what: &str, mut f: impl FnMut() -> bool) {
         let start = Instant::now();
@@ -260,7 +276,10 @@ mod tests {
         let pids = job.pids();
         drop(job);
         std::thread::sleep(std::time::Duration::from_millis(200));
-        assert!(!process_gone(child.id()), "process died with a non-killing job");
+        assert!(
+            !process_gone(child.id()),
+            "process died with a non-killing job"
+        );
         let adopted = Job::adopt(&pids, true).unwrap();
         assert!(adopted.pids().contains(&child.id()));
         adopted.terminate();

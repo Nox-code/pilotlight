@@ -18,14 +18,20 @@ fn under_any(entry: &str, dirs: &[&str]) -> bool {
 
 /// Entries of `path` that sit under `php_root`, in order, as written.
 pub fn php_entries(path: &str, php_root: &str) -> Vec<String> {
-    path.split(';').filter(|e| under_any(e, &[php_root])).map(str::to_string).collect()
+    path.split(';')
+        .filter(|e| under_any(e, &[php_root]))
+        .map(str::to_string)
+        .collect()
 }
 
 /// Removes every entry under `php_root` and inserts `new_dir` at the first removed index (or at
 /// the front if none was removed).
 pub fn set_php_entry(path: &str, php_root: &str, new_dir: &str) -> PathEdit {
     if path.is_empty() {
-        return PathEdit { value: new_dir.to_string(), removed: Vec::new() };
+        return PathEdit {
+            value: new_dir.to_string(),
+            removed: Vec::new(),
+        };
     }
     let mut out: Vec<&str> = Vec::new();
     let mut removed = Vec::new();
@@ -39,7 +45,10 @@ pub fn set_php_entry(path: &str, php_root: &str, new_dir: &str) -> PathEdit {
         }
     }
     out.insert(insert_at.unwrap_or(0), new_dir);
-    PathEdit { value: out.join(";"), removed }
+    PathEdit {
+        value: out.join(";"),
+        removed,
+    }
 }
 
 /// After a version switch: re-points the entries under `family` at `new_dir`, but only when
@@ -54,7 +63,10 @@ pub fn follow_entry(path: &str, family: &str, new_dir: &str) -> Option<PathEdit>
 
 /// Removes every entry under (or equal to) any of `dirs`.
 pub fn remove_under(path: &str, dirs: &[PathBuf]) -> PathEdit {
-    let dirs: Vec<String> = dirs.iter().map(|d| d.to_string_lossy().into_owned()).collect();
+    let dirs: Vec<String> = dirs
+        .iter()
+        .map(|d| d.to_string_lossy().into_owned())
+        .collect();
     let refs: Vec<&str> = dirs.iter().map(String::as_str).collect();
     let mut kept: Vec<&str> = Vec::new();
     let mut removed = Vec::new();
@@ -66,9 +78,15 @@ pub fn remove_under(path: &str, dirs: &[PathBuf]) -> PathEdit {
         }
     }
     if removed.is_empty() {
-        return PathEdit { value: path.to_string(), removed };
+        return PathEdit {
+            value: path.to_string(),
+            removed,
+        };
     }
-    PathEdit { value: kept.join(";"), removed }
+    PathEdit {
+        value: kept.join(";"),
+        removed,
+    }
 }
 
 #[cfg(test)]
@@ -103,7 +121,9 @@ pub(crate) mod tests {
     const NEW83: &str = "C:\\laragon\\bin\\php\\php-8.3.6-nts-Win32-vs16-x64";
 
     fn others(p: &str) -> Vec<&str> {
-        p.split(';').filter(|e| !e.to_lowercase().contains("\\bin\\php\\")).collect()
+        p.split(';')
+            .filter(|e| !e.to_lowercase().contains("\\bin\\php\\"))
+            .collect()
     }
 
     #[test]
@@ -119,7 +139,9 @@ pub(crate) mod tests {
         assert_eq!(others(&r.value), others(FIXTURE));
         // inserted where the first php entry used to be
         assert!(r.value.starts_with(NEW83));
-        assert!(r.value.contains("%USERPROFILE%\\AppData\\Local\\Microsoft\\WindowsApps"));
+        assert!(r
+            .value
+            .contains("%USERPROFILE%\\AppData\\Local\\Microsoft\\WindowsApps"));
     }
 
     #[test]
@@ -148,7 +170,10 @@ pub(crate) mod tests {
     #[test]
     fn siblings_of_php_root_are_not_php_entries() {
         let path = "C:\\laragon\\bin\\php-tools;C:\\laragon\\bin\\php\\php-8.3.6";
-        assert_eq!(php_entries(path, PHP_ROOT), vec!["C:\\laragon\\bin\\php\\php-8.3.6"]);
+        assert_eq!(
+            php_entries(path, PHP_ROOT),
+            vec!["C:\\laragon\\bin\\php\\php-8.3.6"]
+        );
     }
 
     #[test]
@@ -166,7 +191,15 @@ pub(crate) mod tests {
         .collect();
         let r = remove_under(FIXTURE, &dirs);
         assert_eq!(r.removed.len(), 6);
-        for keep in ["bin\\git\\cmd", "bin\\composer", "python-3.10\\Scripts", "C:\\laragon\\bin;", "usr\\bin", "%USERPROFILE%", "utils"] {
+        for keep in [
+            "bin\\git\\cmd",
+            "bin\\composer",
+            "python-3.10\\Scripts",
+            "C:\\laragon\\bin;",
+            "usr\\bin",
+            "%USERPROFILE%",
+            "utils",
+        ] {
             assert!(r.value.contains(keep), "{keep} must survive");
         }
         assert!(!r.value.contains("php-8.4.8"));
@@ -187,9 +220,15 @@ pub(crate) mod tests {
     fn follow_only_touches_a_path_that_has_the_tool() {
         let fam = r"C:\k\bin\mysql";
         let new = r"C:\k\bin\mysql\mariadb-12\bin";
-        assert!(follow_entry(r"C:\a;C:\b", fam, new).is_none(), "not added to PATH: left alone");
+        assert!(
+            follow_entry(r"C:\a;C:\b", fam, new).is_none(),
+            "not added to PATH: left alone"
+        );
         let r = follow_entry(r"C:\a;C:\k\bin\mysql\mysql-8\bin;C:\b", fam, new).unwrap();
         assert_eq!(r.value, format!(r"C:\a;{new};C:\b"));
-        assert!(follow_entry(&r.value, fam, new).is_none(), "already right: nothing to do");
+        assert!(
+            follow_entry(&r.value, fam, new).is_none(),
+            "already right: nothing to do"
+        );
     }
 }

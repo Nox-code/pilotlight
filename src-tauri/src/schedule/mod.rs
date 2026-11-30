@@ -89,10 +89,23 @@ pub struct LocalZone;
 impl Zone for LocalZone {
     fn offset(&self, utc: i64) -> i64 {
         use windows_sys::Win32::Foundation::SYSTEMTIME;
-        use windows_sys::Win32::System::Time::{GetDynamicTimeZoneInformation, SystemTimeToTzSpecificLocalTimeEx};
+        use windows_sys::Win32::System::Time::{
+            GetDynamicTimeZoneInformation, SystemTimeToTzSpecificLocalTimeEx,
+        };
         let c = cron::Civil::of(utc);
-        let Ok(year) = u16::try_from(c.year) else { return 0 };
-        let st = SYSTEMTIME { wYear: year, wMonth: c.month as u16, wDayOfWeek: 0, wDay: c.day as u16, wHour: c.hour as u16, wMinute: c.minute as u16, wSecond: c.second as u16, wMilliseconds: 0 };
+        let Ok(year) = u16::try_from(c.year) else {
+            return 0;
+        };
+        let st = SYSTEMTIME {
+            wYear: year,
+            wMonth: c.month as u16,
+            wDayOfWeek: 0,
+            wDay: c.day as u16,
+            wHour: c.hour as u16,
+            wMinute: c.minute as u16,
+            wSecond: c.second as u16,
+            wMilliseconds: 0,
+        };
         // SAFETY: both calls fill the zeroed plain-data structs they are given; results checked.
         unsafe {
             let mut tz = std::mem::zeroed();
@@ -103,7 +116,14 @@ impl Zone for LocalZone {
             if SystemTimeToTzSpecificLocalTimeEx(&tz, &st, &mut out) == 0 {
                 return 0;
             }
-            let local = cron::Civil { year: i64::from(out.wYear), month: out.wMonth.into(), day: out.wDay.into(), hour: out.wHour.into(), minute: out.wMinute.into(), second: out.wSecond.into() };
+            let local = cron::Civil {
+                year: i64::from(out.wYear),
+                month: out.wMonth.into(),
+                day: out.wDay.into(),
+                hour: out.wHour.into(),
+                minute: out.wMinute.into(),
+                second: out.wSecond.into(),
+            };
             local.to_local() - utc
         }
     }
@@ -117,14 +137,21 @@ pub fn now_secs() -> i64 {
 /// `2026-11-17 14:05:00` local.
 pub fn format_local(utc: i64, zone: &dyn Zone) -> String {
     let c = cron::Civil::of(utc + zone.offset(utc));
-    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", c.year, c.month, c.day, c.hour, c.minute, c.second)
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+        c.year, c.month, c.day, c.hour, c.minute, c.second
+    )
 }
 
 /// Checks a `when` (pure).
 pub fn check_when(when: &When) -> Result<(), String> {
     match when {
-        When::Every { seconds } if *seconds == 0 => Err("the interval must be at least 1 second".into()),
-        When::Every { seconds } if *seconds > MAX_EVERY_SECS => Err("the longest interval is a week: use a cron expression for longer".into()),
+        When::Every { seconds } if *seconds == 0 => {
+            Err("the interval must be at least 1 second".into())
+        }
+        When::Every { seconds } if *seconds > MAX_EVERY_SECS => {
+            Err("the longest interval is a week: use a cron expression for longer".into())
+        }
         When::Every { .. } => Ok(()),
         When::Cron { expr } => Cron::parse(expr).map(|_| ()),
     }
@@ -168,7 +195,9 @@ pub fn describe(when: &When) -> String {
         When::Every { seconds: s } if *s % 3600 == 0 => plural(s / 3600, "hour"),
         When::Every { seconds: s } if *s % 60 == 0 => plural(s / 60, "minute"),
         When::Every { seconds: s } => plural(*s, "second"),
-        When::Cron { expr } => Cron::describe(expr).unwrap_or_else(|| format!("Cron {}", expr.trim())),
+        When::Cron { expr } => {
+            Cron::describe(expr).unwrap_or_else(|| format!("Cron {}", expr.trim()))
+        }
     }
 }
 
@@ -181,11 +210,15 @@ pub fn default_timeout(when: &When, now: i64, zone: &dyn Zone) -> u32 {
             _ => i64::from(MAX_TIMEOUT_SECS),
         },
     };
-    gap.clamp(i64::from(MIN_DEFAULT_TIMEOUT_SECS), i64::from(MAX_TIMEOUT_SECS)) as u32
+    gap.clamp(
+        i64::from(MIN_DEFAULT_TIMEOUT_SECS),
+        i64::from(MAX_TIMEOUT_SECS),
+    ) as u32
 }
 
 pub fn timeout_of(def: &ScheduleDef, now: i64, zone: &dyn Zone) -> u32 {
-    def.timeout_secs.unwrap_or_else(|| default_timeout(&def.when, now, zone))
+    def.timeout_secs
+        .unwrap_or_else(|| default_timeout(&def.when, now, zone))
 }
 
 /// The editor's live preview.
@@ -195,11 +228,19 @@ pub fn preview(when: &When) -> WhenPreview {
     match check_when(when) {
         Ok(()) => WhenPreview {
             description: describe(when),
-            next_runs: next_runs(when, now, 3, &zone).into_iter().map(|s| s * 1000).collect(),
+            next_runs: next_runs(when, now, 3, &zone)
+                .into_iter()
+                .map(|s| s * 1000)
+                .collect(),
             error: None,
             default_timeout_secs: default_timeout(when, now, &zone),
         },
-        Err(e) => WhenPreview { description: String::new(), next_runs: Vec::new(), error: Some(e), default_timeout_secs: MIN_DEFAULT_TIMEOUT_SECS },
+        Err(e) => WhenPreview {
+            description: String::new(),
+            next_runs: Vec::new(),
+            error: Some(e),
+            default_timeout_secs: MIN_DEFAULT_TIMEOUT_SECS,
+        },
     }
 }
 
@@ -214,12 +255,21 @@ pub fn log_path(state: &AppState, id: &str) -> PathBuf {
 }
 
 pub fn log_source(state: &AppState, def: &ScheduleDef) -> LogSource {
-    LogSource { id: format!("sched:{}", def.id), label: format!("{} (schedule)", def.label), path: log_path(state, &def.id).to_string_lossy().into_owned() }
+    LogSource {
+        id: format!("sched:{}", def.id),
+        label: format!("{} (schedule)", def.label),
+        path: log_path(state, &def.id).to_string_lossy().into_owned(),
+    }
 }
 
 /// Every schedule log (for `read_log`).
 pub fn log_sources(state: &AppState) -> Vec<LogSource> {
-    state.cfg().schedules.iter().map(|d| log_source(state, d)).collect()
+    state
+        .cfg()
+        .schedules
+        .iter()
+        .map(|d| log_source(state, d))
+        .collect()
 }
 
 // ---- checks ----------------------------------------------------------------------------------------
@@ -236,7 +286,15 @@ pub fn new_id(label: &str, taken: &[ScheduleDef]) -> String {
         .take(6)
         .collect::<Vec<_>>()
         .join("-");
-    let base = if base.is_empty() { "schedule".to_string() } else { base.chars().take(40).collect::<String>().trim_end_matches('-').to_string() };
+    let base = if base.is_empty() {
+        "schedule".to_string()
+    } else {
+        base.chars()
+            .take(40)
+            .collect::<String>()
+            .trim_end_matches('-')
+            .to_string()
+    };
     let mut id = base.clone();
     let mut n = 2;
     while id == DB_BACKUPS_ID || taken.iter().any(|d| d.id == id) {
@@ -251,19 +309,33 @@ fn what(state: &AppState, def: &ScheduleDef) -> String {
     match &def.run {
         RunWhat::Command { command } => command.clone(),
         RunWhat::Action { action, .. } => {
-            let label = crate::actions::store::get(&state.paths.actions, action).map(|d| d.label).unwrap_or_else(|_| action.clone());
+            let label = crate::actions::store::get(&state.paths.actions, action)
+                .map(|d| d.label)
+                .unwrap_or_else(|_| action.clone());
             format!("{label} (action)")
         }
-        RunWhat::DbBackups => format!("Dump each user database, keeping the newest {} per database", state.cfg().prefs.db_backup_keep.max(1)),
+        RunWhat::DbBackups => format!(
+            "Dump each user database, keeping the newest {} per database",
+            state.cfg().prefs.db_backup_keep.max(1)
+        ),
     }
 }
 
 fn place(state: &AppState, def: &ScheduleDef) -> String {
     if let Some(site) = &def.site {
-        return crate::ops::sites::found(state).into_iter().find(|s| &s.name == site).map(|s| s.domain).unwrap_or_else(|| site.clone());
+        return crate::ops::sites::found(state)
+            .into_iter()
+            .find(|s| &s.name == site)
+            .map(|s| s.domain)
+            .unwrap_or_else(|| site.clone());
     }
     if let Some(svc) = &def.service {
-        return state.entries().into_iter().find(|e| &e.info.name == svc).map(|e| e.info.label).unwrap_or_else(|| svc.clone());
+        return state
+            .entries()
+            .into_iter()
+            .find(|e| &e.info.name == svc)
+            .map(|e| e.info.label)
+            .unwrap_or_else(|| svc.clone());
     }
     "Pilotlight".into()
 }
@@ -271,18 +343,34 @@ fn place(state: &AppState, def: &ScheduleDef) -> String {
 /// Why it cannot run now, if it cannot.
 pub fn problem(state: &AppState, def: &ScheduleDef) -> Option<String> {
     if let Some(site) = &def.site {
-        if !crate::ops::sites::found(state).iter().any(|s| &s.name == site) {
+        if !crate::ops::sites::found(state)
+            .iter()
+            .any(|s| &s.name == site)
+        {
             return Some(format!("the site {site} no longer exists"));
         }
     }
     if let RunWhat::Action { action, inputs } = &def.run {
-        let target = crate::actions::run::Target { site: def.site.clone(), service: def.service.clone() };
+        let target = crate::actions::run::Target {
+            site: def.site.clone(),
+            service: def.service.clone(),
+        };
         let d = match crate::actions::store::get(&state.paths.actions, action) {
             Ok(d) => d,
             Err(_) => return Some(format!("the action {action} no longer exists")),
         };
         if !crate::actions::run::applies(&d, &target) {
-            return Some(format!("{} cannot run {}", d.label, if def.site.is_some() { "on a site" } else if def.service.is_some() { "on that service" } else { "without a site" }));
+            return Some(format!(
+                "{} cannot run {}",
+                d.label,
+                if def.site.is_some() {
+                    "on a site"
+                } else if def.service.is_some() {
+                    "on that service"
+                } else {
+                    "without a site"
+                }
+            ));
         }
         let given: std::collections::HashMap<String, String> = inputs.clone().into_iter().collect();
         if let Err(e) = crate::actions::run::check_inputs(&d, &given) {
@@ -298,7 +386,9 @@ pub fn problem(state: &AppState, def: &ScheduleDef) -> Option<String> {
 /// Checks and tidies a definition before it is saved.
 fn normalise(state: &AppState, mut def: ScheduleDef) -> CmdResult<ScheduleDef> {
     if def.id == DB_BACKUPS_ID && !matches!(def.run, RunWhat::DbBackups) {
-        return Err(CmdError::invalid("the database backups schedule always runs the backups"));
+        return Err(CmdError::invalid(
+            "the database backups schedule always runs the backups",
+        ));
     }
     def.label = def.label.trim().to_string();
     def.site = def.site.filter(|s| !s.trim().is_empty());
@@ -319,7 +409,9 @@ fn normalise(state: &AppState, mut def: ScheduleDef) -> CmdResult<ScheduleDef> {
         }
         RunWhat::DbBackups => {
             if def.id != DB_BACKUPS_ID {
-                return Err(CmdError::invalid("turn automatic backups on from the Databases page"));
+                return Err(CmdError::invalid(
+                    "turn automatic backups on from the Databases page",
+                ));
             }
             def.site = None;
             def.service = Some(crate::ops::mysql::SERVICE.into());
@@ -331,11 +423,16 @@ fn normalise(state: &AppState, mut def: ScheduleDef) -> CmdResult<ScheduleDef> {
     check_when(&def.when).map_err(CmdError::invalid)?;
     if let Some(t) = def.timeout_secs {
         if t == 0 || t > MAX_TIMEOUT_SECS {
-            return Err(CmdError::invalid(format!("the timeout must be 1 to {MAX_TIMEOUT_SECS} seconds")));
+            return Err(CmdError::invalid(format!(
+                "the timeout must be 1 to {MAX_TIMEOUT_SECS} seconds"
+            )));
         }
     }
     if let Some(site) = &def.site {
-        if !crate::ops::sites::found(state).iter().any(|s| &s.name == site) {
+        if !crate::ops::sites::found(state)
+            .iter()
+            .any(|s| &s.name == site)
+        {
             return Err(CmdError::not_found(format!("no site named {site}")));
         }
     }
@@ -348,7 +445,10 @@ fn normalise(state: &AppState, mut def: ScheduleDef) -> CmdResult<ScheduleDef> {
     Ok(def)
 }
 
-fn save_cfg(state: &AppState, change: impl FnOnce(&mut crate::config::PilotlightJson) -> CmdResult<()>) -> CmdResult<()> {
+fn save_cfg(
+    state: &AppState,
+    change: impl FnOnce(&mut crate::config::PilotlightJson) -> CmdResult<()>,
+) -> CmdResult<()> {
     let mut cfg = state.cfg_mut();
     let before = cfg.schedules.clone();
     change(&mut cfg)?;
@@ -364,13 +464,22 @@ pub fn save(state: &AppState, def: ScheduleDef) -> CmdResult<String> {
     let def = normalise(state, def)?;
     let mut id = def.id.clone();
     save_cfg(state, |cfg| {
-        if matches!(def.run, RunWhat::DbBackups) && !cfg.schedules.iter().any(|d| d.id == DB_BACKUPS_ID) {
+        if matches!(def.run, RunWhat::DbBackups)
+            && !cfg.schedules.iter().any(|d| d.id == DB_BACKUPS_ID)
+        {
             cfg.schedules.push(def);
         } else if id.is_empty() {
             id = new_id(&def.label, &cfg.schedules);
-            cfg.schedules.push(ScheduleDef { id: id.clone(), ..def });
+            cfg.schedules.push(ScheduleDef {
+                id: id.clone(),
+                ..def
+            });
         } else {
-            let slot = cfg.schedules.iter_mut().find(|d| d.id == id).ok_or_else(|| CmdError::not_found(format!("no schedule {id}")))?;
+            let slot = cfg
+                .schedules
+                .iter_mut()
+                .find(|d| d.id == id)
+                .ok_or_else(|| CmdError::not_found(format!("no schedule {id}")))?;
             *slot = def;
         }
         Ok(())
@@ -394,7 +503,11 @@ pub fn delete(state: &AppState, id: &str) -> CmdResult<()> {
 
 pub fn set_paused(state: &AppState, id: &str, paused: bool) -> CmdResult<()> {
     save_cfg(state, |cfg| {
-        let d = cfg.schedules.iter_mut().find(|d| d.id == id).ok_or_else(|| CmdError::not_found(format!("no schedule {id}")))?;
+        let d = cfg
+            .schedules
+            .iter_mut()
+            .find(|d| d.id == id)
+            .ok_or_else(|| CmdError::not_found(format!("no schedule {id}")))?;
         d.paused = paused;
         Ok(())
     })
@@ -420,7 +533,9 @@ pub fn db_backups_def() -> ScheduleDef {
         site: None,
         service: Some(crate::ops::mysql::SERVICE.into()),
         run: RunWhat::DbBackups,
-        when: When::Cron { expr: "0 * * * *".into() },
+        when: When::Cron {
+            expr: "0 * * * *".into(),
+        },
         paused: false,
         timeout_secs: None,
         catch_up: true,
@@ -428,7 +543,12 @@ pub fn db_backups_def() -> ScheduleDef {
 }
 
 pub fn get(state: &AppState, id: &str) -> CmdResult<ScheduleDef> {
-    state.cfg().schedules.into_iter().find(|d| d.id == id).ok_or_else(|| CmdError::not_found(format!("no schedule {id}")))
+    state
+        .cfg()
+        .schedules
+        .into_iter()
+        .find(|d| d.id == id)
+        .ok_or_else(|| CmdError::not_found(format!("no schedule {id}")))
 }
 
 // ---- the list ----------------------------------------------------------------------------------------
@@ -439,8 +559,19 @@ pub fn info(state: &AppState, def: &ScheduleDef, zone: &dyn Zone, now: i64) -> S
     let next_runs = if def.paused || problem.is_some() {
         Vec::new()
     } else {
-        let first = snap.next_due.map(|ms| ms.div_euclid(1000)).filter(|s| *s >= now).or_else(|| next_run(&def.when, now, zone));
-        first.map(|f| std::iter::once(f).chain(next_runs(&def.when, f, 2, zone)).map(|s| s * 1000).collect()).unwrap_or_default()
+        let first = snap
+            .next_due
+            .map(|ms| ms.div_euclid(1000))
+            .filter(|s| *s >= now)
+            .or_else(|| next_run(&def.when, now, zone));
+        first
+            .map(|f| {
+                std::iter::once(f)
+                    .chain(next_runs(&def.when, f, 2, zone))
+                    .map(|s| s * 1000)
+                    .collect()
+            })
+            .unwrap_or_default()
     };
     ScheduleInfo {
         def: def.clone(),
@@ -462,7 +593,10 @@ pub fn list(state: &AppState) -> SchedulesState {
     let zone = LocalZone;
     let now = now_secs();
     let defs = state.cfg().schedules;
-    SchedulesState { schedules: defs.iter().map(|d| info(state, d, &zone, now)).collect(), cronical: cronical::state(state) }
+    SchedulesState {
+        schedules: defs.iter().map(|d| info(state, d, &zone, now)).collect(),
+        cronical: cronical::state(state),
+    }
 }
 
 // ---- presets -------------------------------------------------------------------------------------------
@@ -471,7 +605,10 @@ pub const LARAVEL_SCHEDULE_RUN: &str = "php artisan schedule:run";
 
 /// Schedules offered on a site's Tools panel, each with its preflight.
 pub fn presets(state: &AppState, site: &str) -> CmdResult<Vec<SchedulePreset>> {
-    let found = crate::ops::sites::found(state).into_iter().find(|s| s.name == site).ok_or_else(|| CmdError::not_found(format!("no site named {site}")))?;
+    let found = crate::ops::sites::found(state)
+        .into_iter()
+        .find(|s| s.name == site)
+        .ok_or_else(|| CmdError::not_found(format!("no site named {site}")))?;
     let mut out = Vec::new();
     if found.laravel {
         let def = ScheduleDef {
@@ -479,16 +616,29 @@ pub fn presets(state: &AppState, site: &str) -> CmdResult<Vec<SchedulePreset>> {
             label: "Laravel scheduler".into(),
             site: Some(site.to_string()),
             service: None,
-            run: RunWhat::Command { command: LARAVEL_SCHEDULE_RUN.into() },
-            when: When::Cron { expr: "* * * * *".into() },
+            run: RunWhat::Command {
+                command: LARAVEL_SCHEDULE_RUN.into(),
+            },
+            when: When::Cron {
+                expr: "* * * * *".into(),
+            },
             paused: false,
             timeout_secs: None,
             catch_up: false,
         };
         let php = crate::ops::sites::site_php_dir(state, site)
-            .or_else(|| state.cfg().versions.get("php").map(|v| crate::php::discover::php_root(&state.root()).join(v)))
+            .or_else(|| {
+                state
+                    .cfg()
+                    .versions
+                    .get("php")
+                    .map(|v| crate::php::discover::php_root(&state.root()).join(v))
+            })
             .filter(|d| d.join("php.exe").is_file());
-        let already = state.cfg().schedules.iter().any(|d| d.site.as_deref() == Some(site) && matches!(&d.run, RunWhat::Command { command } if command == LARAVEL_SCHEDULE_RUN));
+        let already = state.cfg().schedules.iter().any(|d| {
+            d.site.as_deref() == Some(site)
+                && matches!(&d.run, RunWhat::Command { command } if command == LARAVEL_SCHEDULE_RUN)
+        });
         let reason = if already {
             Some("it is scheduled already".to_string())
         } else if !found.path.join("artisan").is_file() {
@@ -525,27 +675,70 @@ mod tests {
         assert_eq!(describe(&When::Every { seconds: 900 }), "Every 15 minutes");
         assert_eq!(describe(&When::Every { seconds: 7200 }), "Every 2 hours");
         assert_eq!(describe(&When::Every { seconds: 90 }), "Every 90 seconds");
-        assert_eq!(describe(&When::Cron { expr: "0 3 * * *".into() }), "Daily at 03:00");
-        assert_eq!(describe(&When::Cron { expr: "0 2 1 1 *".into() }), "Cron 0 2 1 1 *");
+        assert_eq!(
+            describe(&When::Cron {
+                expr: "0 3 * * *".into()
+            }),
+            "Daily at 03:00"
+        );
+        assert_eq!(
+            describe(&When::Cron {
+                expr: "0 2 1 1 *".into()
+            }),
+            "Cron 0 2 1 1 *"
+        );
     }
 
     #[test]
     fn checks_and_timeouts() {
         assert!(check_when(&When::Every { seconds: 0 }).is_err());
-        assert!(check_when(&When::Every { seconds: MAX_EVERY_SECS + 1 }).is_err());
-        assert!(check_when(&When::Cron { expr: "nope".into() }).is_err());
+        assert!(check_when(&When::Every {
+            seconds: MAX_EVERY_SECS + 1
+        })
+        .is_err());
+        assert!(check_when(&When::Cron {
+            expr: "nope".into()
+        })
+        .is_err());
         let z = Fixed(0);
         assert_eq!(default_timeout(&When::Every { seconds: 1 }, 0, &z), 60);
         assert_eq!(default_timeout(&When::Every { seconds: 300 }, 0, &z), 300);
-        assert_eq!(default_timeout(&When::Cron { expr: "0 3 * * *".into() }, 0, &z), 3600);
-        assert_eq!(next_runs(&When::Every { seconds: 60 }, 30, 3, &z), [60, 120, 180]);
+        assert_eq!(
+            default_timeout(
+                &When::Cron {
+                    expr: "0 3 * * *".into()
+                },
+                0,
+                &z
+            ),
+            3600
+        );
+        assert_eq!(
+            next_runs(&When::Every { seconds: 60 }, 30, 3, &z),
+            [60, 120, 180]
+        );
     }
 
     #[test]
     fn ids_are_slugs_and_unique() {
-        let d = |id: &str| ScheduleDef { id: id.into(), label: String::new(), site: None, service: None, run: RunWhat::Command { command: "x".into() }, when: When::Every { seconds: 1 }, paused: false, timeout_secs: None, catch_up: false };
+        let d = |id: &str| ScheduleDef {
+            id: id.into(),
+            label: String::new(),
+            site: None,
+            service: None,
+            run: RunWhat::Command {
+                command: "x".into(),
+            },
+            when: When::Every { seconds: 1 },
+            paused: false,
+            timeout_secs: None,
+            catch_up: false,
+        };
         assert_eq!(new_id("Laravel scheduler", &[]), "laravel-scheduler");
-        assert_eq!(new_id("Laravel scheduler", &[d("laravel-scheduler")]), "laravel-scheduler-2");
+        assert_eq!(
+            new_id("Laravel scheduler", &[d("laravel-scheduler")]),
+            "laravel-scheduler-2"
+        );
         assert_eq!(new_id("!!", &[]), "schedule");
     }
 
@@ -563,44 +756,73 @@ mod tests {
         let site = root.path().join("www").join("demo");
         std::fs::create_dir_all(&site).unwrap();
         std::fs::write(site.join("artisan"), "<?php").unwrap();
-        std::fs::write(site.join("composer.json"), r#"{"require":{"laravel/framework":"^12.0"}}"#).unwrap();
+        std::fs::write(
+            site.join("composer.json"),
+            r#"{"require":{"laravel/framework":"^12.0"}}"#,
+        )
+        .unwrap();
         let php = root.path().join("bin").join("php").join("php-8.4.0");
         std::fs::create_dir_all(&php).unwrap();
         std::fs::write(php.join("php.exe"), "").unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
-        let mut cfg = PilotlightJson { root: root.path().to_string_lossy().into_owned(), ..Default::default() };
+        let mut cfg = PilotlightJson {
+            root: root.path().to_string_lossy().into_owned(),
+            ..Default::default()
+        };
         cfg.versions.insert("php".into(), "php-8.4.0".into());
         let state = AppState::new(paths, cfg);
 
         let p = presets(&state, "demo").unwrap();
         assert_eq!(p.len(), 1, "a Laravel site gets the scheduler preset");
-        assert_eq!(p[0].reason.as_deref(), Some("the site has no .env yet (run Set up after cloning)"));
+        assert_eq!(
+            p[0].reason.as_deref(),
+            Some("the site has no .env yet (run Set up after cloning)")
+        );
         std::fs::write(site.join(".env"), "APP_NAME=x").unwrap();
         let p = presets(&state, "demo").unwrap();
         assert!(p[0].available, "{:?}", p[0].reason);
         let id = save(&state, p[0].def.clone()).unwrap();
         assert_eq!(id, "laravel-scheduler");
-        assert_eq!(presets(&state, "demo").unwrap()[0].reason.as_deref(), Some("it is scheduled already"));
+        assert_eq!(
+            presets(&state, "demo").unwrap()[0].reason.as_deref(),
+            Some("it is scheduled already")
+        );
 
         let mut bad = p[0].def.clone();
-        bad.when = When::Cron { expr: "61 * * * *".into() };
+        bad.when = When::Cron {
+            expr: "61 * * * *".into(),
+        };
         assert!(save(&state, bad.clone()).is_err());
         bad.when = When::Every { seconds: 5 };
-        bad.run = RunWhat::Command { command: "a\nb".into() };
+        bad.run = RunWhat::Command {
+            command: "a\nb".into(),
+        };
         assert!(save(&state, bad.clone()).is_err(), "one line");
-        bad.run = RunWhat::Action { action: "mysql-backup".into(), inputs: BTreeMap::new() };
-        assert!(save(&state, bad.clone()).unwrap_err().to_string().contains("cannot run on a site"));
+        bad.run = RunWhat::Action {
+            action: "mysql-backup".into(),
+            inputs: BTreeMap::new(),
+        };
+        assert!(save(&state, bad.clone())
+            .unwrap_err()
+            .to_string()
+            .contains("cannot run on a site"));
         bad.site = None;
         bad.service = Some("mysql".into());
         bad.label = String::new();
         let backup = save(&state, bad).unwrap();
-        assert_eq!(backup, "back-up-all-databases-action", "label from the action");
+        assert_eq!(
+            backup, "back-up-all-databases-action",
+            "label from the action"
+        );
 
         let l = list(&state);
         assert_eq!(l.schedules.len(), 2);
         assert!(l.cronical.is_none(), "standalone mode");
         let s = &l.schedules[0];
-        assert_eq!((s.place.as_str(), s.what.as_str(), s.description.as_str()), ("demo.test", LARAVEL_SCHEDULE_RUN, "Every minute"));
+        assert_eq!(
+            (s.place.as_str(), s.what.as_str(), s.description.as_str()),
+            ("demo.test", LARAVEL_SCHEDULE_RUN, "Every minute")
+        );
         assert_eq!(s.next_runs.len(), 3);
         assert_eq!(s.log.id, "sched:laravel-scheduler");
 
@@ -610,7 +832,11 @@ mod tests {
         assert!(delete(&state, &id).is_err());
         assert_eq!(state.cfg().schedules.len(), 1);
         let saved = crate::config::load(&state.paths).unwrap();
-        assert_eq!(saved.schedules, state.cfg().schedules, "kept in pilotlight.json");
+        assert_eq!(
+            saved.schedules,
+            state.cfg().schedules,
+            "kept in pilotlight.json"
+        );
     }
 
     #[test]
@@ -620,14 +846,20 @@ mod tests {
             label: "A".into(),
             site: Some("ally".into()),
             service: None,
-            run: RunWhat::Action { action: "mysql-backup".into(), inputs: BTreeMap::new() },
+            run: RunWhat::Action {
+                action: "mysql-backup".into(),
+                inputs: BTreeMap::new(),
+            },
             when: When::Every { seconds: 3600 },
             paused: false,
             timeout_secs: None,
             catch_up: true,
         };
         let json = serde_json::to_string(&def).unwrap();
-        assert_eq!(json, r#"{"id":"a","label":"A","site":"ally","run":{"kind":"action","action":"mysql-backup"},"when":{"kind":"every","seconds":3600},"paused":false,"catchUp":true}"#);
+        assert_eq!(
+            json,
+            r#"{"id":"a","label":"A","site":"ally","run":{"kind":"action","action":"mysql-backup"},"when":{"kind":"every","seconds":3600},"paused":false,"catchUp":true}"#
+        );
         assert_eq!(serde_json::from_str::<ScheduleDef>(&json).unwrap(), def);
     }
 }

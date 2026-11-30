@@ -31,7 +31,13 @@ fn backup_value(backups_dir: &Path, value: &str) -> Result<PathBuf, CmdError> {
 }
 
 /// The testable core: read -> apply -> (if changed) backup, write, broadcast.
-pub fn apply_with<R, W, B, F>(backups_dir: &Path, read: R, write: W, broadcast: B, f: F) -> Result<PathEditOutcome, CmdError>
+pub fn apply_with<R, W, B, F>(
+    backups_dir: &Path,
+    read: R,
+    write: W,
+    broadcast: B,
+    f: F,
+) -> Result<PathEditOutcome, CmdError>
 where
     R: FnOnce() -> Result<(String, RegKind), CmdError>,
     W: FnOnce(&str, RegKind) -> Result<(), CmdError>,
@@ -41,16 +47,29 @@ where
     let (before, kind) = read()?;
     let after = f(&before);
     if after == before {
-        return Ok(PathEditOutcome { before, after, changed: false, backup: None });
+        return Ok(PathEditOutcome {
+            before,
+            after,
+            changed: false,
+            backup: None,
+        });
     }
     let backup = backup_value(backups_dir, &before)?;
     write(&after, kind)?;
     broadcast();
-    Ok(PathEditOutcome { before, after, changed: true, backup: Some(backup) })
+    Ok(PathEditOutcome {
+        before,
+        after,
+        changed: true,
+        backup: Some(backup),
+    })
 }
 
 /// Reads the real HKCU Path, applies `f`, and writes it back (type preserved) if it changed.
-pub fn apply_user_path_edit<F: FnOnce(&str) -> String>(backups_dir: &Path, f: F) -> Result<PathEditOutcome, CmdError> {
+pub fn apply_user_path_edit<F: FnOnce(&str) -> String>(
+    backups_dir: &Path,
+    f: F,
+) -> Result<PathEditOutcome, CmdError> {
     apply_with(
         backups_dir,
         registry::read_user_path,
@@ -108,13 +127,29 @@ mod tests {
         )
         .unwrap();
         assert!(o.changed && bc.get());
-        assert_eq!(written.borrow().clone(), Some(("a;b;c".to_string(), RegKind::ExpandSz)));
-        assert_eq!(std::fs::read_to_string(backups.join("path-original.txt")).unwrap(), "a;b");
+        assert_eq!(
+            written.borrow().clone(),
+            Some(("a;b;c".to_string(), RegKind::ExpandSz))
+        );
+        assert_eq!(
+            std::fs::read_to_string(backups.join("path-original.txt")).unwrap(),
+            "a;b"
+        );
         assert_eq!(std::fs::read_to_string(o.backup.unwrap()).unwrap(), "a;b");
 
         // second edit: path-original.txt is NOT overwritten
-        apply_with(&backups, || Ok(("a;b;c".into(), RegKind::Sz)), |_, _| Ok(()), || {}, |p| format!("{p};d")).unwrap();
-        assert_eq!(std::fs::read_to_string(backups.join("path-original.txt")).unwrap(), "a;b");
+        apply_with(
+            &backups,
+            || Ok(("a;b;c".into(), RegKind::Sz)),
+            |_, _| Ok(()),
+            || {},
+            |p| format!("{p};d"),
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(backups.join("path-original.txt")).unwrap(),
+            "a;b"
+        );
     }
 
     #[test]
