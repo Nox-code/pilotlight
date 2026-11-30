@@ -80,12 +80,18 @@ pub fn setup_php(dir: &Path, cacert: Option<&Path>) -> Outcome {
     let ini = crate::php::ini::ini_path(dir);
     if !ini.exists() {
         match crate::php::ini::create(dir, "development") {
-            Ok(()) => o.notes.push("Created php.ini from php.ini-development with the usual Laravel extensions on.".into()),
+            Ok(()) => o.notes.push(
+                "Created php.ini from php.ini-development with the usual Laravel extensions on."
+                    .into(),
+            ),
             Err(e) => o.warnings.push(format!("Could not create php.ini: {e}")),
         }
     }
     if let Ok(text) = std::fs::read_to_string(&ini) {
-        let new = php_ini_tweaks(&text, cacert.map(|c| c.to_string_lossy().into_owned()).as_deref());
+        let new = php_ini_tweaks(
+            &text,
+            cacert.map(|c| c.to_string_lossy().into_owned()).as_deref(),
+        );
         if new != text {
             match write_atomic(&ini, new.as_bytes()) {
                 Ok(()) => o.notes.push(if cacert.is_some() { "php.ini sends mail to Mailpit (port 1025) and uses the CA bundle for HTTPS." } else { "php.ini sends mail to Mailpit (port 1025)." }.into()),
@@ -95,7 +101,10 @@ pub fn setup_php(dir: &Path, cacert: Option<&Path>) -> Outcome {
     }
     match probe(&dir.join("php.exe"), &["-v"], Duration::from_secs(20)) {
         Some((0, line)) => o.notes.push(format!("Runs: {line}")),
-        Some((code, line)) => o.warnings.push(format!("php -v failed (exit {code}) {line}. {}", runtime_hint(code).unwrap_or(""))),
+        Some((code, line)) => o.warnings.push(format!(
+            "php -v failed (exit {code}) {line}. {}",
+            runtime_hint(code).unwrap_or("")
+        )),
         None => o.warnings.push("Could not run php.exe.".into()),
     }
     o
@@ -116,7 +125,11 @@ pub fn configure_httpd(conf: &str, srvroot: &str, www: &str, laragon: Option<&st
     let eol = if conf.contains("\r\n") { "\r\n" } else { "\n" };
     let mut out: Vec<String> = Vec::new();
     let mut in_www_dir = false;
-    let mut have_server_name = conf.lines().any(|l| l.trim_start().to_ascii_lowercase().starts_with("servername "));
+    let mut have_server_name = conf.lines().any(|l| {
+        l.trim_start()
+            .to_ascii_lowercase()
+            .starts_with("servername ")
+    });
     for line in conf.lines() {
         let t = line.trim_start();
         let lower = t.to_ascii_lowercase();
@@ -136,7 +149,11 @@ pub fn configure_httpd(conf: &str, srvroot: &str, www: &str, laragon: Option<&st
             l = line.replacen("DirectoryIndex", "DirectoryIndex index.php", 1);
         } else if let Some(u) = uncomment(line) {
             let ul = u.to_ascii_lowercase();
-            let wanted = ["loadmodule rewrite_module ", "loadmodule ssl_module ", "loadmodule socache_shmcb_module "];
+            let wanted = [
+                "loadmodule rewrite_module ",
+                "loadmodule ssl_module ",
+                "loadmodule socache_shmcb_module ",
+            ];
             if wanted.iter().any(|w| ul.starts_with(w)) {
                 l = u;
             } else if !have_server_name && ul.starts_with("servername ") {
@@ -165,7 +182,14 @@ pub fn configure_httpd(conf: &str, srvroot: &str, www: &str, laragon: Option<&st
 }
 
 /// Rewrites httpd.conf, copies mod_fcgid where the stack loads it from, and checks the config.
-pub fn setup_apache(dir: &Path, root: &Path, www: &Path, laragon: bool, fcgid_so: Option<&Path>, backups: &Path) -> Outcome {
+pub fn setup_apache(
+    dir: &Path,
+    root: &Path,
+    www: &Path,
+    laragon: bool,
+    fcgid_so: Option<&Path>,
+    backups: &Path,
+) -> Outcome {
     let mut o = Outcome::default();
     let conf = dir.join("conf").join("httpd.conf");
     match std::fs::read_to_string(&conf) {
@@ -174,32 +198,53 @@ pub fn setup_apache(dir: &Path, root: &Path, www: &Path, laragon: bool, fcgid_so
             let new = configure_httpd(&text, &fwd(dir), &fwd(www), lroot.as_deref());
             let _ = backup_file(&conf, backups);
             match write_atomic(&conf, new.as_bytes()) {
-                Ok(()) => o.notes.push(format!("httpd.conf serves {} with .htaccess and mod_rewrite on.", www.display())),
+                Ok(()) => o.notes.push(format!(
+                    "httpd.conf serves {} with .htaccess and mod_rewrite on.",
+                    www.display()
+                )),
                 Err(e) => o.warnings.push(format!("Could not write httpd.conf: {e}")),
             }
         }
-        Err(e) => o.warnings.push(format!("Could not read {}: {e}", conf.display())),
+        Err(e) => o
+            .warnings
+            .push(format!("Could not read {}: {e}", conf.display())),
     }
     if let Some(so) = fcgid_so {
         // standalone loads it from etc\pilotlight\modules; Laragon's fcgid.conf names its own copy,
         // so the new Apache also gets one in its modules folder
-        let targets = [root.join("etc").join("pilotlight").join("modules").join("mod_fcgid.so"), dir.join("modules").join("mod_fcgid.so")];
+        let targets = [
+            root.join("etc")
+                .join("pilotlight")
+                .join("modules")
+                .join("mod_fcgid.so"),
+            dir.join("modules").join("mod_fcgid.so"),
+        ];
         for t in targets {
             if let Some(d) = t.parent() {
                 let _ = std::fs::create_dir_all(d);
             }
             if !t.exists() {
                 if let Err(e) = std::fs::copy(so, &t) {
-                    o.warnings.push(format!("Could not copy mod_fcgid.so to {}: {e}", t.display()));
+                    o.warnings.push(format!(
+                        "Could not copy mod_fcgid.so to {}: {e}",
+                        t.display()
+                    ));
                 }
             }
         }
     }
     let _ = std::fs::create_dir_all(www);
     let _ = std::fs::create_dir_all(dir.join("logs"));
-    match probe(&dir.join("bin").join("httpd.exe"), &["-v"], Duration::from_secs(20)) {
+    match probe(
+        &dir.join("bin").join("httpd.exe"),
+        &["-v"],
+        Duration::from_secs(20),
+    ) {
         Some((0, line)) => o.notes.push(format!("Runs: {line}")),
-        Some((code, line)) => o.warnings.push(format!("httpd -v failed (exit {code}) {line}. {}", runtime_hint(code).unwrap_or(""))),
+        Some((code, line)) => o.warnings.push(format!(
+            "httpd -v failed (exit {code}) {line}. {}",
+            runtime_hint(code).unwrap_or("")
+        )),
         None => o.warnings.push("Could not run httpd.exe.".into()),
     }
     o
@@ -215,8 +260,13 @@ pub fn setup_nginx(dir: &Path, root: &Path, backups: &Path) -> Outcome {
     if conf.is_file() {
         let _ = backup_file(&conf, backups);
     }
-    match write_atomic(&conf, crate::sites::nginx::render_main_config(root).as_bytes()) {
-        Ok(()) => o.notes.push("nginx.conf loads the server blocks Pilotlight writes for your sites.".into()),
+    match write_atomic(
+        &conf,
+        crate::sites::nginx::render_main_config(root).as_bytes(),
+    ) {
+        Ok(()) => o
+            .notes
+            .push("nginx.conf loads the server blocks Pilotlight writes for your sites.".into()),
         Err(e) => o.warnings.push(format!("Could not write nginx.conf: {e}")),
     }
     let _ = std::fs::create_dir_all(crate::sites::nginx::conf_dir(root));
@@ -224,12 +274,20 @@ pub fn setup_nginx(dir: &Path, root: &Path, backups: &Path) -> Outcome {
         let _ = std::fs::create_dir_all(dir.join(d));
     }
     let prefix = format!("{}/", fwd(dir));
-    match probe(&dir.join("nginx.exe"), &["-t", "-p", &prefix], Duration::from_secs(20)) {
+    match probe(
+        &dir.join("nginx.exe"),
+        &["-t", "-p", &prefix],
+        Duration::from_secs(20),
+    ) {
         Some((0, _)) => o.notes.push("nginx -t: the configuration is valid.".into()),
-        Some((code, line)) => o.warnings.push(format!("nginx -t failed (exit {code}): {line}")),
+        Some((code, line)) => o
+            .warnings
+            .push(format!("nginx -t failed (exit {code}): {line}")),
         None => o.warnings.push("Could not run nginx.exe.".into()),
     }
-    o.notes.push("Switch the Sites page to Nginx to use it; Apache and Nginx both want port 80.".into());
+    o.notes.push(
+        "Switch the Sites page to Nginx to use it; Apache and Nginx both want port 80.".into(),
+    );
     o
 }
 
@@ -258,17 +316,28 @@ pub fn pick_datadir(data: &Path, mariadb: bool, version: &str) -> PathBuf {
 }
 
 fn dir_has_files(d: &Path) -> bool {
-    std::fs::read_dir(d).map(|mut r| r.next().is_some()).unwrap_or(false)
+    std::fs::read_dir(d)
+        .map(|mut r| r.next().is_some())
+        .unwrap_or(false)
 }
 
 /// Writes my.ini and initialises an empty data folder (root with no password). Never runs on
 /// a data folder that already has files.
-pub fn setup_db(dir: &Path, data_root: &Path, mariadb: bool, version: &str, emit: &mut dyn FnMut(String)) -> Outcome {
+pub fn setup_db(
+    dir: &Path,
+    data_root: &Path,
+    mariadb: bool,
+    version: &str,
+    emit: &mut dyn FnMut(String),
+) -> Outcome {
     let mut o = Outcome::default();
     let datadir = pick_datadir(data_root, mariadb, version);
     let my_ini = dir.join("my.ini");
     if !my_ini.exists() {
-        if let Err(e) = write_atomic(&my_ini, render_my_ini(&fwd(dir), &fwd(&datadir), 3306).as_bytes()) {
+        if let Err(e) = write_atomic(
+            &my_ini,
+            render_my_ini(&fwd(dir), &fwd(&datadir), 3306).as_bytes(),
+        ) {
             o.warnings.push(format!("Could not write my.ini: {e}"));
             return o;
         }
@@ -280,9 +349,14 @@ pub fn setup_db(dir: &Path, data_root: &Path, mariadb: bool, version: &str, emit
     let _ = std::fs::create_dir_all(data_root);
     let bin = dir.join("bin");
     let mut cmd = if mariadb {
-        let exe = ["mariadb-install-db.exe", "mysql_install_db.exe"].iter().map(|e| bin.join(e)).find(|p| p.is_file());
+        let exe = ["mariadb-install-db.exe", "mysql_install_db.exe"]
+            .iter()
+            .map(|e| bin.join(e))
+            .find(|p| p.is_file());
         let Some(exe) = exe else {
-            o.warnings.push("mariadb-install-db.exe is missing, so the data folder was not created.".into());
+            o.warnings.push(
+                "mariadb-install-db.exe is missing, so the data folder was not created.".into(),
+            );
             return o;
         };
         let mut c = Command::new(exe);
@@ -290,14 +364,20 @@ pub fn setup_db(dir: &Path, data_root: &Path, mariadb: bool, version: &str, emit
         c
     } else {
         let mut c = Command::new(bin.join("mysqld.exe"));
-        c.arg(format!("--defaults-file={}", my_ini.display())).args(["--initialize-insecure", "--console"]);
+        c.arg(format!("--defaults-file={}", my_ini.display()))
+            .args(["--initialize-insecure", "--console"]);
         c
     };
     cmd.current_dir(dir);
     let cancel = std::sync::atomic::AtomicBool::new(false);
-    match crate::util::stream::run(&mut cmd, Duration::from_secs(600), &cancel, &mut |l| emit(l)) {
+    match crate::util::stream::run(&mut cmd, Duration::from_secs(600), &cancel, &mut |l| {
+        emit(l)
+    }) {
         Ok(out) if out.success() => {
-            o.notes.push(format!("Created the data folder {} (user root, no password).", datadir.display()));
+            o.notes.push(format!(
+                "Created the data folder {} (user root, no password).",
+                datadir.display()
+            ));
             if !mariadb && !datadir.ends_with("mysql-8") {
                 o.warnings.push(format!(
                     "The MySQL error log is in {}, not data\\mysql-8; the Logs page reads data\\mysql-8 (change the path in services\\mysql.toml).",
@@ -305,17 +385,23 @@ pub fn setup_db(dir: &Path, data_root: &Path, mariadb: bool, version: &str, emit
                 ));
             }
             if mariadb {
-                o.notes.push("MariaDB shows up as a MySQL version: pick it on the MySQL card.".into());
+                o.notes
+                    .push("MariaDB shows up as a MySQL version: pick it on the MySQL card.".into());
             }
         }
         Ok(out) => {
             let hint = out.code.and_then(runtime_hint).unwrap_or("");
-            o.warnings.push(format!("Initialising the data folder failed (exit {:?}). {hint}", out.code));
+            o.warnings.push(format!(
+                "Initialising the data folder failed (exit {:?}). {hint}",
+                out.code
+            ));
             if !dir_has_files(&datadir) {
                 let _ = std::fs::remove_dir_all(&datadir);
             }
         }
-        Err(e) => o.warnings.push(format!("Could not run the initialiser: {e}")),
+        Err(e) => o
+            .warnings
+            .push(format!("Could not run the initialiser: {e}")),
     }
     o
 }
@@ -346,7 +432,11 @@ pub fn pick_pg_datadir(data: &Path, version: &str) -> PathBuf {
 /// holds is named, since nothing else tells PostgreSQL where they are: `pg_hosts.conf` from 19
 /// on (older versions refuse that setting).
 pub fn render_pg_conf(datadir: &str, port: u16, major: u32) -> String {
-    let hosts = if major >= 19 { format!("hosts_file = '{datadir}/pg_hosts.conf'\r\n") } else { String::new() };
+    let hosts = if major >= 19 {
+        format!("hosts_file = '{datadir}/pg_hosts.conf'\r\n")
+    } else {
+        String::new()
+    };
     format!(
         "# Written by Pilotlight. PostgreSQL starts with this file (postgres --config-file=...).\r\n\
 # Settings in the data folder's postgresql.conf apply, except the ones set again below.\r\n\
@@ -366,7 +456,9 @@ logging_collector = off\r\n"
 pub fn pg_conf_datadir(conf: &str) -> Option<String> {
     conf.lines().find_map(|l| {
         let (k, v) = l.split('#').next()?.split_once('=')?;
-        (k.trim() == "data_directory").then(|| v.trim().trim_matches('\'').to_string()).filter(|v| !v.is_empty())
+        (k.trim() == "data_directory")
+            .then(|| v.trim().trim_matches('\'').to_string())
+            .filter(|v| !v.is_empty())
     })
 }
 
@@ -375,9 +467,22 @@ pub fn pg_conf_datadir(conf: &str) -> Option<String> {
 /// C.UTF-8 locale (Unicode-aware upper/lower, no dependency on a Windows locale); older ones,
 /// or when that fails, plain C.
 pub fn initdb_args(datadir: &str, major: u32, builtin_locale: bool) -> Vec<String> {
-    let mut a = vec!["-D".to_string(), datadir.to_string(), "-U".into(), PG_SUPERUSER.into(), "-A".into(), "trust".into(), "-E".into(), "UTF8".into()];
+    let mut a = vec![
+        "-D".to_string(),
+        datadir.to_string(),
+        "-U".into(),
+        PG_SUPERUSER.into(),
+        "-A".into(),
+        "trust".into(),
+        "-E".into(),
+        "UTF8".into(),
+    ];
     if builtin_locale && major >= 17 {
-        a.extend(["--locale=C".into(), "--locale-provider=builtin".into(), "--builtin-locale=C.UTF-8".into()]);
+        a.extend([
+            "--locale=C".into(),
+            "--locale-provider=builtin".into(),
+            "--builtin-locale=C.UTF-8".into(),
+        ]);
     } else {
         a.push("--no-locale".into());
     }
@@ -386,29 +491,48 @@ pub fn initdb_args(datadir: &str, major: u32, builtin_locale: bool) -> Vec<Strin
 
 /// Writes the version folder's postgresql.conf and creates an empty data folder with initdb.
 /// Never runs initdb on a data folder that already has files.
-pub fn setup_postgres(dir: &Path, data_root: &Path, version: &str, emit: &mut dyn FnMut(String)) -> Outcome {
+pub fn setup_postgres(
+    dir: &Path,
+    data_root: &Path,
+    version: &str,
+    emit: &mut dyn FnMut(String),
+) -> Outcome {
     let mut o = Outcome::default();
     let conf = dir.join(PG_CONF);
-    let major: u32 = version.split('.').next().and_then(|m| m.parse().ok()).unwrap_or(0);
-    let datadir = match std::fs::read_to_string(&conf).ok().as_deref().and_then(pg_conf_datadir) {
+    let major: u32 = version
+        .split('.')
+        .next()
+        .and_then(|m| m.parse().ok())
+        .unwrap_or(0);
+    let datadir = match std::fs::read_to_string(&conf)
+        .ok()
+        .as_deref()
+        .and_then(pg_conf_datadir)
+    {
         Some(d) => PathBuf::from(d),
         None => {
             let d = pick_pg_datadir(data_root, version);
-            if let Err(e) = write_atomic(&conf, render_pg_conf(&fwd(&d), PG_PORT, major).as_bytes()) {
-                o.warnings.push(format!("Could not write {}: {e}", conf.display()));
+            if let Err(e) = write_atomic(&conf, render_pg_conf(&fwd(&d), PG_PORT, major).as_bytes())
+            {
+                o.warnings
+                    .push(format!("Could not write {}: {e}", conf.display()));
                 return o;
             }
             d
         }
     };
     if dir_has_files(&datadir) {
-        o.warnings.push(format!("{} already has data, so it was left alone.", datadir.display()));
+        o.warnings.push(format!(
+            "{} already has data, so it was left alone.",
+            datadir.display()
+        ));
         return o;
     }
     let _ = std::fs::create_dir_all(data_root);
     let initdb = dir.join("bin").join("initdb.exe");
     if !initdb.is_file() {
-        o.warnings.push("initdb.exe is missing, so the data folder was not created.".into());
+        o.warnings
+            .push("initdb.exe is missing, so the data folder was not created.".into());
         return o;
     }
     let cancel = std::sync::atomic::AtomicBool::new(false);
@@ -418,8 +542,14 @@ pub fn setup_postgres(dir: &Path, data_root: &Path, version: &str, emit: &mut dy
             break;
         }
         let mut cmd = Command::new(&initdb);
-        cmd.args(initdb_args(&fwd(&datadir), major, builtin)).current_dir(dir);
-        last = Some(crate::util::stream::run(&mut cmd, Duration::from_secs(600), &cancel, &mut |l| emit(l)));
+        cmd.args(initdb_args(&fwd(&datadir), major, builtin))
+            .current_dir(dir);
+        last = Some(crate::util::stream::run(
+            &mut cmd,
+            Duration::from_secs(600),
+            &cancel,
+            &mut |l| emit(l),
+        ));
         match &last {
             Some(Ok(out)) if out.success() => break,
             // initdb removes a data folder it created when it fails; make sure before trying again
@@ -431,19 +561,35 @@ pub fn setup_postgres(dir: &Path, data_root: &Path, version: &str, emit: &mut dy
     }
     match last {
         Some(Ok(out)) if out.success() => {
-            o.notes.push(format!("Created the data folder {} (user {PG_SUPERUSER}, no password, this PC only).", datadir.display()));
-            o.notes.push(format!("Listens on localhost:{PG_PORT}. Its settings are in {}.", conf.display()));
+            o.notes.push(format!(
+                "Created the data folder {} (user {PG_SUPERUSER}, no password, this PC only).",
+                datadir.display()
+            ));
+            o.notes.push(format!(
+                "Listens on localhost:{PG_PORT}. Its settings are in {}.",
+                conf.display()
+            ));
         }
         Some(Ok(out)) => {
             let hint = out.code.and_then(runtime_hint).unwrap_or("");
-            o.warnings.push(format!("initdb failed (exit {:?}); its output is above. {hint}", out.code));
+            o.warnings.push(format!(
+                "initdb failed (exit {:?}); its output is above. {hint}",
+                out.code
+            ));
         }
         Some(Err(e)) => o.warnings.push(format!("Could not run initdb: {e}")),
         None => {}
     }
-    match probe(&dir.join("bin").join("postgres.exe"), &["--version"], Duration::from_secs(20)) {
+    match probe(
+        &dir.join("bin").join("postgres.exe"),
+        &["--version"],
+        Duration::from_secs(20),
+    ) {
         Some((0, line)) => o.notes.push(format!("Runs: {line}")),
-        Some((code, line)) => o.warnings.push(format!("postgres --version failed (exit {code}) {line}. {}", runtime_hint(code).unwrap_or(""))),
+        Some((code, line)) => o.warnings.push(format!(
+            "postgres --version failed (exit {code}) {line}. {}",
+            runtime_hint(code).unwrap_or("")
+        )),
         None => o.warnings.push("Could not run postgres.exe.".into()),
     }
     o
@@ -458,8 +604,12 @@ pub fn setup_composer(dir: &Path) -> Outcome {
     let bat = dir.join("composer.bat");
     if !bat.exists() {
         match std::fs::write(&bat, COMPOSER_BAT) {
-            Ok(()) => o.notes.push("Added composer.bat so `composer` works in a terminal (with PHP on PATH).".into()),
-            Err(e) => o.warnings.push(format!("Could not write composer.bat: {e}")),
+            Ok(()) => o.notes.push(
+                "Added composer.bat so `composer` works in a terminal (with PHP on PATH).".into(),
+            ),
+            Err(e) => o
+                .warnings
+                .push(format!("Could not write composer.bat: {e}")),
         }
     }
     o
@@ -471,7 +621,9 @@ pub fn setup_node(dir: &Path) -> Outcome {
     let mut o = Outcome::default();
     match probe(&dir.join("node.exe"), &["-v"], Duration::from_secs(20)) {
         Some((0, line)) => o.notes.push(format!("Runs: node {line}")),
-        Some((code, line)) => o.warnings.push(format!("node -v failed (exit {code}) {line}")),
+        Some((code, line)) => o
+            .warnings
+            .push(format!("node -v failed (exit {code}) {line}")),
         None => o.warnings.push("Could not run node.exe.".into()),
     }
     o
@@ -495,13 +647,23 @@ pub fn setup_redis(dir: &Path) -> Outcome {
     let conf = dir.join("redis.windows.conf");
     if !conf.exists() {
         match write_atomic(&conf, REDIS_CONF.as_bytes()) {
-            Ok(()) => o.notes.push("Wrote redis.windows.conf: listens on 127.0.0.1:6379 only.".into()),
-            Err(e) => o.warnings.push(format!("Could not write redis.windows.conf, so Redis will not start: {e}")),
+            Ok(()) => o
+                .notes
+                .push("Wrote redis.windows.conf: listens on 127.0.0.1:6379 only.".into()),
+            Err(e) => o.warnings.push(format!(
+                "Could not write redis.windows.conf, so Redis will not start: {e}"
+            )),
         }
     }
-    match probe(&dir.join("redis-server.exe"), &["--version"], Duration::from_secs(20)) {
+    match probe(
+        &dir.join("redis-server.exe"),
+        &["--version"],
+        Duration::from_secs(20),
+    ) {
         Some((0, line)) => o.notes.push(format!("Runs: {line}")),
-        Some((code, line)) => o.warnings.push(format!("redis-server --version failed (exit {code}) {line}")),
+        Some((code, line)) => o.warnings.push(format!(
+            "redis-server --version failed (exit {code}) {line}"
+        )),
         None => o.warnings.push("Could not run redis-server.exe.".into()),
     }
     o
@@ -511,7 +673,9 @@ pub fn setup_memcached(dir: &Path) -> Outcome {
     let mut o = Outcome::default();
     match probe(&dir.join("memcached.exe"), &["-V"], Duration::from_secs(20)) {
         Some((0, line)) => o.notes.push(format!("Runs: {line}")),
-        Some((code, line)) => o.warnings.push(format!("memcached -V failed (exit {code}) {line}")),
+        Some((code, line)) => o
+            .warnings
+            .push(format!("memcached -V failed (exit {code}) {line}")),
         None => o.warnings.push("Could not run memcached.exe.".into()),
     }
     o
@@ -530,9 +694,14 @@ pub fn setup_adminer(dir: &Path, backups: &Path) -> Outcome {
             return o;
         }
         match crate::util::fs::backup_file(&index, backups) {
-            Ok(b) => o.notes.push(format!("Backed up the old index.php to {}", b.display())),
+            Ok(b) => o
+                .notes
+                .push(format!("Backed up the old index.php to {}", b.display())),
             Err(e) => {
-                o.warnings.push(format!("Could not back up {}, so it was left alone: {e}", index.display()));
+                o.warnings.push(format!(
+                    "Could not back up {}, so it was left alone: {e}",
+                    index.display()
+                ));
                 return o;
             }
         }
@@ -552,7 +721,8 @@ pub fn turn_on(manifest: &str) -> Option<String> {
         .split_inclusive('\n')
         .map(|l| {
             let body = l.trim_end_matches(['\r', '\n']);
-            if !changed && body.split('#').next().unwrap_or("").replace(' ', "") == "enabled=false" {
+            if !changed && body.split('#').next().unwrap_or("").replace(' ', "") == "enabled=false"
+            {
                 changed = true;
                 l.replacen("false", "true", 1)
             } else {
@@ -566,7 +736,9 @@ pub fn turn_on(manifest: &str) -> Option<String> {
 /// Turns a service on in its manifest file (backup first). `Ok(false)` when it already was.
 pub fn enable_service(manifest: &Path, backups: &Path) -> std::io::Result<bool> {
     let text = std::fs::read_to_string(manifest)?;
-    let Some(new) = turn_on(&text) else { return Ok(false) };
+    let Some(new) = turn_on(&text) else {
+        return Ok(false);
+    };
     backup_file(manifest, backups)?;
     write_atomic(manifest, new.as_bytes())?;
     Ok(true)
@@ -582,25 +754,48 @@ mod tests {
         let on = turn_on(m).unwrap();
         assert_eq!(on, "name = \"redis\"\r\n# enabled = false is the default\r\nenabled = true\r\norder = 40\r\n");
         assert!(turn_on(&on).is_none());
-        assert!(turn_on("name = \"x\"\n").is_none(), "no line: the default (on) applies");
-        assert_eq!(turn_on("enabled=false # off\n").unwrap(), "enabled=true # off\n");
+        assert!(
+            turn_on("name = \"x\"\n").is_none(),
+            "no line: the default (on) applies"
+        );
+        assert_eq!(
+            turn_on("enabled=false # off\n").unwrap(),
+            "enabled=true # off\n"
+        );
     }
 
     #[test]
     fn redis_conf_is_local_only() {
-        assert!(REDIS_CONF.contains("bind 127.0.0.1") && REDIS_CONF.contains("protected-mode yes") && REDIS_CONF.contains("port 6379"));
+        assert!(
+            REDIS_CONF.contains("bind 127.0.0.1")
+                && REDIS_CONF.contains("protected-mode yes")
+                && REDIS_CONF.contains("port 6379")
+        );
     }
 
     const STOCK: &str = "Define SRVROOT \"c:/Apache24\"\r\nServerRoot \"${SRVROOT}\"\r\nListen 80\r\n#LoadModule rewrite_module modules/mod_rewrite.so\r\n#LoadModule ssl_module modules/mod_ssl.so\r\n#LoadModule speling_module modules/mod_speling.so\r\n#ServerName www.example.com:80\r\n<Directory />\r\n    AllowOverride none\r\n</Directory>\r\nDocumentRoot \"${SRVROOT}/htdocs\"\r\n<Directory \"${SRVROOT}/htdocs\">\r\n    Options Indexes FollowSymLinks\r\n    AllowOverride None\r\n    Require all granted\r\n</Directory>\r\n<IfModule dir_module>\r\n    DirectoryIndex index.html\r\n</IfModule>\r\n<Directory \"${SRVROOT}/cgi-bin\">\r\n    AllowOverride None\r\n</Directory>\r\n";
 
     #[test]
     fn httpd_conf_points_at_the_stack() {
-        let out = configure_httpd(STOCK, "C:/pilotlight/bin/apache/httpd-2.4.71", "C:/pilotlight/www", None);
+        let out = configure_httpd(
+            STOCK,
+            "C:/pilotlight/bin/apache/httpd-2.4.71",
+            "C:/pilotlight/www",
+            None,
+        );
         assert!(out.contains("Define SRVROOT \"C:/pilotlight/bin/apache/httpd-2.4.71\"\r\n"));
-        assert!(out.contains("DocumentRoot \"C:/pilotlight/www\"\r\n<Directory \"C:/pilotlight/www\">"));
+        assert!(
+            out.contains("DocumentRoot \"C:/pilotlight/www\"\r\n<Directory \"C:/pilotlight/www\">")
+        );
         assert!(out.contains("<Directory \"C:/pilotlight/www\">\r\n    Options Indexes FollowSymLinks\r\n    AllowOverride All\r\n"));
-        assert!(out.contains("<Directory />\r\n    AllowOverride none\r\n"), "root directory stays locked down");
-        assert!(out.contains("cgi-bin\">\r\n    AllowOverride None\r\n"), "only the www block changes");
+        assert!(
+            out.contains("<Directory />\r\n    AllowOverride none\r\n"),
+            "root directory stays locked down"
+        );
+        assert!(
+            out.contains("cgi-bin\">\r\n    AllowOverride None\r\n"),
+            "only the www block changes"
+        );
         assert!(out.contains("\r\nLoadModule rewrite_module modules/mod_rewrite.so\r\n"));
         assert!(out.contains("\r\nLoadModule ssl_module modules/mod_ssl.so\r\n"));
         assert!(out.contains("#LoadModule speling_module"));
@@ -608,15 +803,33 @@ mod tests {
         assert!(out.contains("DirectoryIndex index.php index.html"));
         assert!(!out.contains("etc/apache2"));
         // idempotent
-        assert_eq!(configure_httpd(&out, "C:/pilotlight/bin/apache/httpd-2.4.71", "C:/pilotlight/www", None), out);
+        assert_eq!(
+            configure_httpd(
+                &out,
+                "C:/pilotlight/bin/apache/httpd-2.4.71",
+                "C:/pilotlight/www",
+                None
+            ),
+            out
+        );
     }
 
     #[test]
     fn httpd_conf_in_laragon_mode_includes_laragon_config_once() {
-        let out = configure_httpd(STOCK, "C:/laragon/bin/apache/h", "C:/laragon/www", Some("C:/laragon"));
+        let out = configure_httpd(
+            STOCK,
+            "C:/laragon/bin/apache/h",
+            "C:/laragon/www",
+            Some("C:/laragon"),
+        );
         assert!(out.contains("Include \"C:/laragon/etc/apache2/fcgid.conf\"\r\n"));
         assert!(out.contains("IncludeOptional \"C:/laragon/etc/apache2/sites-enabled/*.conf\""));
-        let again = configure_httpd(&out, "C:/laragon/bin/apache/h", "C:/laragon/www", Some("C:/laragon"));
+        let again = configure_httpd(
+            &out,
+            "C:/laragon/bin/apache/h",
+            "C:/laragon/www",
+            Some("C:/laragon"),
+        );
         assert_eq!(again.matches("fcgid.conf").count(), 1);
     }
 
@@ -627,41 +840,77 @@ mod tests {
         assert!(out.contains("SMTP =127.0.0.1\r\n"), "{out}");
         assert!(out.contains("smtp_port =1025\r\n"));
         assert!(out.contains("curl.cainfo=\"C:/pilotlight/etc/ssl/cacert.pem\"\r\n"));
-        assert!(out.contains("[openssl]\r\nopenssl.cafile=\"C:/pilotlight/etc/ssl/cacert.pem\"\r\n"));
-        assert_eq!(php_ini_tweaks(&out, Some("C:\\pilotlight\\etc\\ssl\\cacert.pem")), out);
+        assert!(
+            out.contains("[openssl]\r\nopenssl.cafile=\"C:/pilotlight/etc/ssl/cacert.pem\"\r\n")
+        );
+        assert_eq!(
+            php_ini_tweaks(&out, Some("C:\\pilotlight\\etc\\ssl\\cacert.pem")),
+            out
+        );
     }
 
     #[test]
     fn postgres_config_and_data_folder() {
         let d = tempfile::tempdir().unwrap();
-        assert_eq!(pick_pg_datadir(d.path(), "18.7"), d.path().join("postgresql-18"));
+        assert_eq!(
+            pick_pg_datadir(d.path(), "18.7"),
+            d.path().join("postgresql-18")
+        );
         std::fs::create_dir_all(d.path().join("postgresql-18")).unwrap();
-        assert_eq!(pick_pg_datadir(d.path(), "18.7"), d.path().join("postgresql-18.7"));
+        assert_eq!(
+            pick_pg_datadir(d.path(), "18.7"),
+            d.path().join("postgresql-18.7")
+        );
         let conf = render_pg_conf("C:/k/data/postgresql-18", 5432, 18);
         assert!(!conf.contains("hosts_file"), "PostgreSQL 18 refuses it");
-        assert!(render_pg_conf("C:/k/data/postgresql-19", 5432, 19).contains("hosts_file = 'C:/k/data/postgresql-19/pg_hosts.conf'\r\n"));
+        assert!(render_pg_conf("C:/k/data/postgresql-19", 5432, 19)
+            .contains("hosts_file = 'C:/k/data/postgresql-19/pg_hosts.conf'\r\n"));
         assert!(conf.contains("data_directory = 'C:/k/data/postgresql-18'\r\n"));
         assert!(conf.contains("hba_file = 'C:/k/data/postgresql-18/pg_hba.conf'"));
-        assert!(conf.contains("listen_addresses = 'localhost'") && conf.contains("port = 5432") && conf.contains("logging_collector = off"));
+        assert!(
+            conf.contains("listen_addresses = 'localhost'")
+                && conf.contains("port = 5432")
+                && conf.contains("logging_collector = off")
+        );
         // the include comes before the pinned settings, so they win
         assert!(conf.find("include_if_exists").unwrap() < conf.find("listen_addresses").unwrap());
-        assert_eq!(pg_conf_datadir(&conf).as_deref(), Some("C:/k/data/postgresql-18"));
+        assert_eq!(
+            pg_conf_datadir(&conf).as_deref(),
+            Some("C:/k/data/postgresql-18")
+        );
         assert_eq!(pg_conf_datadir("# data_directory = 'x'\n"), None);
         let a = initdb_args("C:/k/data/pg", 18, true);
-        assert!(a.windows(2).any(|w| w == ["-U", "postgres"]) && a.windows(2).any(|w| w == ["-A", "trust"]));
+        assert!(
+            a.windows(2).any(|w| w == ["-U", "postgres"])
+                && a.windows(2).any(|w| w == ["-A", "trust"])
+        );
         assert!(a.contains(&"--builtin-locale=C.UTF-8".to_string()));
-        assert!(initdb_args("C:/k/data/pg", 16, true).contains(&"--no-locale".to_string()), "no builtin provider before 17");
+        assert!(
+            initdb_args("C:/k/data/pg", 16, true).contains(&"--no-locale".to_string()),
+            "no builtin provider before 17"
+        );
         assert!(initdb_args("C:/k/data/pg", 18, false).contains(&"--no-locale".to_string()));
     }
 
     #[test]
     fn datadir_never_reuses_an_existing_one() {
         let d = tempfile::tempdir().unwrap();
-        assert_eq!(pick_datadir(d.path(), false, "8.4.13"), d.path().join("mysql-8"));
+        assert_eq!(
+            pick_datadir(d.path(), false, "8.4.13"),
+            d.path().join("mysql-8")
+        );
         std::fs::create_dir_all(d.path().join("mysql-8")).unwrap();
-        assert_eq!(pick_datadir(d.path(), false, "8.4.13"), d.path().join("mysql-8.4"));
-        assert_eq!(pick_datadir(d.path(), true, "11.8.9"), d.path().join("mariadb-11.8"));
+        assert_eq!(
+            pick_datadir(d.path(), false, "8.4.13"),
+            d.path().join("mysql-8.4")
+        );
+        assert_eq!(
+            pick_datadir(d.path(), true, "11.8.9"),
+            d.path().join("mariadb-11.8")
+        );
         let ini = render_my_ini("C:/k/bin/mysql/m", "C:/k/data/mysql-8", 3306);
-        assert!(ini.contains("datadir=\"C:/k/data/mysql-8\"") && ini.contains("[mysqld]\r\nport=3306"));
+        assert!(
+            ini.contains("datadir=\"C:/k/data/mysql-8\"") && ini.contains("[mysqld]\r\nport=3306")
+        );
     }
 }

@@ -13,8 +13,13 @@ pub fn php_root(root: &Path) -> PathBuf {
 /// Falls back to the folder name when no number is found.
 pub fn parse_version(folder: &str) -> String {
     let lower = folder.to_ascii_lowercase();
-    let start = lower.strip_prefix("php-").map(|_| 4).or_else(|| lower.find(|c: char| c.is_ascii_digit()));
-    let Some(start) = start else { return folder.to_string() };
+    let start = lower
+        .strip_prefix("php-")
+        .map(|_| 4)
+        .or_else(|| lower.find(|c: char| c.is_ascii_digit()));
+    let Some(start) = start else {
+        return folder.to_string();
+    };
     let rest = &folder[start..];
     let end = rest
         .char_indices()
@@ -31,14 +36,19 @@ pub fn parse_version(folder: &str) -> String {
 
 /// Numeric sort key of a version string (`8.4.10` -> [8, 4, 10]).
 pub fn version_key(version: &str) -> Vec<u64> {
-    version.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect()
+    version
+        .split('.')
+        .map(|p| p.parse::<u64>().unwrap_or(0))
+        .collect()
 }
 
 /// Every subfolder of `{root}\bin\php` that contains `php.exe`, newest first (numeric version,
 /// then folder name descending). `has_cgi` reports whether `php-cgi.exe` is present too.
 pub fn discover(root: &Path) -> Vec<PhpVersion> {
     let dir = php_root(root);
-    let Ok(rd) = std::fs::read_dir(&dir) else { return Vec::new() };
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        return Vec::new();
+    };
     let mut out: Vec<PhpVersion> = rd
         .flatten()
         .filter(|e| e.path().join("php.exe").is_file())
@@ -55,7 +65,9 @@ pub fn discover(root: &Path) -> Vec<PhpVersion> {
         })
         .collect();
     out.sort_by(|a, b| {
-        version_key(&b.version).cmp(&version_key(&a.version)).then_with(|| b.folder.cmp(&a.folder))
+        version_key(&b.version)
+            .cmp(&version_key(&a.version))
+            .then_with(|| b.folder.cmp(&a.folder))
     });
     out
 }
@@ -94,7 +106,14 @@ mod tests {
 
         let v = discover(dir.path());
         let folders: Vec<_> = v.iter().map(|p| p.folder.as_str()).collect();
-        assert_eq!(folders, ["php-8.4.10-nts-Win32-vs17-x64", "php-8.4.8-nts-Win32-vs17-x64", "php-8.3.6-nts-Win32-vs16-x64"]);
+        assert_eq!(
+            folders,
+            [
+                "php-8.4.10-nts-Win32-vs17-x64",
+                "php-8.4.8-nts-Win32-vs17-x64",
+                "php-8.3.6-nts-Win32-vs16-x64"
+            ]
+        );
         assert_eq!(v[0].version, "8.4.10");
         assert!(!v[0].has_cgi && v[1].has_cgi && v[2].has_cgi);
         assert!(v[1].path.ends_with("php-8.4.8-nts-Win32-vs17-x64"));

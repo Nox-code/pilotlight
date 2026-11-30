@@ -17,7 +17,10 @@ pub fn select(
     watch_names: &[&str],
     self_pid: u32,
 ) -> (Vec<ProcessRef>, Vec<ProcessRef>) {
-    let dirs: Vec<String> = stack_dirs.iter().map(|d| d.to_string_lossy().into_owned()).collect();
+    let dirs: Vec<String> = stack_dirs
+        .iter()
+        .map(|d| d.to_string_lossy().into_owned())
+        .collect();
     let mut targets = Vec::new();
     let mut skipped = Vec::new();
     for p in procs {
@@ -26,12 +29,19 @@ pub fn select(
         }
         if p.service.is_some() {
             // Windows-service processes are never touched, wherever their exe lives
-            if watch_names.iter().any(|w| w.eq_ignore_ascii_case(&p.name)) || p.exe.as_deref().is_some_and(|exe| dirs.iter().any(|d| is_under(exe, d))) {
+            if watch_names.iter().any(|w| w.eq_ignore_ascii_case(&p.name))
+                || p.exe
+                    .as_deref()
+                    .is_some_and(|exe| dirs.iter().any(|d| is_under(exe, d)))
+            {
                 skipped.push(p.clone());
             }
             continue;
         }
-        let under = p.exe.as_deref().is_some_and(|exe| dirs.iter().any(|d| is_under(exe, d)));
+        let under = p
+            .exe
+            .as_deref()
+            .is_some_and(|exe| dirs.iter().any(|d| is_under(exe, d)));
         if under {
             targets.push(p.clone());
         } else if watch_names.iter().any(|w| w.eq_ignore_ascii_case(&p.name)) {
@@ -50,18 +60,38 @@ mod tests {
     const WATCH: &[&str] = &["httpd.exe", "php-cgi.exe", "mysqld.exe"];
 
     fn pr(pid: u32, name: &str, exe: Option<&str>) -> ProcessRef {
-        ProcessRef { pid, name: name.into(), exe: exe.map(String::from), service: None }
+        ProcessRef {
+            pid,
+            name: name.into(),
+            exe: exe.map(String::from),
+            service: None,
+        }
     }
 
     fn dirs() -> Vec<PathBuf> {
-        ["C:\\laragon\\bin\\php", "C:\\laragon\\bin\\apache", "C:\\laragon\\bin\\mysql"].iter().map(PathBuf::from).collect()
+        [
+            "C:\\laragon\\bin\\php",
+            "C:\\laragon\\bin\\apache",
+            "C:\\laragon\\bin\\mysql",
+        ]
+        .iter()
+        .map(PathBuf::from)
+        .collect()
     }
 
     #[test]
     fn stack_processes_under_dirs_are_targets() {
         let procs = [
-            pr(1, "httpd.exe", Some("C:\\laragon\\bin\\apache\\httpd-2.4.54\\bin\\httpd.exe")),
-            pr(2, "php-cgi.exe", Some("c:/laragon/bin/php/php-8.4.8/php-cgi.exe")),
+            pr(
+                1,
+                "httpd.exe",
+                Some("C:\\laragon\\bin\\apache\\httpd-2.4.54\\bin\\httpd.exe"),
+            ),
+            pr(
+                2,
+                "php-cgi.exe",
+                Some("c:/laragon/bin/php/php-8.4.8/php-cgi.exe"),
+            ),
         ];
         let (t, s) = select(&procs, &dirs(), WATCH, 999);
         assert_eq!(t.len(), 2);
@@ -70,7 +100,11 @@ mod tests {
 
     #[test]
     fn mysql80_service_is_skipped_never_targeted() {
-        let mut p = pr(3, "mysqld.exe", Some("C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysqld.exe"));
+        let mut p = pr(
+            3,
+            "mysqld.exe",
+            Some("C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysqld.exe"),
+        );
         p.service = Some("MySQL80".into());
         let (t, s) = select(&[p], &dirs(), WATCH, 999);
         assert!(t.is_empty());
@@ -80,7 +114,11 @@ mod tests {
 
     #[test]
     fn service_process_under_a_stack_dir_is_skipped_not_targeted() {
-        let mut p = pr(11, "mysqld.exe", Some("C:\\laragon\\bin\\mysql\\mysql-8.0\\bin\\mysqld.exe"));
+        let mut p = pr(
+            11,
+            "mysqld.exe",
+            Some("C:\\laragon\\bin\\mysql\\mysql-8.0\\bin\\mysqld.exe"),
+        );
         p.service = Some("MySQL80".into());
         let (t, s) = select(&[p], &dirs(), WATCH, 999);
         assert!(t.is_empty());
@@ -97,7 +135,11 @@ mod tests {
 
     #[test]
     fn own_pid_is_excluded_even_under_a_stack_dir() {
-        let p = pr(42, "php-cgi.exe", Some("C:\\laragon\\bin\\php\\x\\php-cgi.exe"));
+        let p = pr(
+            42,
+            "php-cgi.exe",
+            Some("C:\\laragon\\bin\\php\\x\\php-cgi.exe"),
+        );
         let (t, s) = select(&[p], &dirs(), WATCH, 42);
         assert!(t.is_empty() && s.is_empty());
     }
@@ -108,7 +150,11 @@ mod tests {
             pr(6, "laragon.exe", Some("C:\\laragon\\laragon.exe")),
             pr(7, "bash.exe", Some("C:\\laragon\\bin\\git\\bin\\bash.exe")),
             pr(8, "x.exe", Some("C:\\laragon\\bin\\mysql-old\\x.exe")),
-            pr(9, "mysqld.exe", Some("C:\\laragon\\bin\\mysql-old\\bin\\mysqld.exe")),
+            pr(
+                9,
+                "mysqld.exe",
+                Some("C:\\laragon\\bin\\mysql-old\\bin\\mysqld.exe"),
+            ),
         ];
         let (t, s) = select(&procs, &dirs(), WATCH, 999);
         assert!(t.is_empty());
@@ -117,7 +163,16 @@ mod tests {
 
     #[test]
     fn watch_names_match_case_insensitively() {
-        let (_, s) = select(&[pr(10, "HTTPD.EXE", Some("D:\\xampp\\apache\\bin\\httpd.exe"))], &dirs(), WATCH, 1);
+        let (_, s) = select(
+            &[pr(
+                10,
+                "HTTPD.EXE",
+                Some("D:\\xampp\\apache\\bin\\httpd.exe"),
+            )],
+            &dirs(),
+            WATCH,
+            1,
+        );
         assert_eq!(s.len(), 1);
     }
 }

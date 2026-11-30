@@ -45,7 +45,11 @@ static INSTALLING: AtomicBool = AtomicBool::new(false);
 /// The update sandbox mode pretends to find, from `PILOTLIGHT_SANDBOX_UPDATE` (pure apart from the env).
 fn sandbox_offer(current: &str) -> Option<UpdateInfo> {
     let version = std::env::var(SANDBOX_VAR).ok()?.trim().to_string();
-    (!version.is_empty()).then(|| UpdateInfo { version, current: current.to_string(), notes: Some("A sandbox update.".into()) })
+    (!version.is_empty()).then(|| UpdateInfo {
+        version,
+        current: current.to_string(),
+        notes: Some("A sandbox update.".into()),
+    })
 }
 
 fn failed(what: &str, e: impl std::fmt::Display) -> CmdError {
@@ -53,7 +57,9 @@ fn failed(what: &str, e: impl std::fmt::Display) -> CmdError {
 }
 
 fn updater(app: &AppHandle) -> CmdResult<tauri_plugin_updater::Updater> {
-    app.updater_builder().build().map_err(|e| failed("cannot set up the updater", e))
+    app.updater_builder()
+        .build()
+        .map_err(|e| failed("cannot set up the updater", e))
 }
 
 /// The newer version on GitHub, if there is one.
@@ -63,8 +69,15 @@ pub async fn check_update(app: AppHandle) -> CmdResult<Option<UpdateInfo>> {
     if crate::util::sandbox::active() {
         return Ok(sandbox_offer(&current));
     }
-    let found = updater(&app)?.check().await.map_err(|e| failed("cannot check for updates", e))?;
-    Ok(found.map(|u| UpdateInfo { version: u.version, current: u.current_version, notes: u.body }))
+    let found = updater(&app)?
+        .check()
+        .await
+        .map_err(|e| failed("cannot check for updates", e))?;
+    Ok(found.map(|u| UpdateInfo {
+        version: u.version,
+        current: u.current_version,
+        notes: u.body,
+    }))
 }
 
 /// Installs `version`, the one a check found. On success the installer closes Pilotlight and opens
@@ -72,7 +85,9 @@ pub async fn check_update(app: AppHandle) -> CmdResult<Option<UpdateInfo>> {
 #[tauri::command]
 pub async fn install_update(app: AppHandle, version: String) -> CmdResult<()> {
     if INSTALLING.swap(true, Ordering::SeqCst) {
-        return Err(CmdError::Busy("an update is already being installed".into()));
+        return Err(CmdError::Busy(
+            "an update is already being installed".into(),
+        ));
     }
     let result = install(&app, &version).await;
     INSTALLING.store(false, Ordering::SeqCst);
@@ -92,7 +107,10 @@ async fn install(app: &AppHandle, version: &str) -> CmdResult<()> {
         .map_err(|e| failed("cannot check for updates", e))?
         .ok_or_else(|| CmdError::not_found("no update is available any more"))?;
     if update.version != version {
-        return Err(CmdError::invalid(format!("the update on offer is now {}, not {version}: check again", update.version)));
+        return Err(CmdError::invalid(format!(
+            "the update on offer is now {}, not {version}: check again",
+            update.version
+        )));
     }
 
     let events = app.clone();
@@ -107,14 +125,23 @@ async fn install(app: &AppHandle, version: &str) -> CmdResult<()> {
         )
         .await
         .map_err(|e| failed("cannot download the update", e))?;
-    update.verify(&bytes).map_err(|e| failed("the update's signature doesn't match, so it wasn't installed", e))?;
+    update.verify(&bytes).map_err(|e| {
+        failed(
+            "the update's signature doesn't match, so it wasn't installed",
+            e,
+        )
+    })?;
 
     // Only now, with a verified package in hand, stop the stack as quitting would.
     let stopping = app.clone();
-    tauri::async_runtime::spawn_blocking(move || crate::prepare_exit(&stopping.state::<AppState>()))
-        .await
-        .map_err(|e| failed("background task failed", e))?;
-    update.install(bytes).map_err(|e| failed("cannot start the installer", e))
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::prepare_exit(&stopping.state::<AppState>())
+    })
+    .await
+    .map_err(|e| failed("background task failed", e))?;
+    update
+        .install(bytes)
+        .map_err(|e| failed("cannot start the installer", e))
 }
 
 #[cfg(test)]
@@ -125,7 +152,10 @@ mod tests {
     fn sandbox_offers_the_version_in_its_variable() {
         // no other test reads PILOTLIGHT_SANDBOX_UPDATE
         std::env::set_var(SANDBOX_VAR, " 9.9.9 ");
-        assert_eq!(sandbox_offer("0.38.0").map(|u| (u.version, u.current)), Some(("9.9.9".into(), "0.38.0".into())));
+        assert_eq!(
+            sandbox_offer("0.38.0").map(|u| (u.version, u.current)),
+            Some(("9.9.9".into(), "0.38.0".into()))
+        );
         std::env::set_var(SANDBOX_VAR, "  ");
         assert_eq!(sandbox_offer("0.38.0"), None);
         std::env::remove_var(SANDBOX_VAR);

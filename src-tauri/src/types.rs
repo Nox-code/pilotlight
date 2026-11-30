@@ -101,7 +101,11 @@ pub struct ProcessRef {
 }
 
 #[derive(Debug, Clone, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum PortStatus {
     Free { port: u16 },
     Ours { port: u16, pid: u32 },
@@ -418,23 +422,43 @@ mod tests {
 
     #[test]
     fn port_status_is_internally_tagged() {
-        let owner = ProcessRef { pid: 7, name: "mysqld.exe".into(), exe: None, service: Some("MySQL80".into()) };
+        let owner = ProcessRef {
+            pid: 7,
+            name: "mysqld.exe".into(),
+            exe: None,
+            service: Some("MySQL80".into()),
+        };
         let v = serde_json::to_value(PortStatus::Conflict { port: 3306, owner }).unwrap();
         assert_eq!(
             v,
             json!({ "kind": "conflict", "port": 3306, "owner": { "pid": 7, "name": "mysqld.exe", "exe": null, "service": "MySQL80" } })
         );
-        assert_eq!(serde_json::to_value(PortStatus::Free { port: 80 }).unwrap(), json!({ "kind": "free", "port": 80 }));
+        assert_eq!(
+            serde_json::to_value(PortStatus::Free { port: 80 }).unwrap(),
+            json!({ "kind": "free", "port": 80 })
+        );
     }
 
     #[test]
     fn camel_case_and_lowercase_enums() {
-        let s = ServiceStatus { name: "a".into(), state: ServiceState::Running, pid: Some(1), started_at: Some(2), last_error: None };
+        let s = ServiceStatus {
+            name: "a".into(),
+            state: ServiceState::Running,
+            pid: Some(1),
+            started_at: Some(2),
+            last_error: None,
+        };
         let v = serde_json::to_value(s).unwrap();
         assert_eq!(v["startedAt"], 2);
         assert_eq!(v["state"], "running");
-        assert_eq!(serde_json::to_value(PhpStep::Hooks).unwrap(), json!("hooks"));
-        assert_eq!(serde_json::to_value(Mode::Standalone).unwrap(), json!("standalone"));
+        assert_eq!(
+            serde_json::to_value(PhpStep::Hooks).unwrap(),
+            json!("hooks")
+        );
+        assert_eq!(
+            serde_json::to_value(Mode::Standalone).unwrap(),
+            json!("standalone")
+        );
     }
 }
 
@@ -459,10 +483,17 @@ pub struct NewSiteCheck {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum NewSiteFix {
-    EnableExtension { folder: String, name: String },
-    CreatePhpIni { folder: String },
+    EnableExtension {
+        folder: String,
+        name: String,
+    },
+    CreatePhpIni {
+        folder: String,
+    },
     /// Ask for the MySQL login (saved in Settings) and check again.
-    MysqlLogin { user: String },
+    MysqlLogin {
+        user: String,
+    },
     /// Pilotlight's MySQL service is stopped: start it and check again.
     StartMysql,
     /// Pilotlight's PostgreSQL service is stopped: start it and check again.

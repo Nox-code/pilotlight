@@ -19,7 +19,10 @@ fn classify(line: &str) -> Line<'_> {
         return Line::Other;
     }
     match line.find('=') {
-        Some(i) => Line::KeyValue { key: line[..i].trim(), eq_end: i + 1 },
+        Some(i) => Line::KeyValue {
+            key: line[..i].trim(),
+            eq_end: i + 1,
+        },
         None => Line::Other,
     }
 }
@@ -51,7 +54,11 @@ pub fn get(content: &str, section: &str, key: &str) -> Option<String> {
 /// - missing key: a new line goes after the section's last key (or its header)
 /// - missing section: `[section]` and the key are appended
 pub fn set(content: &str, section: &str, key: &str, value: &str) -> String {
-    let eol = if content.contains("\r\n") { "\r\n" } else { "\n" };
+    let eol = if content.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
     let lines: Vec<&str> = content.split_inclusive('\n').collect();
 
     let mut in_section = false;
@@ -179,11 +186,26 @@ mod tests {
 
     #[test]
     fn get_is_case_insensitive() {
-        assert_eq!(get(INI, "php", "Version").as_deref(), Some("php-8.4.8-nts-Win32-vs17-x64"));
-        assert_eq!(get(INI, "PHP", "version").as_deref(), Some("php-8.4.8-nts-Win32-vs17-x64"));
-        assert_eq!(get(INI, "apache", "Version").as_deref(), Some("httpd-2.4.54-win64-VS16"));
-        assert_eq!(get(INI, "redis", "Version").as_deref(), Some("redis-x64-5.0.14.1"));
-        assert_eq!(get(INI, "preferences", "DataDir").as_deref(), Some("C:\\laragon\\data"));
+        assert_eq!(
+            get(INI, "php", "Version").as_deref(),
+            Some("php-8.4.8-nts-Win32-vs17-x64")
+        );
+        assert_eq!(
+            get(INI, "PHP", "version").as_deref(),
+            Some("php-8.4.8-nts-Win32-vs17-x64")
+        );
+        assert_eq!(
+            get(INI, "apache", "Version").as_deref(),
+            Some("httpd-2.4.54-win64-VS16")
+        );
+        assert_eq!(
+            get(INI, "redis", "Version").as_deref(),
+            Some("redis-x64-5.0.14.1")
+        );
+        assert_eq!(
+            get(INI, "preferences", "DataDir").as_deref(),
+            Some("C:\\laragon\\data")
+        );
         assert_eq!(get(INI, "mysql", "Nope"), None);
         assert_eq!(get(INI, "mailpit", "Version"), None);
         // a key of another section must not leak
@@ -198,9 +220,15 @@ mod tests {
     #[test]
     fn set_existing_changes_only_that_line() {
         let out = set(INI, "php", "Version", "php-8.3.6-nts-Win32-vs16-x64");
-        let expected = INI.replace("Version=php-8.4.8-nts-Win32-vs17-x64", "Version=php-8.3.6-nts-Win32-vs16-x64");
+        let expected = INI.replace(
+            "Version=php-8.4.8-nts-Win32-vs17-x64",
+            "Version=php-8.3.6-nts-Win32-vs16-x64",
+        );
         assert_eq!(out, expected);
-        assert_eq!(get(&out, "php", "version").as_deref(), Some("php-8.3.6-nts-Win32-vs16-x64"));
+        assert_eq!(
+            get(&out, "php", "version").as_deref(),
+            Some("php-8.3.6-nts-Win32-vs16-x64")
+        );
         assert!(out.contains(" \r\n \r\n[mongodb]"));
     }
 
@@ -212,7 +240,10 @@ mod tests {
     #[test]
     fn set_missing_key_inserts_after_last_key_of_section() {
         let out = set(INI, "mysql", "Port", "3307");
-        let expected = INI.replace("Version=mysql-8.3.0-winx64\r\nUse=-1\r\n", "Version=mysql-8.3.0-winx64\r\nUse=-1\r\nPort=3307\r\n");
+        let expected = INI.replace(
+            "Version=mysql-8.3.0-winx64\r\nUse=-1\r\n",
+            "Version=mysql-8.3.0-winx64\r\nUse=-1\r\nPort=3307\r\n",
+        );
         assert_eq!(out, expected);
         // section whose last line is the file's last line
         let out = set(INI, "postgresql", "Version", "pg-16");

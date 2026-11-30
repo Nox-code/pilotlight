@@ -14,13 +14,25 @@ pub struct Rewritten {
 }
 
 fn is_segment_end(b: u8) -> bool {
-    matches!(b, b'/' | b'\\' | b'"' | b'\'' | b';' | b'\r' | b'\n' | b' ' | b'\t')
+    matches!(
+        b,
+        b'/' | b'\\' | b'"' | b'\'' | b';' | b'\r' | b'\n' | b' ' | b'\t'
+    )
 }
 
 /// Lowercased ASCII, backslashes turned into slashes. Byte length is preserved, so offsets in
 /// the result are valid offsets in the input.
 fn fold(s: &str) -> String {
-    let bytes: Vec<u8> = s.bytes().map(|b| if b == b'\\' { b'/' } else { b.to_ascii_lowercase() }).collect();
+    let bytes: Vec<u8> = s
+        .bytes()
+        .map(|b| {
+            if b == b'\\' {
+                b'/'
+            } else {
+                b.to_ascii_lowercase()
+            }
+        })
+        .collect();
     // Only ASCII bytes were changed, so UTF-8 validity is preserved.
     String::from_utf8(bytes).unwrap_or_default()
 }
@@ -49,7 +61,9 @@ pub fn check_folder(folder: &str) -> Result<(), CmdError> {
         || folder.chars().any(char::is_control)
         || folder.bytes().any(is_segment_end)
     {
-        return Err(CmdError::invalid(format!("invalid PHP folder name: {folder:?}")));
+        return Err(CmdError::invalid(format!(
+            "invalid PHP folder name: {folder:?}"
+        )));
     }
     Ok(())
 }
@@ -70,7 +84,10 @@ pub fn rewrite(content: &str, php_root: &str, folder: &str) -> Result<Rewritten,
         if at < cursor {
             continue;
         }
-        let seg_end = bytes[seg_start..].iter().position(|&b| is_segment_end(b)).map_or(bytes.len(), |p| seg_start + p);
+        let seg_end = bytes[seg_start..]
+            .iter()
+            .position(|&b| is_segment_end(b))
+            .map_or(bytes.len(), |p| seg_start + p);
         if seg_end == seg_start {
             continue; // `{php_root}/` with no folder after it
         }
@@ -80,10 +97,16 @@ pub fn rewrite(content: &str, php_root: &str, folder: &str) -> Result<Rewritten,
         replaced += 1;
     }
     if replaced == 0 {
-        return Err(CmdError::invalid(format!("no `{}<folder>` reference found to rewrite", needle)));
+        return Err(CmdError::invalid(format!(
+            "no `{}<folder>` reference found to rewrite",
+            needle
+        )));
     }
     out.push_str(&content[cursor..]);
-    Ok(Rewritten { content: out, replaced })
+    Ok(Rewritten {
+        content: out,
+        replaced,
+    })
 }
 
 /// The PHP folder currently referenced after `{php_root}/` (first occurrence), if any.
@@ -93,7 +116,10 @@ pub fn current(content: &str, php_root: &str) -> Option<String> {
     let bytes = content.as_bytes();
     for (at, _) in hay.match_indices(&needle) {
         let s = at + needle.len();
-        let e = bytes[s..].iter().position(|&b| is_segment_end(b)).map_or(bytes.len(), |p| s + p);
+        let e = bytes[s..]
+            .iter()
+            .position(|&b| is_segment_end(b))
+            .map_or(bytes.len(), |p| s + p);
         if e > s {
             return Some(content[s..e].to_string());
         }
@@ -104,13 +130,20 @@ pub fn current(content: &str, php_root: &str) -> Option<String> {
 /// Renders a template: `{php_dir}` and `{root}` (both with forward slashes). Any other text,
 /// including other braces such as Apache's `${VAR}`, is left as is.
 pub fn render_template(tpl: &str, root: &str, php_dir: &str) -> String {
-    let fwd = |s: &str| s.trim().replace('\\', "/").trim_end_matches('/').to_string();
-    tpl.replace("{php_dir}", &fwd(php_dir)).replace("{root}", &fwd(root))
+    let fwd = |s: &str| {
+        s.trim()
+            .replace('\\', "/")
+            .trim_end_matches('/')
+            .to_string()
+    };
+    tpl.replace("{php_dir}", &fwd(php_dir))
+        .replace("{root}", &fwd(root))
 }
 
 fn read_text(path: &Path) -> Result<String, CmdError> {
     let bytes = std::fs::read(path)?;
-    String::from_utf8(bytes).map_err(|_| CmdError::invalid(format!("{} is not valid UTF-8", path.display())))
+    String::from_utf8(bytes)
+        .map_err(|_| CmdError::invalid(format!("{} is not valid UTF-8", path.display())))
 }
 
 /// Dry run of a rewrite hook: reads `file` and rewrites it in memory. Touches nothing.
@@ -132,12 +165,20 @@ pub struct HookOutcome {
 }
 
 /// `kind = "rewrite"`: back up `file`, then atomically write the rewritten content.
-pub fn apply_rewrite(file: &Path, php_root: &str, folder: &str, backups_dir: &Path) -> Result<HookOutcome, CmdError> {
+pub fn apply_rewrite(
+    file: &Path,
+    php_root: &str,
+    folder: &str,
+    backups_dir: &Path,
+) -> Result<HookOutcome, CmdError> {
     let text = read_text(file)?;
     let r = rewrite(&text, php_root, folder)?; // errors before anything is touched
     let backup = backup_file(file, backups_dir)?;
     write_atomic(file, r.content.as_bytes())?;
-    Ok(HookOutcome { replaced: r.replaced, backup: Some(backup) })
+    Ok(HookOutcome {
+        replaced: r.replaced,
+        backup: Some(backup),
+    })
 }
 
 /// `kind = "template"`: render `template` to `output` (backing up an existing output first).
@@ -153,9 +194,16 @@ pub fn apply_template(
     if let Some(parent) = output.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let backup = if output.exists() { Some(backup_file(output, backups_dir)?) } else { None };
+    let backup = if output.exists() {
+        Some(backup_file(output, backups_dir)?)
+    } else {
+        None
+    };
     write_atomic(output, rendered.as_bytes())?;
-    Ok(HookOutcome { replaced: 0, backup })
+    Ok(HookOutcome {
+        replaced: 0,
+        backup,
+    })
 }
 
 /// Current PHP folder referenced by a hook's file (rewrite target or rendered output), if it exists.
@@ -203,7 +251,10 @@ mod tests {
         assert!(preflight_rewrite(&dir.path().join("missing.conf"), ROOT, "php-8.4").is_err());
         std::fs::write(&f, "C:/laragon/bin/php/php-8.3").unwrap();
         assert!(preflight_rewrite(&f, ROOT, "php-8.4").is_ok());
-        assert_eq!(std::fs::read_to_string(&f).unwrap(), "C:/laragon/bin/php/php-8.3");
+        assert_eq!(
+            std::fs::read_to_string(&f).unwrap(),
+            "C:/laragon/bin/php/php-8.3"
+        );
         assert!(preflight_template(&dir.path().join("missing.tpl"), "C:/k", "C:/k/php").is_err());
     }
 
@@ -220,13 +271,19 @@ mod tests {
         let root = "C:\\Users\\Ödön\\laragon\\bin\\php";
         let c = "P \"C:/Users/Ödön/LARAGON/bin/php/php-8.3\\php-cgi.exe\"";
         let r = rewrite(c, root, "php-8.4").unwrap();
-        assert_eq!(r.content, "P \"C:/Users/Ödön/LARAGON/bin/php/php-8.4\\php-cgi.exe\"");
+        assert_eq!(
+            r.content,
+            "P \"C:/Users/Ödön/LARAGON/bin/php/php-8.4\\php-cgi.exe\""
+        );
         assert_eq!(current(c, root).as_deref(), Some("php-8.3"));
     }
 
     #[test]
     fn current_reads_first_folder() {
-        assert_eq!(current("x C:/laragon/bin/php/php-8.4.8;y", ROOT).as_deref(), Some("php-8.4.8"));
+        assert_eq!(
+            current("x C:/laragon/bin/php/php-8.4.8;y", ROOT).as_deref(),
+            Some("php-8.4.8")
+        );
         assert_eq!(current("x", ROOT), None);
     }
 
@@ -244,8 +301,14 @@ mod tests {
         std::fs::write(&f, "P C:/laragon/bin/php/php-8.3\r\n").unwrap();
         let o = apply_rewrite(&f, ROOT, "php-8.4", &dir.path().join("bk")).unwrap();
         assert_eq!(o.replaced, 1);
-        assert_eq!(std::fs::read_to_string(&f).unwrap(), "P C:/laragon/bin/php/php-8.4\r\n");
-        assert_eq!(std::fs::read_to_string(o.backup.unwrap()).unwrap(), "P C:/laragon/bin/php/php-8.3\r\n");
+        assert_eq!(
+            std::fs::read_to_string(&f).unwrap(),
+            "P C:/laragon/bin/php/php-8.4\r\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(o.backup.unwrap()).unwrap(),
+            "P C:/laragon/bin/php/php-8.3\r\n"
+        );
         assert_eq!(file_version(&f, ROOT).as_deref(), Some("php-8.4"));
     }
 
@@ -264,13 +327,37 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tpl = dir.path().join("t.tpl");
         std::fs::write(&tpl, "PHPRC \"{php_dir}\"\n").unwrap();
-        let out = dir.path().join("etc").join("pilotlight").join("apache-php.conf");
+        let out = dir
+            .path()
+            .join("etc")
+            .join("pilotlight")
+            .join("apache-php.conf");
         let bk = dir.path().join("bk");
-        let o1 = apply_template(&tpl, &out, "C:\\pilotlight", "C:\\pilotlight\\bin\\php\\php-8.3", &bk).unwrap();
+        let o1 = apply_template(
+            &tpl,
+            &out,
+            "C:\\pilotlight",
+            "C:\\pilotlight\\bin\\php\\php-8.3",
+            &bk,
+        )
+        .unwrap();
         assert!(o1.backup.is_none());
-        assert_eq!(std::fs::read_to_string(&out).unwrap(), "PHPRC \"C:/pilotlight/bin/php/php-8.3\"\n");
-        let o2 = apply_template(&tpl, &out, "C:\\pilotlight", "C:\\pilotlight\\bin\\php\\php-8.4", &bk).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&out).unwrap(),
+            "PHPRC \"C:/pilotlight/bin/php/php-8.3\"\n"
+        );
+        let o2 = apply_template(
+            &tpl,
+            &out,
+            "C:\\pilotlight",
+            "C:\\pilotlight\\bin\\php\\php-8.4",
+            &bk,
+        )
+        .unwrap();
         assert!(o2.backup.is_some());
-        assert_eq!(file_version(&out, "C:\\pilotlight\\bin\\php").as_deref(), Some("php-8.4"));
+        assert_eq!(
+            file_version(&out, "C:\\pilotlight\\bin\\php").as_deref(),
+            Some("php-8.4")
+        );
     }
 }

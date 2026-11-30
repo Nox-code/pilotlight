@@ -6,9 +6,13 @@ use crate::types::Mode;
 
 /// True if a `laragon.exe` process exists (matched by process name, case-insensitive).
 pub fn laragon_running() -> bool {
-    let Ok(mut sys) = System::new() else { return false };
+    let Ok(mut sys) = System::new() else {
+        return false;
+    };
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    sys.processes().values().any(|p| is_laragon_name(&p.name().to_string_lossy()))
+    sys.processes()
+        .values()
+        .any(|p| is_laragon_name(&p.name().to_string_lossy()))
 }
 
 pub fn is_laragon_name(name: &str) -> bool {

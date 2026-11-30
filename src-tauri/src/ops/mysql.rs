@@ -26,14 +26,28 @@ pub fn client(state: &AppState) -> Option<(PathBuf, u16)> {
 /// The MySQL login from Settings: (user, password).
 pub fn login(state: &AppState) -> (String, String) {
     let p = &state.cfg().prefs;
-    let user = if p.mysql_user.trim().is_empty() { "root".to_string() } else { p.mysql_user.trim().to_string() };
+    let user = if p.mysql_user.trim().is_empty() {
+        "root".to_string()
+    } else {
+        p.mysql_user.trim().to_string()
+    };
     (user, p.mysql_password.clone())
 }
 
 /// A `mysql.exe -e <sql>` command. The password goes in MYSQL_PWD, not on the command line.
 pub fn cmd(client: &Path, port: u16, (user, password): &(String, String), sql: &str) -> Command {
     let mut c = Command::new(client);
-    c.args(["-h", "127.0.0.1", "-P", &port.to_string(), "-u", user, "--connect-timeout=3", "-e", sql]);
+    c.args([
+        "-h",
+        "127.0.0.1",
+        "-P",
+        &port.to_string(),
+        "-u",
+        user,
+        "--connect-timeout=3",
+        "-e",
+        sql,
+    ]);
     if password.is_empty() {
         c.env_remove("MYSQL_PWD");
     } else {
@@ -50,7 +64,10 @@ pub fn sql_string(s: &str) -> String {
 /// The init file: one `ALTER USER IF EXISTS` per root host, one statement per line. Pure.
 pub fn reset_sql(password: &str) -> String {
     let pw = sql_string(password);
-    ROOT_HOSTS.iter().map(|h| format!("ALTER USER IF EXISTS 'root'@'{h}' IDENTIFIED BY {pw};\n")).collect()
+    ROOT_HOSTS
+        .iter()
+        .map(|h| format!("ALTER USER IF EXISTS 'root'@'{h}' IDENTIFIED BY {pw};\n"))
+        .collect()
 }
 
 /// Deletes the init file (it holds the password) however the reset ends.
@@ -66,13 +83,20 @@ impl Drop for TempFile {
 /// was not running before, it is left stopped. The caller holds the operation lock.
 pub fn reset_root_password(state: &AppState, password: &str) -> CmdResult<()> {
     if password.chars().any(char::is_control) {
-        return Err(CmdError::invalid("the password cannot contain line breaks or control characters"));
+        return Err(CmdError::invalid(
+            "the password cannot contain line breaks or control characters",
+        ));
     }
     let svc = state.service(SERVICE)?;
-    let (client, port) = client(state).ok_or_else(|| CmdError::not_found("no MySQL service with a mysql.exe client is configured"))?;
+    let (client, port) = client(state).ok_or_else(|| {
+        CmdError::not_found("no MySQL service with a mysql.exe client is configured")
+    })?;
 
     // stop it, including a copy left running outside Pilotlight
-    let mut was_running = !matches!(state.supervisor.status(SERVICE).state, ServiceState::Stopped | ServiceState::Crashed);
+    let mut was_running = !matches!(
+        state.supervisor.status(SERVICE).state,
+        ServiceState::Stopped | ServiceState::Crashed
+    );
     lifecycle::stop(state, SERVICE)?;
     if let Some((root, pids)) = lifecycle::find_unmanaged(&svc) {
         was_running = true;
@@ -82,10 +106,16 @@ pub fn reset_root_password(state: &AppState, password: &str) -> CmdResult<()> {
 
     let file = TempFile(state.paths.home.join("mysql-reset.sql"));
     std::fs::write(&file.0, reset_sql(password))?;
-    let arg = format!("--init-file={}", file.0.to_string_lossy().replace('\\', "/"));
+    let arg = format!(
+        "--init-file={}",
+        file.0.to_string_lossy().replace('\\', "/")
+    );
     lifecycle::start_with_args(state, SERVICE, &[arg])?;
 
-    let ready = wait_running(state, Duration::from_millis(svc.start_timeout_ms.max(10_000) + 5_000));
+    let ready = wait_running(
+        state,
+        Duration::from_millis(svc.start_timeout_ms.max(10_000) + 5_000),
+    );
     let checked = ready.and_then(|()| {
         let login = ("root".to_string(), password.to_string());
         match capture(&mut cmd(&client, port, &login, "SELECT 1"), Duration::from_secs(8)) {
@@ -108,7 +138,9 @@ pub fn reset_root_password(state: &AppState, password: &str) -> CmdResult<()> {
         cfg.prefs.mysql_password = password.to_string();
         if let Err(e) = crate::config::save(&state.paths, &cfg) {
             cfg.prefs = previous;
-            return Err(CmdError::Io(format!("the password was changed but pilotlight.json could not be saved: {e}")));
+            return Err(CmdError::Io(format!(
+                "the password was changed but pilotlight.json could not be saved: {e}"
+            )));
         }
     }
     if was_running {
@@ -123,11 +155,19 @@ pub(crate) fn wait_running(state: &AppState, timeout: Duration) -> CmdResult<()>
         let s = state.supervisor.status(SERVICE);
         match s.state {
             ServiceState::Running => return Ok(()),
-            ServiceState::Starting if started.elapsed() < timeout => std::thread::sleep(Duration::from_millis(200)),
-            ServiceState::Starting => return Err(CmdError::Io("MySQL did not start in time; see the MySQL error log".into())),
+            ServiceState::Starting if started.elapsed() < timeout => {
+                std::thread::sleep(Duration::from_millis(200))
+            }
+            ServiceState::Starting => {
+                return Err(CmdError::Io(
+                    "MySQL did not start in time; see the MySQL error log".into(),
+                ))
+            }
             _ => {
                 let why = s.last_error.unwrap_or_else(|| "it exited".into());
-                return Err(CmdError::Io(format!("MySQL did not start with the reset file ({why}); see the MySQL error log")));
+                return Err(CmdError::Io(format!(
+                    "MySQL did not start with the reset file ({why}); see the MySQL error log"
+                )));
             }
         }
     }
@@ -152,12 +192,20 @@ mod tests {
         let home = PathBuf::from(std::env::var("PILOTLIGHT_LIVE_HOME").unwrap());
         let pw = std::env::var("PILOTLIGHT_LIVE_PW").unwrap_or_default();
         let paths = AppPaths::from_home(home, false);
-        let mut cfg = PilotlightJson { root: "C:\\laragon".into(), ..Default::default() };
-        cfg.versions.insert("mysql".into(), "mysql-8.3.0-winx64".into());
+        let mut cfg = PilotlightJson {
+            root: "C:\\laragon".into(),
+            ..Default::default()
+        };
+        cfg.versions
+            .insert("mysql".into(), "mysql-8.3.0-winx64".into());
         let state = AppState::new(paths, cfg);
         let t = Instant::now();
         let r = reset_root_password(&state, &pw);
-        println!("reset: {r:?} in {:?}; status now {:?}", t.elapsed(), state.supervisor.status(SERVICE).state);
+        println!(
+            "reset: {r:?} in {:?}; status now {:?}",
+            t.elapsed(),
+            state.supervisor.status(SERVICE).state
+        );
         println!("saved login: {:?}", login(&state));
         r.unwrap();
     }

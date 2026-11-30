@@ -12,7 +12,10 @@ pub const BEGIN: &str = "# pilotlight begin (managed by Pilotlight's Sites page,
 pub const END: &str = "# pilotlight end";
 
 pub fn hosts_path() -> PathBuf {
-    crate::util::win::system_dir().join("drivers").join("etc").join("hosts")
+    crate::util::win::system_dir()
+        .join("drivers")
+        .join("etc")
+        .join("hosts")
 }
 
 /// Text with Pilotlight's block removed (pure). Returns `(outside, inside_names)`.
@@ -55,10 +58,17 @@ pub fn mapped(text: &str) -> HashSet<String> {
 pub fn render(text: &str, domains: &[String]) -> String {
     let (outside, _) = split(text);
     let elsewhere: HashSet<String> = outside.iter().flat_map(|l| names_on(l.trim())).collect();
-    let mut wanted: Vec<&String> = domains.iter().filter(|d| !elsewhere.contains(&d.to_ascii_lowercase())).collect();
+    let mut wanted: Vec<&String> = domains
+        .iter()
+        .filter(|d| !elsewhere.contains(&d.to_ascii_lowercase()))
+        .collect();
     wanted.sort();
     wanted.dedup();
-    let eol = if text.contains("\r\n") || !text.contains('\n') { "\r\n" } else { "\n" };
+    let eol = if text.contains("\r\n") || !text.contains('\n') {
+        "\r\n"
+    } else {
+        "\n"
+    };
     let mut out: String = outside.concat();
     if wanted.is_empty() {
         return out;
@@ -87,12 +97,17 @@ pub fn write_elevated(new_text: &str, stage_dir: &Path, backups: &Path) -> Resul
     std::fs::create_dir_all(stage_dir)?;
     let staged = stage_dir.join("hosts.pilotlight-new");
     std::fs::write(&staged, new_text.as_bytes())?;
-    let params = format!("/c copy /y \"{}\" \"{}\"", staged.display(), target.display());
+    let params = format!(
+        "/c copy /y \"{}\" \"{}\"",
+        staged.display(),
+        target.display()
+    );
     let cmd = crate::util::win::system_dir().join("cmd.exe");
     let result = crate::util::win::run_elevated(&cmd, &params, std::time::Duration::from_secs(60));
     let _ = std::fs::remove_file(&staged);
     result?;
-    let now = std::fs::read(&target).map_err(|e| CmdError::Io(format!("cannot read the hosts file back: {e}")))?;
+    let now = std::fs::read(&target)
+        .map_err(|e| CmdError::Io(format!("cannot read the hosts file back: {e}")))?;
     if now != new_text.as_bytes() {
         return Err(CmdError::win32(
             "the hosts file did not change; security software may be protecting it (check Windows Security's protection history)",
@@ -116,19 +131,50 @@ mod tests {
 
     #[test]
     fn render_adds_a_block_for_names_not_mapped_elsewhere() {
-        let out = render(LARAGON, &["ally.test".into(), "people.test".into(), "banking.test".into()]);
-        assert_eq!(out, format!("{LARAGON}{BEGIN}\r\n127.0.0.1 banking.test\r\n127.0.0.1 people.test\r\n{END}\r\n"));
+        let out = render(
+            LARAGON,
+            &[
+                "ally.test".into(),
+                "people.test".into(),
+                "banking.test".into(),
+            ],
+        );
+        assert_eq!(
+            out,
+            format!(
+                "{LARAGON}{BEGIN}\r\n127.0.0.1 banking.test\r\n127.0.0.1 people.test\r\n{END}\r\n"
+            )
+        );
         // idempotent, and replaces (not duplicates) the block
-        assert_eq!(render(&out, &["ally.test".into(), "people.test".into(), "banking.test".into()]), out);
+        assert_eq!(
+            render(
+                &out,
+                &[
+                    "ally.test".into(),
+                    "people.test".into(),
+                    "banking.test".into()
+                ]
+            ),
+            out
+        );
         let fewer = render(&out, &["people.test".into()]);
-        assert_eq!(fewer, format!("{LARAGON}{BEGIN}\r\n127.0.0.1 people.test\r\n{END}\r\n"));
+        assert_eq!(
+            fewer,
+            format!("{LARAGON}{BEGIN}\r\n127.0.0.1 people.test\r\n{END}\r\n")
+        );
         // nothing wanted: the block disappears, the rest is byte-identical
         assert_eq!(render(&fewer, &[]), LARAGON);
     }
 
     #[test]
     fn render_keeps_lf_files_lf_and_adds_a_missing_newline() {
-        assert_eq!(render("a b\n", &["x.test".into()]), format!("a b\n{BEGIN}\n127.0.0.1 x.test\n{END}\n"));
-        assert_eq!(render("1.2.3.4 h", &["x.test".into()]), format!("1.2.3.4 h\r\n{BEGIN}\r\n127.0.0.1 x.test\r\n{END}\r\n"));
+        assert_eq!(
+            render("a b\n", &["x.test".into()]),
+            format!("a b\n{BEGIN}\n127.0.0.1 x.test\n{END}\n")
+        );
+        assert_eq!(
+            render("1.2.3.4 h", &["x.test".into()]),
+            format!("1.2.3.4 h\r\n{BEGIN}\r\n127.0.0.1 x.test\r\n{END}\r\n")
+        );
     }
 }

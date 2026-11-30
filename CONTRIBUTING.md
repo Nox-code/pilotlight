@@ -29,6 +29,7 @@ CI runs these on every pull request. Run them before you push:
 
 ```sh
 pnpm check                                                        # Svelte and TypeScript
+cargo fmt --manifest-path src-tauri/Cargo.toml                    # Rust style (CI runs it with --check)
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml
 ```

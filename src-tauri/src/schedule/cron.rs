@@ -71,11 +71,19 @@ impl Civil {
     pub fn of(local: i64) -> Self {
         let (year, month, day) = civil_from_days(local.div_euclid(DAY));
         let s = local.rem_euclid(DAY);
-        Civil { year, month, day, hour: (s / 3600) as u32, minute: (s % 3600 / 60) as u32, second: (s % 60) as u32 }
+        Civil {
+            year,
+            month,
+            day,
+            hour: (s / 3600) as u32,
+            minute: (s % 3600 / 60) as u32,
+            second: (s % 60) as u32,
+        }
     }
 
     pub fn to_local(self) -> i64 {
-        days_from_civil(self.year, self.month, self.day) * DAY + i64::from(self.hour * 3600 + self.minute * 60 + self.second)
+        days_from_civil(self.year, self.month, self.day) * DAY
+            + i64::from(self.hour * 3600 + self.minute * 60 + self.second)
     }
 }
 
@@ -96,7 +104,9 @@ pub struct Cron {
     hour_wild: bool,
 }
 
-const MONTHS: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MONTHS: [&str; 12] = [
+    "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+];
 const WEEKDAYS: [&str; 7] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
 /// Expands a macro (`@daily`) to its 5 fields; `None` if it is not one.
@@ -109,7 +119,9 @@ fn macro_fields(expr: &str) -> Option<Result<&'static str, String>> {
         "daily" | "midnight" => Ok("0 0 * * *"),
         "hourly" => Ok("0 * * * *"),
         "reboot" => Err("@reboot runs once at start, not on a schedule".to_string()),
-        "service" => Err("@service keeps a program running: add it as a site process instead".to_string()),
+        "service" => {
+            Err("@service keeps a program running: add it as a site process instead".to_string())
+        }
         other => Err(format!("unknown macro @{other}")),
     })
 }
@@ -123,11 +135,23 @@ fn value(text: &str, names: &[&str], first: u32, what: &str) -> Result<u32, Stri
         .iter()
         .position(|n| *n == lower)
         .map(|i| i as u32 + first)
-        .ok_or_else(|| format!("{what}: \"{text}\" is not a number{}", if names.is_empty() { "" } else { " or a name" }))
+        .ok_or_else(|| {
+            format!(
+                "{what}: \"{text}\" is not a number{}",
+                if names.is_empty() { "" } else { " or a name" }
+            )
+        })
 }
 
 /// Parses one field into a bit set over `min..=max`.
-fn field(text: &str, min: u32, max: u32, names: &[&str], names_first: u32, what: &str) -> Result<u64, String> {
+fn field(
+    text: &str,
+    min: u32,
+    max: u32,
+    names: &[&str],
+    names_first: u32,
+    what: &str,
+) -> Result<u64, String> {
     let mut bits = 0u64;
     for item in text.split(',') {
         if item.is_empty() {
@@ -135,7 +159,9 @@ fn field(text: &str, min: u32, max: u32, names: &[&str], names_first: u32, what:
         }
         let (range, step) = match item.split_once('/') {
             Some((r, s)) => {
-                let step: u32 = s.parse().map_err(|_| format!("{what}: step \"{s}\" is not a number"))?;
+                let step: u32 = s
+                    .parse()
+                    .map_err(|_| format!("{what}: step \"{s}\" is not a number"))?;
                 if step == 0 {
                     return Err(format!("{what}: a step cannot be 0"));
                 }
@@ -146,11 +172,21 @@ fn field(text: &str, min: u32, max: u32, names: &[&str], names_first: u32, what:
         let (lo, hi) = if range == "*" {
             (min, max)
         } else if let Some((a, b)) = range.split_once('-') {
-            (value(a, names, names_first, what)?, value(b, names, names_first, what)?)
+            (
+                value(a, names, names_first, what)?,
+                value(b, names, names_first, what)?,
+            )
         } else {
             let v = value(range, names, names_first, what)?;
             // "5/15" means from 5 to the end in steps of 15
-            (v, if step > 1 || item.contains('/') { max } else { v })
+            (
+                v,
+                if step > 1 || item.contains('/') {
+                    max
+                } else {
+                    v
+                },
+            )
         };
         if lo < min || hi > max || lo > hi {
             return Err(format!("{what}: {range} is outside {min}-{max}"));
@@ -177,7 +213,10 @@ impl Cron {
         };
         let parts: Vec<&str> = text.split_whitespace().collect();
         if parts.len() != 5 {
-            return Err(format!("a cron expression has 5 fields (minute hour day month weekday), this has {}", parts.len()));
+            return Err(format!(
+                "a cron expression has 5 fields (minute hour day month weekday), this has {}",
+                parts.len()
+            ));
         }
         let minutes = field(parts[0], 0, 59, &[], 0, "minute")?;
         let hours = field(parts[1], 0, 23, &[], 0, "hour")? as u32;
@@ -260,8 +299,14 @@ impl Cron {
                 continue;
             }
             tried.push(o);
-            let from = if self.hour_wild { after + o } else { (after + o).max(local_after) };
-            let Some(n) = self.next_local(from) else { continue };
+            let from = if self.hour_wild {
+                after + o
+            } else {
+                (after + o).max(local_after)
+            };
+            let Some(n) = self.next_local(from) else {
+                continue;
+            };
             let u = n - o;
             let actual = zone.offset(u);
             let keep = if actual == o {
@@ -301,18 +346,28 @@ impl Cron {
         if mi == "*" && h == "*" && dom == "*" && dow == "*" {
             return Some("Every minute".into());
         }
-        if let (Some(n), "*", "*", "*") = (mi.strip_prefix("*/").and_then(|s| num(s, 59)), h, dom, dow) {
+        if let (Some(n), "*", "*", "*") =
+            (mi.strip_prefix("*/").and_then(|s| num(s, 59)), h, dom, dow)
+        {
             return Some(format!("Every {n} minutes"));
         }
         let m = num(mi, 59)?;
         if h == "*" && dom == "*" && dow == "*" {
-            return Some(if m == 0 { "Every hour".into() } else { format!("Every hour at :{m:02}") });
+            return Some(if m == 0 {
+                "Every hour".into()
+            } else {
+                format!("Every hour at :{m:02}")
+            });
         }
         if let (Some(n), "*", "*") = (h.strip_prefix("*/").and_then(|s| num(s, 23)), dom, dow) {
             return Some(format!("Every {n} hours at :{m:02}"));
         }
         let hours: Vec<u32> = h.split(',').map(|x| num(x, 23)).collect::<Option<_>>()?;
-        let at = hours.iter().map(|hh| format!("{hh:02}:{m:02}")).collect::<Vec<_>>().join(", ");
+        let at = hours
+            .iter()
+            .map(|hh| format!("{hh:02}:{m:02}"))
+            .collect::<Vec<_>>()
+            .join(", ");
         if dom == "*" && dow == "*" {
             return Some(format!("Daily at {at}"));
         }
@@ -321,7 +376,10 @@ impl Cron {
             if days == [1, 2, 3, 4, 5] {
                 return Some(format!("Weekdays at {at}"));
             }
-            let names: Vec<String> = days.iter().map(|d| title_case(WEEKDAYS[*d as usize])).collect();
+            let names: Vec<String> = days
+                .iter()
+                .map(|d| title_case(WEEKDAYS[*d as usize]))
+                .collect();
             return Some(format!("Weekly on {} at {at}", names.join(", ")));
         }
         if dow == "*" {
@@ -334,7 +392,9 @@ impl Cron {
 
 fn title_case(s: &str) -> String {
     let mut c = s.chars();
-    c.next().map(|f| f.to_ascii_uppercase().to_string() + c.as_str()).unwrap_or_default()
+    c.next()
+        .map(|f| f.to_ascii_uppercase().to_string() + c.as_str())
+        .unwrap_or_default()
 }
 
 fn ordinal(n: u32) -> String {
@@ -352,10 +412,18 @@ fn ordinal(n: u32) -> String {
 fn weekday_list(text: &str) -> Option<Vec<u32>> {
     let mut out = Vec::new();
     for item in text.split(',') {
-        let one = |s: &str| value(s, &WEEKDAYS, 0, "").ok().filter(|v| *v <= 7).map(|v| v % 7);
+        let one = |s: &str| {
+            value(s, &WEEKDAYS, 0, "")
+                .ok()
+                .filter(|v| *v <= 7)
+                .map(|v| v % 7)
+        };
         match item.split_once('-') {
             Some((a, b)) => {
-                let (a, b) = (value(a, &WEEKDAYS, 0, "").ok()?, value(b, &WEEKDAYS, 0, "").ok()?);
+                let (a, b) = (
+                    value(a, &WEEKDAYS, 0, "").ok()?,
+                    value(b, &WEEKDAYS, 0, "").ok()?,
+                );
                 if a > b || b > 7 {
                     return None;
                 }
@@ -388,7 +456,15 @@ mod tests {
     use super::*;
 
     fn utc(y: i64, mo: u32, d: u32, h: u32, mi: u32) -> i64 {
-        Civil { year: y, month: mo, day: d, hour: h, minute: mi, second: 0 }.to_local()
+        Civil {
+            year: y,
+            month: mo,
+            day: d,
+            hour: h,
+            minute: mi,
+            second: 0,
+        }
+        .to_local()
     }
 
     /// UK rules for 2026: BST (+1) from 29 Mar 01:00 UTC to 25 Oct 01:00 UTC.
@@ -420,7 +496,10 @@ mod tests {
         assert_eq!(civil_from_days(days_from_civil(2024, 2, 29)), (2024, 2, 29));
         assert_eq!(weekday(days_from_civil(2026, 11, 17)), 2, "a Tuesday");
         let c = Civil::of(utc(2026, 12, 31, 23, 59) + 30);
-        assert_eq!((c.year, c.month, c.day, c.hour, c.minute, c.second), (2026, 12, 31, 23, 59, 30));
+        assert_eq!(
+            (c.year, c.month, c.day, c.hour, c.minute, c.second),
+            (2026, 12, 31, 23, 59, 30)
+        );
     }
 
     #[test]
@@ -436,29 +515,71 @@ mod tests {
         assert!(Cron::parse("*/0 * * * *").is_err());
         assert!(Cron::parse("0 0 * * funday").is_err());
         assert!(Cron::parse("0 0 30 2 *").unwrap_err().contains("never"));
-        assert!(Cron::parse("@reboot").unwrap_err().contains("once at start"));
-        assert_eq!(Cron::parse("0 0 * * 7").unwrap(), Cron::parse("0 0 * * 0").unwrap());
+        assert!(Cron::parse("@reboot")
+            .unwrap_err()
+            .contains("once at start"));
+        assert_eq!(
+            Cron::parse("0 0 * * 7").unwrap(),
+            Cron::parse("0 0 * * 0").unwrap()
+        );
     }
 
     #[test]
     fn next_runs_in_a_fixed_zone() {
         let z = Fixed(0);
         let t = utc(2026, 11, 17, 14, 3);
-        assert_eq!(runs("*/5 * * * *", t, 3, &z), [utc(2026, 11, 17, 14, 5), utc(2026, 11, 17, 14, 10), utc(2026, 11, 17, 14, 15)]);
+        assert_eq!(
+            runs("*/5 * * * *", t, 3, &z),
+            [
+                utc(2026, 11, 17, 14, 5),
+                utc(2026, 11, 17, 14, 10),
+                utc(2026, 11, 17, 14, 15)
+            ]
+        );
         // */7 restarts every hour: :49, :56, then :00
-        assert_eq!(runs("*/7 * * * *", utc(2026, 11, 17, 14, 48), 3, &z), [utc(2026, 11, 17, 14, 49), utc(2026, 11, 17, 14, 56), utc(2026, 11, 17, 15, 0)]);
+        assert_eq!(
+            runs("*/7 * * * *", utc(2026, 11, 17, 14, 48), 3, &z),
+            [
+                utc(2026, 11, 17, 14, 49),
+                utc(2026, 11, 17, 14, 56),
+                utc(2026, 11, 17, 15, 0)
+            ]
+        );
         // exactly on a match: the next one, not this one
-        assert_eq!(runs("0 * * * *", utc(2026, 11, 17, 14, 0), 1, &z), [utc(2026, 11, 17, 15, 0)]);
+        assert_eq!(
+            runs("0 * * * *", utc(2026, 11, 17, 14, 0), 1, &z),
+            [utc(2026, 11, 17, 15, 0)]
+        );
         // month ends: the 31st skips short months
-        assert_eq!(runs("0 0 31 * *", t, 3, &z), [utc(2026, 12, 31, 0, 0), utc(2027, 1, 31, 0, 0), utc(2027, 3, 31, 0, 0)]);
+        assert_eq!(
+            runs("0 0 31 * *", t, 3, &z),
+            [
+                utc(2026, 12, 31, 0, 0),
+                utc(2027, 1, 31, 0, 0),
+                utc(2027, 3, 31, 0, 0)
+            ]
+        );
         // 29 February
         assert_eq!(runs("0 0 29 2 *", t, 1, &z), [utc(2028, 2, 29, 0, 0)]);
         // weekdays
-        assert_eq!(runs("30 9 * * mon,fri", t, 2, &z), [utc(2026, 11, 20, 9, 30), utc(2026, 11, 23, 9, 30)]);
+        assert_eq!(
+            runs("30 9 * * mon,fri", t, 2, &z),
+            [utc(2026, 11, 20, 9, 30), utc(2026, 11, 23, 9, 30)]
+        );
         // both day fields restricted: either matches (the 1st, or any Sunday)
-        assert_eq!(runs("0 0 1 * sun", utc(2026, 11, 17, 0, 0), 3, &z), [utc(2026, 11, 22, 0, 0), utc(2026, 11, 29, 0, 0), utc(2026, 12, 1, 0, 0)]);
+        assert_eq!(
+            runs("0 0 1 * sun", utc(2026, 11, 17, 0, 0), 3, &z),
+            [
+                utc(2026, 11, 22, 0, 0),
+                utc(2026, 11, 29, 0, 0),
+                utc(2026, 12, 1, 0, 0)
+            ]
+        );
         // a zone east of UTC: 09:00 local is 08:00 UTC
-        assert_eq!(runs("0 9 * * *", t, 1, &Fixed(3600)), [utc(2026, 11, 18, 8, 0)]);
+        assert_eq!(
+            runs("0 9 * * *", t, 1, &Fixed(3600)),
+            [utc(2026, 11, 18, 8, 0)]
+        );
     }
 
     #[test]
@@ -466,10 +587,17 @@ mod tests {
         // 29 Mar 2026: 01:00 GMT becomes 02:00 BST; 01:30 local never happens
         let before = utc(2026, 3, 29, 0, 0); // 00:00 GMT
         let r = runs("30 1 * * *", before, 2, &Uk);
-        assert_eq!(r[0], utc(2026, 3, 29, 1, 30), "02:30 BST, right after the change");
+        assert_eq!(
+            r[0],
+            utc(2026, 3, 29, 1, 30),
+            "02:30 BST, right after the change"
+        );
         assert_eq!(r[1], utc(2026, 3, 30, 0, 30), "01:30 BST the next day");
         // every 15 minutes: 00:45 GMT, then 02:00 BST
-        assert_eq!(runs("*/15 * * * *", utc(2026, 3, 29, 0, 40), 2, &Uk), [utc(2026, 3, 29, 0, 45), utc(2026, 3, 29, 1, 0)]);
+        assert_eq!(
+            runs("*/15 * * * *", utc(2026, 3, 29, 0, 40), 2, &Uk),
+            [utc(2026, 3, 29, 0, 45), utc(2026, 3, 29, 1, 0)]
+        );
     }
 
     #[test]
@@ -477,11 +605,21 @@ mod tests {
         // 25 Oct 2026: 02:00 BST becomes 01:00 GMT; 01:00-01:59 happens twice
         let t = utc(2026, 10, 24, 23, 50); // 00:50 BST
         let r = runs("30 1 * * *", t, 2, &Uk);
-        assert_eq!(r, [utc(2026, 10, 25, 0, 30), utc(2026, 10, 26, 1, 30)], "once at the first 01:30, then 01:30 GMT the next day");
+        assert_eq!(
+            r,
+            [utc(2026, 10, 25, 0, 30), utc(2026, 10, 26, 1, 30)],
+            "once at the first 01:30, then 01:30 GMT the next day"
+        );
         let r = runs("*/30 * * * *", t, 5, &Uk);
         assert_eq!(
             r,
-            [utc(2026, 10, 25, 0, 0), utc(2026, 10, 25, 0, 30), utc(2026, 10, 25, 1, 0), utc(2026, 10, 25, 1, 30), utc(2026, 10, 25, 2, 0)],
+            [
+                utc(2026, 10, 25, 0, 0),
+                utc(2026, 10, 25, 0, 30),
+                utc(2026, 10, 25, 1, 0),
+                utc(2026, 10, 25, 1, 30),
+                utc(2026, 10, 25, 2, 0)
+            ],
             "01:00, 01:30 BST then 01:00, 01:30, 02:00 GMT"
         );
         let r = runs("0 2 * * *", t, 1, &Uk);
@@ -490,8 +628,15 @@ mod tests {
 
     #[test]
     fn monthly_jobs_cross_a_dst_change() {
-        assert_eq!(runs("0 0 1 * *", utc(2026, 10, 10, 12, 0), 1, &Uk), [utc(2026, 11, 1, 0, 0)]);
-        assert_eq!(runs("0 0 1 * *", utc(2026, 3, 10, 12, 0), 1, &Uk), [utc(2026, 3, 31, 23, 0)], "midnight BST on 1 April");
+        assert_eq!(
+            runs("0 0 1 * *", utc(2026, 10, 10, 12, 0), 1, &Uk),
+            [utc(2026, 11, 1, 0, 0)]
+        );
+        assert_eq!(
+            runs("0 0 1 * *", utc(2026, 3, 10, 12, 0), 1, &Uk),
+            [utc(2026, 3, 31, 23, 0)],
+            "midnight BST on 1 April"
+        );
     }
 
     #[test]
@@ -501,19 +646,43 @@ mod tests {
         assert_eq!(next_every(1, t, &Fixed(0)), t + 1);
         assert_eq!(next_every(6 * 3600, t, &Fixed(0)), utc(2026, 11, 17, 18, 0));
         // half-hour zone: hourly runs on the local hour
-        assert_eq!(next_every(3600, utc(2026, 11, 17, 14, 0), &Fixed(19_800)), utc(2026, 11, 17, 14, 30));
+        assert_eq!(
+            next_every(3600, utc(2026, 11, 17, 14, 0), &Fixed(19_800)),
+            utc(2026, 11, 17, 14, 30)
+        );
     }
 
     #[test]
     fn describes_common_shapes() {
         assert_eq!(Cron::describe("* * * * *").as_deref(), Some("Every minute"));
-        assert_eq!(Cron::describe("*/5 * * * *").as_deref(), Some("Every 5 minutes"));
-        assert_eq!(Cron::describe("15 * * * *").as_deref(), Some("Every hour at :15"));
-        assert_eq!(Cron::describe("0 3 * * *").as_deref(), Some("Daily at 03:00"));
-        assert_eq!(Cron::describe("0 8,17 * * *").as_deref(), Some("Daily at 08:00, 17:00"));
-        assert_eq!(Cron::describe("30 9 * * 1-5").as_deref(), Some("Weekdays at 09:30"));
-        assert_eq!(Cron::describe("30 9 * * mon,fri").as_deref(), Some("Weekly on Mon, Fri at 09:30"));
-        assert_eq!(Cron::describe("0 2 1 * *").as_deref(), Some("Monthly on the 1st at 02:00"));
+        assert_eq!(
+            Cron::describe("*/5 * * * *").as_deref(),
+            Some("Every 5 minutes")
+        );
+        assert_eq!(
+            Cron::describe("15 * * * *").as_deref(),
+            Some("Every hour at :15")
+        );
+        assert_eq!(
+            Cron::describe("0 3 * * *").as_deref(),
+            Some("Daily at 03:00")
+        );
+        assert_eq!(
+            Cron::describe("0 8,17 * * *").as_deref(),
+            Some("Daily at 08:00, 17:00")
+        );
+        assert_eq!(
+            Cron::describe("30 9 * * 1-5").as_deref(),
+            Some("Weekdays at 09:30")
+        );
+        assert_eq!(
+            Cron::describe("30 9 * * mon,fri").as_deref(),
+            Some("Weekly on Mon, Fri at 09:30")
+        );
+        assert_eq!(
+            Cron::describe("0 2 1 * *").as_deref(),
+            Some("Monthly on the 1st at 02:00")
+        );
         assert_eq!(Cron::describe("@hourly").as_deref(), Some("Every hour"));
         assert_eq!(Cron::describe("0 2 1 1 *"), None);
     }

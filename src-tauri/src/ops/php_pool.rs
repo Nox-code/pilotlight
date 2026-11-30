@@ -10,7 +10,9 @@ use crate::types::{PhpPoolGroup, PhpPoolState, ServiceState};
 
 /// The upstreams the current settings call for (empty without a resolvable php-fcgi).
 pub fn upstreams(state: &AppState) -> Vec<Upstream> {
-    let Ok(svc) = state.service(SERVICE) else { return Vec::new() };
+    let Ok(svc) = state.service(SERVICE) else {
+        return Vec::new();
+    };
     let cfg = state.cfg();
     let pinned: Vec<String> = cfg.sites_php.values().cloned().collect();
     php_pool::plan_for(&svc, cfg.prefs.php_processes, &pinned, &|p| p.is_file())
@@ -32,7 +34,14 @@ pub fn status(state: &AppState) -> PhpPoolState {
         .into_iter()
         .enumerate()
         .map(|(i, u)| PhpPoolGroup {
-            sites: if i == 0 { Vec::new() } else { pins.iter().filter(|(_, f)| f.eq_ignore_ascii_case(&u.folder)).map(|(s, _)| s.clone()).collect() },
+            sites: if i == 0 {
+                Vec::new()
+            } else {
+                pins.iter()
+                    .filter(|(_, f)| f.eq_ignore_ascii_case(&u.folder))
+                    .map(|(s, _)| s.clone())
+                    .collect()
+            },
             main: i == 0,
             upstream: u.name,
             folder: u.folder,
@@ -56,7 +65,9 @@ pub fn status(state: &AppState) -> PhpPoolState {
 /// restarts Nginx if it runs). Assumes the operation lock.
 pub fn set(state: &AppState, processes: u32, max_requests: u32) -> CmdResult<PhpPoolState> {
     if !(MIN_PROCESSES..=MAX_PROCESSES).contains(&processes) {
-        return Err(CmdError::invalid(format!("the process count must be between {MIN_PROCESSES} and {MAX_PROCESSES}")));
+        return Err(CmdError::invalid(format!(
+            "the process count must be between {MIN_PROCESSES} and {MAX_PROCESSES}"
+        )));
     }
     {
         let mut cfg = state.cfg_mut();

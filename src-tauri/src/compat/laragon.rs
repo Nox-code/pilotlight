@@ -24,7 +24,11 @@ pub fn ini_version(content: &str, section: &str) -> Option<String> {
 
 /// Pure seeding: for each `(key, section)` without an entry in `versions`, copies
 /// `[section] Version` from the ini. Returns true if anything was added.
-pub fn seed_from_ini(content: &str, versions: &mut BTreeMap<String, String>, pairs: &[(String, String)]) -> bool {
+pub fn seed_from_ini(
+    content: &str,
+    versions: &mut BTreeMap<String, String>,
+    pairs: &[(String, String)],
+) -> bool {
     let mut changed = false;
     for (key, section) in pairs {
         if versions.contains_key(key) {
@@ -50,7 +54,12 @@ pub fn seed_versions(root: &Path, cfg: &mut PilotlightJson, pairs: &[(String, St
 /// Writes `[section] Version=<folder>` into `{root}\usr\laragon.ini`: backup into `backups`
 /// first, then an atomic byte-preserving rewrite. Returns the backup path, or `None` when
 /// the value was already current (nothing written).
-pub fn mirror_version(root: &Path, section: &str, folder: &str, backups: &Path) -> io::Result<Option<PathBuf>> {
+pub fn mirror_version(
+    root: &Path,
+    section: &str,
+    folder: &str,
+    backups: &Path,
+) -> io::Result<Option<PathBuf>> {
     let path = ini_path(root);
     let content = std::fs::read_to_string(&path)?;
     if ini::get(&content, section, "Version").as_deref() == Some(folder) {
@@ -68,7 +77,9 @@ mod tests {
     use crate::util::ini::testdata::LARAGON_INI;
 
     fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
-        list.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+        list.iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect()
     }
 
     #[test]
@@ -78,7 +89,13 @@ mod tests {
         let changed = seed_from_ini(
             LARAGON_INI,
             &mut v,
-            &pairs(&[("php", "php"), ("mysql", "mysql"), ("apache", "apache"), ("mailpit", "mailpit"), ("postgres", "postgresql")]),
+            &pairs(&[
+                ("php", "php"),
+                ("mysql", "mysql"),
+                ("apache", "apache"),
+                ("mailpit", "mailpit"),
+                ("postgres", "postgresql"),
+            ]),
         );
         assert!(changed);
         assert_eq!(v["php"], "php-8.4.8-nts-Win32-vs17-x64");
@@ -86,17 +103,29 @@ mod tests {
         assert_eq!(v["apache"], "httpd-2.4.54-win64-VS16");
         assert!(!v.contains_key("mailpit"));
         assert!(!v.contains_key("postgres")); // section without Version
-        assert!(!seed_from_ini(LARAGON_INI, &mut v, &pairs(&[("php", "php")])));
+        assert!(!seed_from_ini(
+            LARAGON_INI,
+            &mut v,
+            &pairs(&[("php", "php")])
+        ));
     }
 
     #[test]
     fn seed_versions_reads_the_ini_from_root() {
         let root = tempfile::tempdir().unwrap();
         let mut cfg = PilotlightJson::default();
-        assert!(!seed_versions(root.path(), &mut cfg, &pairs(&[("php", "php")]))); // standalone: no ini
+        assert!(!seed_versions(
+            root.path(),
+            &mut cfg,
+            &pairs(&[("php", "php")])
+        )); // standalone: no ini
         std::fs::create_dir_all(root.path().join("usr")).unwrap();
         std::fs::write(ini_path(root.path()), LARAGON_INI).unwrap();
-        assert!(seed_versions(root.path(), &mut cfg, &pairs(&[("php", "php")])));
+        assert!(seed_versions(
+            root.path(),
+            &mut cfg,
+            &pairs(&[("php", "php")])
+        ));
         assert_eq!(cfg.versions["php"], "php-8.4.8-nts-Win32-vs17-x64");
     }
 
@@ -107,13 +136,33 @@ mod tests {
         std::fs::create_dir_all(root.path().join("usr")).unwrap();
         std::fs::write(ini_path(root.path()), LARAGON_INI).unwrap();
 
-        let backup = mirror_version(root.path(), "php", "php-8.3.6-nts-Win32-vs16-x64", backups.path()).unwrap().unwrap();
+        let backup = mirror_version(
+            root.path(),
+            "php",
+            "php-8.3.6-nts-Win32-vs16-x64",
+            backups.path(),
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(std::fs::read_to_string(backup).unwrap(), LARAGON_INI);
         let now = std::fs::read_to_string(ini_path(root.path())).unwrap();
-        assert_eq!(now, LARAGON_INI.replace("php-8.4.8-nts-Win32-vs17-x64", "php-8.3.6-nts-Win32-vs16-x64"));
+        assert_eq!(
+            now,
+            LARAGON_INI.replace(
+                "php-8.4.8-nts-Win32-vs17-x64",
+                "php-8.3.6-nts-Win32-vs16-x64"
+            )
+        );
 
         // already current: no write, no backup
-        assert!(mirror_version(root.path(), "php", "php-8.3.6-nts-Win32-vs16-x64", backups.path()).unwrap().is_none());
+        assert!(mirror_version(
+            root.path(),
+            "php",
+            "php-8.3.6-nts-Win32-vs16-x64",
+            backups.path()
+        )
+        .unwrap()
+        .is_none());
         assert_eq!(std::fs::read_dir(backups.path()).unwrap().count(), 1);
     }
 

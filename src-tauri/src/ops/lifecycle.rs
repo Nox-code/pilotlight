@@ -13,9 +13,16 @@ use crate::{config, nuke, ports, winsvc};
 /// The tree to adopt from processes running a service's binary (pure): roots are matches whose
 /// parent is not also a match (mysqld's monitor, not its server child); `all` is every root
 /// plus descendants. `None` when nothing matches.
-pub fn pick_tree(matches: &[u32], procs: &[crate::monitor::tree::ProcInfo]) -> Option<(u32, Vec<u32>)> {
+pub fn pick_tree(
+    matches: &[u32],
+    procs: &[crate::monitor::tree::ProcInfo],
+) -> Option<(u32, Vec<u32>)> {
     let parent: HashMap<u32, u32> = procs.iter().map(|p| (p.pid, p.ppid)).collect();
-    let roots: Vec<u32> = matches.iter().copied().filter(|m| parent.get(m).is_none_or(|pp| !matches.contains(pp))).collect();
+    let roots: Vec<u32> = matches
+        .iter()
+        .copied()
+        .filter(|m| parent.get(m).is_none_or(|pp| !matches.contains(pp)))
+        .collect();
     let root = *roots.first()?;
     Some((root, crate::monitor::tree::descendants(&roots, procs)))
 }
@@ -26,22 +33,43 @@ pub fn pick_tree(matches: &[u32], procs: &[crate::monitor::tree::ProcInfo]) -> O
 pub fn find_unmanaged(svc: &ResolvedService) -> Option<(u32, Vec<u32>)> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
     let mut sys = System::new().ok()?;
-    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet));
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet),
+    );
     // a pool runs php-cgi from several PHP folders: any of them counts
-    let bins: Vec<String> = if svc.pool.is_empty() { vec![svc.bin.to_string_lossy().into_owned()] } else { svc.pool.iter().map(|m| m.bin.to_string_lossy().into_owned()).collect() };
+    let bins: Vec<String> = if svc.pool.is_empty() {
+        vec![svc.bin.to_string_lossy().into_owned()]
+    } else {
+        svc.pool
+            .iter()
+            .map(|m| m.bin.to_string_lossy().into_owned())
+            .collect()
+    };
     let services = winsvc::service_pids();
     let me = std::process::id();
     let procs: Vec<crate::monitor::tree::ProcInfo> = sys
         .processes()
         .iter()
-        .map(|(pid, p)| crate::monitor::tree::ProcInfo { pid: pid.as_u32(), ppid: p.parent().map_or(0, |x| x.as_u32()), cpu: 0.0, mem: 0 })
+        .map(|(pid, p)| crate::monitor::tree::ProcInfo {
+            pid: pid.as_u32(),
+            ppid: p.parent().map_or(0, |x| x.as_u32()),
+            cpu: 0.0,
+            mem: 0,
+        })
         .collect();
     let matches: Vec<u32> = sys
         .processes()
         .iter()
         .filter(|(pid, p)| {
             let pid = pid.as_u32();
-            pid != me && !services.contains_key(&pid) && p.exe().is_some_and(|e| bins.iter().any(|b| crate::util::paths::same_path(&e.to_string_lossy(), b)))
+            pid != me
+                && !services.contains_key(&pid)
+                && p.exe().is_some_and(|e| {
+                    bins.iter()
+                        .any(|b| crate::util::paths::same_path(&e.to_string_lossy(), b))
+                })
         })
         .map(|(pid, _)| pid.as_u32())
         .collect();
@@ -71,40 +99,75 @@ pub fn adopt_running(state: &AppState) -> Vec<String> {
 
 /// Declared ports of a service (main first).
 pub fn declared_ports(svc: &ResolvedService) -> Vec<u16> {
-    svc.port.into_iter().chain(svc.extra_ports.iter().copied()).collect()
+    svc.port
+        .into_iter()
+        .chain(svc.extra_ports.iter().copied())
+        .collect()
 }
 
 /// First declared port that something is listening on, with the owning PID (pure).
 pub fn find_conflict(ports: &[u16], listeners: &HashMap<u16, u32>) -> Option<(u16, u32)> {
-    ports.iter().find_map(|p| listeners.get(p).map(|pid| (*p, *pid)))
+    ports
+        .iter()
+        .find_map(|p| listeners.get(p).map(|pid| (*p, *pid)))
 }
 
 /// The `portInUse` message naming the owner and its Windows service (pure).
 pub fn conflict_message(label: &str, port: u16, owner: &ProcessRef) -> String {
-    let name = if owner.name.is_empty() { "an unknown process" } else { owner.name.as_str() };
-    let svc = owner.service.as_deref().map(|s| format!(", Windows service {s}")).unwrap_or_default();
-    format!("Port {port} is already in use by {name} (PID {}{svc}); {label} cannot start.", owner.pid)
+    let name = if owner.name.is_empty() {
+        "an unknown process"
+    } else {
+        owner.name.as_str()
+    };
+    let svc = owner
+        .service
+        .as_deref()
+        .map(|s| format!(", Windows service {s}"))
+        .unwrap_or_default();
+    format!(
+        "Port {port} is already in use by {name} (PID {}{svc}); {label} cannot start.",
+        owner.pid
+    )
 }
 
 /// Whether `name` is the Windows service hosting a process that listens on one of `ports` (pure).
-pub fn owns_declared_port(name: &str, ports: &[u16], listeners: &HashMap<u16, u32>, service_pids: &HashMap<u32, String>) -> bool {
-    ports.iter().filter_map(|p| listeners.get(p)).any(|pid| service_pids.get(pid).is_some_and(|s| s == name))
+pub fn owns_declared_port(
+    name: &str,
+    ports: &[u16],
+    listeners: &HashMap<u16, u32>,
+    service_pids: &HashMap<u32, String>,
+) -> bool {
+    ports
+        .iter()
+        .filter_map(|p| listeners.get(p))
+        .any(|pid| service_pids.get(pid).is_some_and(|s| s == name))
 }
 
 fn port_precheck(svc: &ResolvedService) -> CmdResult<()> {
     let listeners = ports::listeners();
-    let Some((port, pid)) = find_conflict(&declared_ports(svc), &listeners) else { return Ok(()) };
+    let Some((port, pid)) = find_conflict(&declared_ports(svc), &listeners) else {
+        return Ok(());
+    };
     let sp = winsvc::service_pids();
     let owner = nuke::list_processes(&sp)
         .ok()
         .and_then(|v| v.into_iter().find(|p| p.pid == pid))
-        .unwrap_or(ProcessRef { pid, name: String::new(), exe: None, service: sp.get(&pid).cloned() });
-    Err(CmdError::PortInUse(conflict_message(&svc.label, port, &owner)))
+        .unwrap_or(ProcessRef {
+            pid,
+            name: String::new(),
+            exe: None,
+            service: sp.get(&pid).cloned(),
+        });
+    Err(CmdError::PortInUse(conflict_message(
+        &svc.label, port, &owner,
+    )))
 }
 
 fn check_root(state: &AppState) -> CmdResult<()> {
     if !config::validate_root(&state.root()) {
-        return Err(CmdError::invalid("the root folder is not configured; choose it in Settings"));
+        return Err(CmdError::invalid(
+            "the root folder is not configured; choose it in Settings",
+        ));
     }
     Ok(())
 }
@@ -120,7 +183,10 @@ pub fn start(state: &AppState, name: &str) -> CmdResult<ServiceStatus> {
     check_root(state)?;
     guard::check(state.mode())?;
     // already running outside Pilotlight (left running by an earlier Pilotlight): take it over, don't fail on its port
-    if !matches!(state.supervisor.status(name).state, ServiceState::Starting | ServiceState::Running | ServiceState::Stopping) {
+    if !matches!(
+        state.supervisor.status(name).state,
+        ServiceState::Starting | ServiceState::Running | ServiceState::Stopping
+    ) {
         if let Some((root, pids)) = find_unmanaged(&svc) {
             return state.supervisor.adopt(&svc, root, &pids);
         }
@@ -135,12 +201,18 @@ pub fn start_with_args(state: &AppState, name: &str, extra: &[String]) -> CmdRes
     let mut svc = state.service(name)?;
     check_root(state)?;
     guard::check(state.mode())?;
-    if !matches!(state.supervisor.status(name).state, ServiceState::Stopped | ServiceState::Crashed) {
+    if !matches!(
+        state.supervisor.status(name).state,
+        ServiceState::Stopped | ServiceState::Crashed
+    ) {
         return Err(CmdError::Busy(format!("{} is still running", svc.label)));
     }
     port_precheck(&svc)?;
     if svc.raw_args.is_some() {
-        return Err(CmdError::invalid(format!("{} does not take extra arguments", svc.label)));
+        return Err(CmdError::invalid(format!(
+            "{} does not take extra arguments",
+            svc.label
+        )));
     }
     svc.args.extend(extra.iter().cloned());
     state.supervisor.start(&svc)
@@ -172,8 +244,16 @@ pub fn restart(state: &AppState, name: &str) -> CmdResult<ServiceStatus> {
 
 fn result_of(name: &str, r: CmdResult<ServiceStatus>) -> ActionResult {
     match r {
-        Ok(_) => ActionResult { name: name.to_string(), ok: true, error: None },
-        Err(e) => ActionResult { name: name.to_string(), ok: false, error: Some(e) },
+        Ok(_) => ActionResult {
+            name: name.to_string(),
+            ok: true,
+            error: None,
+        },
+        Err(e) => ActionResult {
+            name: name.to_string(),
+            ok: false,
+            error: Some(e),
+        },
     }
 }
 
@@ -182,12 +262,26 @@ pub fn start_all(state: &AppState) -> ActionReport {
     let mut results = Vec::new();
     for e in state.entries().iter().filter(|e| e.info.enabled) {
         let name = &e.info.name;
-        let running = matches!(state.supervisor.status(name).state, ServiceState::Starting | ServiceState::Running);
-        results.push(if running { ActionResult { name: name.clone(), ok: true, error: None } } else { result_of(name, start(state, name)) });
+        let running = matches!(
+            state.supervisor.status(name).state,
+            ServiceState::Starting | ServiceState::Running
+        );
+        results.push(if running {
+            ActionResult {
+                name: name.clone(),
+                ok: true,
+                error: None,
+            }
+        } else {
+            result_of(name, start(state, name))
+        });
     }
     // site processes flagged "with Start all" (Vite, queue workers...) after the services
     for k in crate::ops::site_procs::with_start_all(state) {
-        let running = matches!(state.supervisor.status(&k).state, ServiceState::Starting | ServiceState::Running);
+        let running = matches!(
+            state.supervisor.status(&k).state,
+            ServiceState::Starting | ServiceState::Running
+        );
         if !running {
             results.push(result_of(&k, start(state, &k)));
         }
@@ -211,7 +305,11 @@ pub fn stop_all(state: &AppState) -> ActionReport {
     extra.extend(state.supervisor.statuses().into_iter().map(|s| s.name));
     extra.sort();
     extra.dedup();
-    for name in extra.into_iter().filter(|n| !entries.iter().any(|e| &e.info.name == n && e.resolved.is_some())) {
+    for name in extra.into_iter().filter(|n| {
+        !entries
+            .iter()
+            .any(|e| &e.info.name == n && e.resolved.is_some())
+    }) {
         let r = stop(state, &name);
         results.push(result_of(&name, r));
     }
@@ -237,9 +335,19 @@ pub fn stop_os_service(state: &AppState, name: &str) -> CmdResult<()> {
     let declared: Vec<u16> = state
         .entries()
         .iter()
-        .flat_map(|e| e.info.port.into_iter().chain(e.info.extra_ports.iter().copied()))
+        .flat_map(|e| {
+            e.info
+                .port
+                .into_iter()
+                .chain(e.info.extra_ports.iter().copied())
+        })
         .collect();
-    if !owns_declared_port(name, &declared, &ports::listeners(), &winsvc::service_pids()) {
+    if !owns_declared_port(
+        name,
+        &declared,
+        &ports::listeners(),
+        &winsvc::service_pids(),
+    ) {
         return Err(CmdError::invalid(format!("{name} does not currently hold a port used by a Pilotlight service; refusing to stop it")));
     }
     winsvc::stop_elevated(name, Duration::from_secs(15))
@@ -248,17 +356,26 @@ pub fn stop_os_service(state: &AppState, name: &str) -> CmdResult<()> {
 /// Selects an installed version folder of a stopped service (pilotlight.json, and laragon.ini in
 /// Laragon mode), reloads the manifests, and re-points the user PATH when the user put that
 /// service's tools on it (MySQL). Returns a note when PATH changed.
-pub fn set_service_version(state: &AppState, name: &str, folder: &str, edit_path: crate::ops::PathEditFn) -> CmdResult<crate::types::ServiceVersionReport> {
+pub fn set_service_version(
+    state: &AppState,
+    name: &str,
+    folder: &str,
+    edit_path: crate::ops::PathEditFn,
+) -> CmdResult<crate::types::ServiceVersionReport> {
     let entry = state
         .entries()
         .into_iter()
         .find(|e| e.info.name == name)
         .ok_or_else(|| CmdError::not_found(format!("unknown service: {name}")))?;
     if !entry.info.versions.iter().any(|v| v == folder) {
-        return Err(CmdError::invalid(format!("{folder} is not an installed version of {name}")));
+        return Err(CmdError::invalid(format!(
+            "{folder} is not an installed version of {name}"
+        )));
     }
     if !matches!(state.supervisor.status(name).state, ServiceState::Stopped) {
-        return Err(CmdError::invalid(format!("stop {name} before changing its version")));
+        return Err(CmdError::invalid(format!(
+            "stop {name} before changing its version"
+        )));
     }
     let root = state.root();
     {
@@ -273,7 +390,10 @@ pub fn set_service_version(state: &AppState, name: &str, folder: &str, edit_path
         }
     }
     if config::detect_mode(&root) == crate::types::Mode::Laragon {
-        let section = entry.resolved.as_ref().map_or(name, |r| r.laragon_section.as_str());
+        let section = entry
+            .resolved
+            .as_ref()
+            .map_or(name, |r| r.laragon_section.as_str());
         crate::compat::laragon::mirror_version(&root, section, folder, &state.paths.backups)
             .map_err(|e| CmdError::Io(format!("saved, but could not update laragon.ini: {e}")))?;
     }
@@ -285,7 +405,9 @@ pub fn set_service_version(state: &AppState, name: &str, folder: &str, edit_path
         .ok_or_else(|| CmdError::not_found(format!("unknown service: {name}")))?;
     let path = match name {
         "mysql" => crate::install::follow_path(state, crate::types::Tool::Mysql, edit_path),
-        "postgresql" => crate::install::follow_path(state, crate::types::Tool::Postgresql, edit_path),
+        "postgresql" => {
+            crate::install::follow_path(state, crate::types::Tool::Postgresql, edit_path)
+        }
         _ => None,
     };
     Ok(crate::types::ServiceVersionReport { service, path })
@@ -303,15 +425,33 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let state = AppState::new(paths, PilotlightJson { root: root.path().to_string_lossy().into_owned(), versions: Default::default(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() });
+        let state = AppState::new(
+            paths,
+            PilotlightJson {
+                root: root.path().to_string_lossy().into_owned(),
+                versions: Default::default(),
+                prefs: Default::default(),
+                sites_php: Default::default(),
+                site_procs: Default::default(),
+                hidden_actions: Default::default(),
+                schedules: Default::default(),
+                profiles: Default::default(),
+            },
+        );
 
         // not managed and unknown: still an error
         assert!(stop(&state, "ghost").is_err());
 
-        let svc = test_service(home.path(), "ghost", "C:\\Windows\\System32\\PING.EXE", &["-n", "30", "127.0.0.1"]);
+        let svc = test_service(
+            home.path(),
+            "ghost",
+            "C:\\Windows\\System32\\PING.EXE",
+            &["-n", "30", "127.0.0.1"],
+        );
         state.supervisor.start(&svc).unwrap();
         let t = std::time::Instant::now();
-        while state.supervisor.job_pids("ghost").is_empty() && t.elapsed() < Duration::from_secs(5) {
+        while state.supervisor.job_pids("ghost").is_empty() && t.elapsed() < Duration::from_secs(5)
+        {
             std::thread::sleep(Duration::from_millis(25));
         }
         assert!(!state.supervisor.job_pids("ghost").is_empty());
@@ -322,7 +462,11 @@ mod tests {
         // stop_all covers such leftovers too
         state.supervisor.start(&svc).unwrap();
         let report = stop_all(&state);
-        assert!(report.results.iter().any(|r| r.name == "ghost" && r.ok), "{:?}", report.results);
+        assert!(
+            report.results.iter().any(|r| r.name == "ghost" && r.ok),
+            "{:?}",
+            report.results
+        );
         assert!(state.supervisor.statuses().is_empty());
     }
 
@@ -338,15 +482,28 @@ mod tests {
         }
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
         crate::seed::seed_defaults(&paths).unwrap();
-        let state = AppState::new(paths, PilotlightJson { root: root.path().to_string_lossy().into_owned(), ..Default::default() });
-        let mysql_bin = |v: &str| crate::ops::win_path(&root.path().join("bin").join("mysql").join(v).join("bin"));
+        let state = AppState::new(
+            paths,
+            PilotlightJson {
+                root: root.path().to_string_lossy().into_owned(),
+                ..Default::default()
+            },
+        );
+        let mysql_bin = |v: &str| {
+            crate::ops::win_path(&root.path().join("bin").join("mysql").join(v).join("bin"))
+        };
 
         let path = RefCell::new(format!(r"C:\a;{};C:\b", mysql_bin("mysql-8.4.0-winx64")));
         let edit = |_: &std::path::Path, f: &dyn Fn(&str) -> String| {
             let before = path.borrow().clone();
             let after = f(&before);
             *path.borrow_mut() = after.clone();
-            Ok(crate::env::PathEditOutcome { changed: before != after, before, after, backup: None })
+            Ok(crate::env::PathEditOutcome {
+                changed: before != after,
+                before,
+                after,
+                backup: None,
+            })
         };
         let r = set_service_version(&state, "mysql", "mariadb-12.3.3-winx64", &edit).unwrap();
         assert_eq!(r.service.version.as_deref(), Some("mariadb-12.3.3-winx64"));
@@ -354,11 +511,21 @@ mod tests {
         assert_eq!(*path.borrow(), format!(r"C:\a;{want};C:\b"));
         assert_eq!(r.path, Some(format!("PATH now has {want}")));
         // switching to the version PATH already has: nothing to say
-        assert_eq!(set_service_version(&state, "mysql", "mariadb-12.3.3-winx64", &edit).unwrap().path, None);
+        assert_eq!(
+            set_service_version(&state, "mysql", "mariadb-12.3.3-winx64", &edit)
+                .unwrap()
+                .path,
+            None
+        );
 
         // MySQL never added to PATH: PATH is left alone
         *path.borrow_mut() = r"C:\a;C:\b".to_string();
-        assert_eq!(set_service_version(&state, "mysql", "mysql-8.4.0-winx64", &edit).unwrap().path, None);
+        assert_eq!(
+            set_service_version(&state, "mysql", "mysql-8.4.0-winx64", &edit)
+                .unwrap()
+                .path,
+            None
+        );
         assert_eq!(*path.borrow(), r"C:\a;C:\b");
     }
 
@@ -367,17 +534,34 @@ mod tests {
         let l = HashMap::from([(3306u16, 500u32)]);
         assert_eq!(find_conflict(&[80, 3306], &l), Some((3306, 500)));
         assert_eq!(find_conflict(&[80], &l), None);
-        let owner = ProcessRef { pid: 500, name: "mysqld.exe".into(), exe: None, service: Some("MySQL80".into()) };
+        let owner = ProcessRef {
+            pid: 500,
+            name: "mysqld.exe".into(),
+            exe: None,
+            service: Some("MySQL80".into()),
+        };
         let m = conflict_message("MySQL", 3306, &owner);
-        assert!(m.contains("mysqld.exe") && m.contains("PID 500") && m.contains("MySQL80") && m.contains("3306"), "{m}");
+        assert!(
+            m.contains("mysqld.exe")
+                && m.contains("PID 500")
+                && m.contains("MySQL80")
+                && m.contains("3306"),
+            "{m}"
+        );
     }
 
     #[test]
     fn os_service_stop_requires_a_declared_port_owner() {
         let l = HashMap::from([(3306u16, 500u32), (9999u16, 501u32)]);
-        let sp = HashMap::from([(500u32, "MySQL80".to_string()), (501u32, "Other".to_string())]);
+        let sp = HashMap::from([
+            (500u32, "MySQL80".to_string()),
+            (501u32, "Other".to_string()),
+        ]);
         assert!(owns_declared_port("MySQL80", &[80, 3306], &l, &sp));
-        assert!(!owns_declared_port("Other", &[80, 3306], &l, &sp), "port 9999 is not declared");
+        assert!(
+            !owns_declared_port("Other", &[80, 3306], &l, &sp),
+            "port 9999 is not declared"
+        );
         assert!(!owns_declared_port("Spooler", &[80, 3306], &l, &sp));
         assert!(!owns_declared_port("MySQL80", &[80], &l, &sp));
     }
@@ -385,7 +569,12 @@ mod tests {
     #[test]
     fn pick_tree_roots_at_the_topmost_match() {
         use crate::monitor::tree::ProcInfo;
-        let p = |pid, ppid| ProcInfo { pid, ppid, cpu: 0.0, mem: 0 };
+        let p = |pid, ppid| ProcInfo {
+            pid,
+            ppid,
+            cpu: 0.0,
+            mem: 0,
+        };
         // explorer(1) -> mysqld monitor(10) -> mysqld server(11) -> helper(12)
         let procs = [p(1, 0), p(10, 1), p(11, 10), p(12, 11), p(20, 1)];
         let (root, all) = pick_tree(&[11, 10], &procs).unwrap();

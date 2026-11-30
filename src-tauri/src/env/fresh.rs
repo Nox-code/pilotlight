@@ -5,7 +5,10 @@
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
 
-use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_NOEXPAND, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ};
+use windows_sys::Win32::System::Registry::{
+    RegGetValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_NOEXPAND, RRF_RT_REG_DWORD,
+    RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
+};
 
 use crate::util::win::wide;
 
@@ -36,7 +39,17 @@ pub fn reg_string(hive: Hive, sub: &str, name: &str) -> Option<String> {
     let flags = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND;
     let mut size: u32 = 0;
     // SAFETY: sizing call with a null buffer.
-    let rc = unsafe { RegGetValueW(root, sub.as_ptr(), name.as_ptr(), flags, null_mut(), null_mut(), &mut size) };
+    let rc = unsafe {
+        RegGetValueW(
+            root,
+            sub.as_ptr(),
+            name.as_ptr(),
+            flags,
+            null_mut(),
+            null_mut(),
+            &mut size,
+        )
+    };
     if rc != 0 {
         return None;
     }
@@ -44,7 +57,17 @@ pub fn reg_string(hive: Hive, sub: &str, name: &str) -> Option<String> {
         let mut buf: Vec<u16> = vec![0; (size as usize).div_ceil(2) + 2];
         let mut cap = (buf.len() * 2) as u32;
         // SAFETY: `buf` has `cap` bytes.
-        let rc = unsafe { RegGetValueW(root, sub.as_ptr(), name.as_ptr(), flags, null_mut(), buf.as_mut_ptr() as *mut _, &mut cap) };
+        let rc = unsafe {
+            RegGetValueW(
+                root,
+                sub.as_ptr(),
+                name.as_ptr(),
+                flags,
+                null_mut(),
+                buf.as_mut_ptr() as *mut _,
+                &mut cap,
+            )
+        };
         if rc == 234 {
             size = cap; // ERROR_MORE_DATA: the value grew, retry
             continue;
@@ -69,7 +92,17 @@ pub fn reg_dword(hive: Hive, sub: &str, name: &str) -> Option<u32> {
     let mut v: u32 = 0;
     let mut size = 4u32;
     // SAFETY: `v` is 4 bytes.
-    let rc = unsafe { RegGetValueW(root, sub.as_ptr(), name.as_ptr(), RRF_RT_REG_DWORD, null_mut(), &mut v as *mut u32 as *mut _, &mut size) };
+    let rc = unsafe {
+        RegGetValueW(
+            root,
+            sub.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_DWORD,
+            null_mut(),
+            &mut v as *mut u32 as *mut _,
+            &mut size,
+        )
+    };
     (rc == 0).then_some(v)
 }
 
@@ -109,7 +142,13 @@ pub fn var(name: &str) -> Option<String> {
     let raw = reg_string(Hive::User, USER_ENV, name)
         .or_else(|| reg_string(Hive::Machine, MACHINE_ENV, name))
         .or_else(|| std::env::var(name).ok())?;
-    Some(expand(&raw, &|n| if n.eq_ignore_ascii_case(name) { None } else { shallow_var(n) }))
+    Some(expand(&raw, &|n| {
+        if n.eq_ignore_ascii_case(name) {
+            None
+        } else {
+            shallow_var(n)
+        }
+    }))
 }
 
 /// One level only (no recursion), for expanding references inside other values.
@@ -128,13 +167,22 @@ pub fn path() -> String {
     if machine.is_none() && user.is_none() {
         return std::env::var("PATH").unwrap_or_default();
     }
-    let joined = [machine, user].into_iter().flatten().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(";");
+    let joined = [machine, user]
+        .into_iter()
+        .flatten()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(";");
     expand(&joined, &|n| shallow_var(n))
 }
 
 /// First `exe` found on a `;`-separated PATH value (pure apart from `is_file`).
 pub fn find_in(path: &str, exe: &str, is_file: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
-    path.split(';').map(str::trim).filter(|d| !d.is_empty()).map(|d| Path::new(d.trim_matches('"')).join(exe)).find(|p| is_file(p))
+    path.split(';')
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+        .map(|d| Path::new(d.trim_matches('"')).join(exe))
+        .find(|p| is_file(p))
 }
 
 /// First `exe` on the fresh PATH.
@@ -153,7 +201,10 @@ mod tests {
             "NVM_SYMLINK" => Some("C:\\nvm4w\\nodejs".to_string()),
             _ => None,
         };
-        assert_eq!(expand("%USERPROFILE%\\bin;%NVM_SYMLINK%", &look), "C:\\Users\\me\\bin;C:\\nvm4w\\nodejs");
+        assert_eq!(
+            expand("%USERPROFILE%\\bin;%NVM_SYMLINK%", &look),
+            "C:\\Users\\me\\bin;C:\\nvm4w\\nodejs"
+        );
         assert_eq!(expand("%NOPE%\\x", &look), "%NOPE%\\x");
         assert_eq!(expand("100% sure", &look), "100% sure");
         assert_eq!(expand("a%%b", &look), "a%%b");
@@ -163,7 +214,9 @@ mod tests {
     #[test]
     fn finds_first_match_in_order() {
         let p = "C:\\a; ;\"C:\\b\";C:\\c";
-        let hit = find_in(p, "node.exe", &|f| f.starts_with("C:\\b") || f.starts_with("C:\\c"));
+        let hit = find_in(p, "node.exe", &|f| {
+            f.starts_with("C:\\b") || f.starts_with("C:\\c")
+        });
         assert_eq!(hit, Some(PathBuf::from("C:\\b\\node.exe")));
         assert_eq!(find_in(p, "node.exe", &|_| false), None);
     }

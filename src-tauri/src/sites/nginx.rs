@@ -36,10 +36,27 @@ fn php_location(fastcgi: &str) -> String {
     )
 }
 
-fn server(listen: &str, names: &str, doc_root: &str, front_controller: bool, ssl: Option<(&Path, &Path)>, fastcgi: &str) -> String {
-    let fallback = if front_controller { "/index.php?$query_string" } else { "=404" };
+fn server(
+    listen: &str,
+    names: &str,
+    doc_root: &str,
+    front_controller: bool,
+    ssl: Option<(&Path, &Path)>,
+    fastcgi: &str,
+) -> String {
+    let fallback = if front_controller {
+        "/index.php?$query_string"
+    } else {
+        "=404"
+    };
     let ssl_lines = ssl
-        .map(|(c, k)| format!("    ssl_certificate \"{}\";\r\n    ssl_certificate_key \"{}\";\r\n", fwd(c), fwd(k)))
+        .map(|(c, k)| {
+            format!(
+                "    ssl_certificate \"{}\";\r\n    ssl_certificate_key \"{}\";\r\n",
+                fwd(c),
+                fwd(k)
+            )
+        })
         .unwrap_or_default();
     format!(
         "server {{\r\n    listen {listen};\r\n    server_name {names};\r\n    root \"{doc_root}\";\r\n    index index.php index.html index.htm;\r\n    charset utf-8;\r\n    client_max_body_size 128m;\r\n{ssl_lines}\r\n    location / {{\r\n        try_files $uri $uri/ {fallback};\r\n    }}\r\n\r\n{}\r\n    location ~ /\\.(?!well-known) {{\r\n        deny all;\r\n    }}\r\n}}\r\n",
@@ -50,7 +67,13 @@ fn server(listen: &str, names: &str, doc_root: &str, front_controller: bool, ssl
 /// One site (pure): `http://<domain>` and its subdomains, with a Laravel-style front
 /// controller fallback; plus a 443 block when `ssl` (certificate, key) is given. PHP goes to
 /// the `fastcgi` upstream.
-pub fn render_site(domain: &str, doc_root: &Path, port: u16, ssl: Option<(&Path, &Path)>, fastcgi: &str) -> String {
+pub fn render_site(
+    domain: &str,
+    doc_root: &Path,
+    port: u16,
+    ssl: Option<(&Path, &Path)>,
+    fastcgi: &str,
+) -> String {
     let names = format!("{domain} *.{domain}");
     let root = fwd(doc_root);
     let mut out = format!("{MARKER}\r\n\r\n");
@@ -64,14 +87,38 @@ pub fn render_site(domain: &str, doc_root: &Path, port: u16, ssl: Option<(&Path,
 
 /// A tool Pilotlight serves for this PC only, such as Adminer (pure): local addresses only.
 pub fn render_tool(domain: &str, doc_root: &Path, port: u16) -> String {
-    let block = server(&port.to_string(), domain, &fwd(doc_root), false, None, MAIN_UPSTREAM);
+    let block = server(
+        &port.to_string(),
+        domain,
+        &fwd(doc_root),
+        false,
+        None,
+        MAIN_UPSTREAM,
+    );
     let local = "    allow 127.0.0.1;\r\n    allow ::1;\r\n    deny all;\r\n";
-    format!("{MARKER}\r\n\r\n{}", block.replacen("    charset utf-8;\r\n", &format!("    charset utf-8;\r\n{local}"), 1))
+    format!(
+        "{MARKER}\r\n\r\n{}",
+        block.replacen(
+            "    charset utf-8;\r\n",
+            &format!("    charset utf-8;\r\n{local}"),
+            1
+        )
+    )
 }
 
 /// The catch-all: unknown names and http://localhost serve the sites folder itself (pure).
 pub fn render_default(www: &Path, port: u16) -> String {
-    format!("{MARKER}\r\n\r\n{}", server(&format!("{port} default_server"), "localhost _", &fwd(www), false, None, MAIN_UPSTREAM))
+    format!(
+        "{MARKER}\r\n\r\n{}",
+        server(
+            &format!("{port} default_server"),
+            "localhost _",
+            &fwd(www),
+            false,
+            None,
+            MAIN_UPSTREAM
+        )
+    )
 }
 
 /// Everything Pilotlight's Nginx folder should hold (file name -> content). `pinned_of` gives the
@@ -92,12 +139,21 @@ pub fn desired(
     } else {
         upstreams
     };
-    let mut out = vec![(DEFAULT_FILE.to_string(), render_default(www, port)), (UPSTREAM_FILE.to_string(), php_pool::render_upstreams(MARKER, upstreams))];
+    let mut out = vec![
+        (DEFAULT_FILE.to_string(), render_default(www, port)),
+        (
+            UPSTREAM_FILE.to_string(),
+            php_pool::render_upstreams(MARKER, upstreams),
+        ),
+    ];
     for s in sites {
         let ssl = ssl_of(s);
         let r = ssl.as_ref().map(|(c, k)| (c.as_path(), k.as_path()));
         let fastcgi = php_pool::upstream_for(upstreams, pinned_of(s).as_deref());
-        out.push((super::vhost_file_name(&s.domain), render_site(&s.domain, &s.doc_root, port, r, fastcgi)));
+        out.push((
+            super::vhost_file_name(&s.domain),
+            render_site(&s.domain, &s.doc_root, port, r, fastcgi),
+        ));
     }
     out
 }
@@ -131,7 +187,10 @@ pub fn includes(conf: &str, glob: &str) -> bool {
     let want = crate::util::paths::norm(glob);
     conf.lines().map(code_part).any(|l| {
         let t = l.trim().trim_end_matches(';').trim();
-        t.strip_prefix("include").is_some_and(|rest| rest.starts_with(char::is_whitespace) && crate::util::paths::norm(rest.trim().trim_matches(['"', '\''])) == want)
+        t.strip_prefix("include").is_some_and(|rest| {
+            rest.starts_with(char::is_whitespace)
+                && crate::util::paths::norm(rest.trim().trim_matches(['"', '\''])) == want
+        })
     })
 }
 
@@ -194,25 +253,52 @@ mod tests {
         let glob = "C:/pilotlight/etc/pilotlight/nginx/*.conf";
         let out = add_include(STOCK, glob).unwrap();
         assert!(out.ends_with("    }\r\n    # Added by Pilotlight: its Sites page writes server blocks here\r\n    include \"C:/pilotlight/etc/pilotlight/nginx/*.conf\";\r\n}\r\n"), "{out}");
-        assert!(includes(&out, "c:\\PILOTLIGHT\\etc\\pilotlight\\nginx\\*.conf"));
+        assert!(includes(
+            &out,
+            "c:\\PILOTLIGHT\\etc\\pilotlight\\nginx\\*.conf"
+        ));
         assert_eq!(add_include(&out, glob).unwrap(), out, "idempotent");
-        assert!(!includes("# include \"C:/pilotlight/etc/pilotlight/nginx/*.conf\";", glob), "commented out does not count");
+        assert!(
+            !includes(
+                "# include \"C:/pilotlight/etc/pilotlight/nginx/*.conf\";",
+                glob
+            ),
+            "commented out does not count"
+        );
         assert_eq!(add_include("events {}\n", glob), None);
     }
 
     #[test]
     fn server_blocks() {
-        let s = render_site("blog.test", Path::new("C:\\www\\blog\\public"), 80, None, MAIN_UPSTREAM);
+        let s = render_site(
+            "blog.test",
+            Path::new("C:\\www\\blog\\public"),
+            80,
+            None,
+            MAIN_UPSTREAM,
+        );
         assert!(s.starts_with(MARKER));
         assert!(s.contains("listen 80;\r\n    server_name blog.test *.blog.test;\r\n    root \"C:/www/blog/public\";"));
         assert!(s.contains("try_files $uri $uri/ /index.php?$query_string;"));
         assert!(s.contains("fastcgi_pass pilotlight_php;"));
         assert!(!s.contains("443"));
-        let tls = render_site("blog.test", Path::new("C:\\www\\blog"), 8080, Some((Path::new("C:\\c\\blog.crt"), Path::new("C:\\c\\blog.key"))), "pilotlight_php_x");
+        let tls = render_site(
+            "blog.test",
+            Path::new("C:\\www\\blog"),
+            8080,
+            Some((Path::new("C:\\c\\blog.crt"), Path::new("C:\\c\\blog.key"))),
+            "pilotlight_php_x",
+        );
         assert!(tls.contains("fastcgi_pass pilotlight_php_x;"));
-        assert!(tls.contains("listen 8080;") && tls.contains("listen 443 ssl;") && tls.contains("ssl_certificate \"C:/c/blog.crt\";"));
+        assert!(
+            tls.contains("listen 8080;")
+                && tls.contains("listen 443 ssl;")
+                && tls.contains("ssl_certificate \"C:/c/blog.crt\";")
+        );
         let d = render_default(Path::new("C:\\www"), 80);
-        assert!(d.contains("listen 80 default_server;") && d.contains("try_files $uri $uri/ =404;"));
+        assert!(
+            d.contains("listen 80 default_server;") && d.contains("try_files $uri $uri/ =404;")
+        );
         let main = render_main_config(Path::new("C:\\pilotlight"));
         assert!(includes(&main, &include_glob(Path::new("C:\\pilotlight"))));
         assert!(!main.contains("server {"));
@@ -220,17 +306,29 @@ mod tests {
 
     #[test]
     fn pinned_sites_use_their_upstream() {
-        let f = |n: &str| crate::sites::Found { name: n.into(), domain: format!("{n}.test"), path: PathBuf::from(format!("C:/www/{n}")), doc_root: PathBuf::from(format!("C:/www/{n}")), laravel: false };
+        let f = |n: &str| crate::sites::Found {
+            name: n.into(),
+            domain: format!("{n}.test"),
+            path: PathBuf::from(format!("C:/www/{n}")),
+            doc_root: PathBuf::from(format!("C:/www/{n}")),
+            laravel: false,
+        };
         let sites = [f("old"), f("new")];
         let ups = php_pool::plan(9001, 2, "php-8.4", &["php-8.3".into()]);
         let pinned = |s: &crate::sites::Found| (s.name == "old").then(|| "php-8.3".to_string());
         let want = desired(&sites, Path::new("C:/www"), 80, &|_| None, &ups, &pinned);
-        let get = |name: &str| want.iter().find(|(n, _)| n.contains(name)).map(|(_, c)| c.clone()).unwrap();
+        let get = |name: &str| {
+            want.iter()
+                .find(|(n, _)| n.contains(name))
+                .map(|(_, c)| c.clone())
+                .unwrap()
+        };
         assert!(get("old.test").contains("fastcgi_pass pilotlight_php_php_8_3;"));
         assert!(get("new.test").contains("fastcgi_pass pilotlight_php;"));
         assert!(get(UPSTREAM_FILE).contains("upstream pilotlight_php_php_8_3 {"));
         // no PHP yet: the main upstream still exists, so Nginx loads its config
         let bare = desired(&sites, Path::new("C:/www"), 80, &|_| None, &[], &|_| None);
-        assert!(bare.iter().any(|(n, c)| n == UPSTREAM_FILE && c.contains("upstream pilotlight_php {\r\n    server 127.0.0.1:9001 max_fails=0;")));
+        assert!(bare.iter().any(|(n, c)| n == UPSTREAM_FILE
+            && c.contains("upstream pilotlight_php {\r\n    server 127.0.0.1:9001 max_fails=0;")));
     }
 }

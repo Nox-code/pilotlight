@@ -11,8 +11,8 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 
 use rcgen::{
-    BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, GeneralSubtree, IsCa, Issuer, KeyPair,
-    KeyUsagePurpose, NameConstraints, SanType,
+    BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose,
+    GeneralSubtree, IsCa, Issuer, KeyPair, KeyUsagePurpose, NameConstraints, SanType,
 };
 
 use crate::error::CmdError;
@@ -49,35 +49,61 @@ pub fn civil(secs: u64) -> (i32, u8, u8) {
 }
 
 fn today() -> (i32, u8, u8) {
-    civil(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0))
+    civil(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+    )
 }
 
 /// The CA for `tld`, created on first use. A CA made for another TLD is replaced (its name
 /// constraint would reject the new domains); the caller then has to trust the new one.
 pub fn ensure_ca(home: &Path, tld: &str) -> Result<Ca, CmdError> {
     let dir = certs_dir(home);
-    let (crt, key, meta) = (dir.join("pilotlight-ca.crt"), dir.join("pilotlight-ca.key"), dir.join("pilotlight-ca.txt"));
+    let (crt, key, meta) = (
+        dir.join("pilotlight-ca.crt"),
+        dir.join("pilotlight-ca.key"),
+        dir.join("pilotlight-ca.txt"),
+    );
     if let Ok(m) = std::fs::read_to_string(&meta) {
         let mut lines = m.lines();
         if let (Some(t), Some(name)) = (lines.next(), lines.next()) {
             if t == tld && crt.is_file() && key.is_file() {
-                return Ok(Ca { crt, key, name: name.to_string() });
+                return Ok(Ca {
+                    crt,
+                    key,
+                    name: name.to_string(),
+                });
             }
         }
     }
     std::fs::create_dir_all(&dir)?;
     let (y, m, d) = today();
     let host = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "this PC".into());
-    let name = format!("Pilotlight local CA for .{tld} on {host} ({y}-{m:02}-{d:02} {})", std::process::id());
+    let name = format!(
+        "Pilotlight local CA for .{tld} on {host} ({y}-{m:02}-{d:02} {})",
+        std::process::id()
+    );
     let mut params = CertificateParams::new(Vec::<String>::new()).map_err(err)?;
     let mut dn = DistinguishedName::new();
     dn.push(DnType::CommonName, name.clone());
-    dn.push(DnType::OrganizationName, "Pilotlight (local development only)");
+    dn.push(
+        DnType::OrganizationName,
+        "Pilotlight (local development only)",
+    );
     params.distinguished_name = dn;
     params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
-    params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign, KeyUsagePurpose::DigitalSignature];
+    params.key_usages = vec![
+        KeyUsagePurpose::KeyCertSign,
+        KeyUsagePurpose::CrlSign,
+        KeyUsagePurpose::DigitalSignature,
+    ];
     params.name_constraints = Some(NameConstraints {
-        permitted_subtrees: vec![GeneralSubtree::DnsName(tld.to_string()), GeneralSubtree::DnsName("localhost".into())],
+        permitted_subtrees: vec![
+            GeneralSubtree::DnsName(tld.to_string()),
+            GeneralSubtree::DnsName("localhost".into()),
+        ],
         excluded_subtrees: Vec::new(),
     });
     params.not_before = rcgen::date_time_ymd(y, m, d);
@@ -94,21 +120,30 @@ fn ca_folder(ca: &Ca) -> Result<PathBuf, CmdError> {
     let pem = std::fs::read(&ca.crt)?;
     let mut h = std::collections::hash_map::DefaultHasher::new();
     pem.hash(&mut h);
-    Ok(ca.crt.parent().unwrap_or(Path::new(".")).join(format!("sites-{:016x}", h.finish())))
+    Ok(ca
+        .crt
+        .parent()
+        .unwrap_or(Path::new("."))
+        .join(format!("sites-{:016x}", h.finish())))
 }
 
 /// `(crt, key)` for `domain` (also valid for `*.domain`), signed by `ca`, created when missing.
 /// Valid 825 days from the day it is made.
 pub fn site_cert(ca: &Ca, domain: &str) -> Result<(PathBuf, PathBuf), CmdError> {
     let dir = ca_folder(ca)?;
-    let (crt, key) = (dir.join(format!("{domain}.crt")), dir.join(format!("{domain}.key")));
+    let (crt, key) = (
+        dir.join(format!("{domain}.crt")),
+        dir.join(format!("{domain}.key")),
+    );
     if crt.is_file() && key.is_file() {
         return Ok((crt, key));
     }
     std::fs::create_dir_all(&dir)?;
     let ca_key = KeyPair::from_pem(&std::fs::read_to_string(&ca.key)?).map_err(err)?;
-    let issuer = Issuer::from_ca_cert_pem(&std::fs::read_to_string(&ca.crt)?, &ca_key).map_err(err)?;
-    let mut params = CertificateParams::new(vec![domain.to_string(), format!("*.{domain}")]).map_err(err)?;
+    let issuer =
+        Issuer::from_ca_cert_pem(&std::fs::read_to_string(&ca.crt)?, &ca_key).map_err(err)?;
+    let mut params =
+        CertificateParams::new(vec![domain.to_string(), format!("*.{domain}")]).map_err(err)?;
     params.subject_alt_names = vec![
         SanType::DnsName(domain.try_into().map_err(err)?),
         SanType::DnsName(format!("*.{domain}").as_str().try_into().map_err(err)?),
@@ -116,12 +151,19 @@ pub fn site_cert(ca: &Ca, domain: &str) -> Result<(PathBuf, PathBuf), CmdError> 
     let mut dn = DistinguishedName::new();
     dn.push(DnType::CommonName, domain);
     params.distinguished_name = dn;
-    params.key_usages = vec![KeyUsagePurpose::DigitalSignature, KeyUsagePurpose::KeyEncipherment];
+    params.key_usages = vec![
+        KeyUsagePurpose::DigitalSignature,
+        KeyUsagePurpose::KeyEncipherment,
+    ];
     params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
     let (y, m, d) = today();
     params.not_before = rcgen::date_time_ymd(y, m, d);
     let end = std::time::SystemTime::now() + std::time::Duration::from_secs(825 * 86_400);
-    let (ey, em, ed) = civil(end.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0));
+    let (ey, em, ed) = civil(
+        end.duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+    );
     params.not_after = rcgen::date_time_ymd(ey, em, ed);
     let kp = KeyPair::generate().map_err(err)?;
     let cert = params.signed_by(&kp, &issuer).map_err(err)?;
@@ -156,7 +198,9 @@ pub fn trust(ca: &Ca) -> Result<(), CmdError> {
     if certutil(&["-user", "-addstore", "Root", &path])? && is_trusted(ca) {
         Ok(())
     } else {
-        Err(CmdError::Cancelled("the certificate was not added (the Windows prompt was declined)".into()))
+        Err(CmdError::Cancelled(
+            "the certificate was not added (the Windows prompt was declined)".into(),
+        ))
     }
 }
 
@@ -199,10 +243,24 @@ mod tests {
         let ca_der = pem::parse(&pem).unwrap();
         let (_, ca_parsed) = x509_parser::parse_x509_certificate(ca_der.contents()).unwrap();
         assert_eq!(parsed.issuer(), ca_parsed.subject());
-        assert!(parsed.verify_signature(Some(ca_parsed.public_key())).is_ok(), "not signed by the CA");
-        let sans = parsed.subject_alternative_name().unwrap().unwrap().value.general_names.len();
+        assert!(
+            parsed
+                .verify_signature(Some(ca_parsed.public_key()))
+                .is_ok(),
+            "not signed by the CA"
+        );
+        let sans = parsed
+            .subject_alternative_name()
+            .unwrap()
+            .unwrap()
+            .value
+            .general_names
+            .len();
         assert_eq!(sans, 2);
-        assert!(ca_parsed.name_constraints().unwrap().is_some(), "CA must be name-constrained");
+        assert!(
+            ca_parsed.name_constraints().unwrap().is_some(),
+            "CA must be name-constrained"
+        );
 
         let other = ensure_ca(home.path(), "localhost").unwrap();
         assert_ne!(other.name, ca.name, "a new TLD gets a new CA");

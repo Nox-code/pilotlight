@@ -85,7 +85,10 @@ pub fn history_path(dir: &Path, id: &str) -> PathBuf {
 }
 
 fn load_history(dir: &Path, id: &str) -> VecDeque<RunRecord> {
-    std::fs::read_to_string(history_path(dir, id)).ok().and_then(|t| serde_json::from_str::<VecDeque<RunRecord>>(&t).ok()).unwrap_or_default()
+    std::fs::read_to_string(history_path(dir, id))
+        .ok()
+        .and_then(|t| serde_json::from_str::<VecDeque<RunRecord>>(&t).ok())
+        .unwrap_or_default()
 }
 
 pub struct Scheduler {
@@ -103,7 +106,11 @@ impl Default for Scheduler {
 
 impl Scheduler {
     pub fn new(started_ms: i64) -> Self {
-        Self { slots: Mutex::new(HashMap::new()), started: started_ms, stopping: AtomicBool::new(false) }
+        Self {
+            slots: Mutex::new(HashMap::new()),
+            started: started_ms,
+            stopping: AtomicBool::new(false),
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, HashMap<String, Slot>> {
@@ -113,15 +120,27 @@ impl Scheduler {
     fn slot<'a>(map: &'a mut HashMap<String, Slot>, dir: &Path, id: &str) -> &'a mut Slot {
         map.entry(id.to_string()).or_insert_with(|| {
             let history = load_history(dir, id);
-            let failing = history.back().is_some_and(|r| !r.ok() && r.outcome != "cancelled");
-            Slot { history, failing, ..Default::default() }
+            let failing = history
+                .back()
+                .is_some_and(|r| !r.ok() && r.outcome != "cancelled");
+            Slot {
+                history,
+                failing,
+                ..Default::default()
+            }
         })
     }
 
     /// The runs due at `now_ms`, marked running. Works out each schedule's next run, skips a
     /// run when the previous one is still going, and never replays a backlog: a run found more
     /// than [`GRACE_MS`] late is missed (or, with `catch_up`, run once).
-    pub fn plan(&self, defs: &[ScheduleDef], now_ms: i64, zone: &dyn Zone, dir: &Path) -> Vec<Start> {
+    pub fn plan(
+        &self,
+        defs: &[ScheduleDef],
+        now_ms: i64,
+        zone: &dyn Zone,
+        dir: &Path,
+    ) -> Vec<Start> {
         let mut map = self.lock();
         let mut starts = Vec::new();
         for def in defs {
@@ -133,7 +152,8 @@ impl Scheduler {
                 // Pilotlight was closed when a run was due: run once soon, if asked to
                 if def.catch_up && !def.paused {
                     if let Some(last) = slot.history.back() {
-                        let missed = next_run(&def.when, last.started.div_euclid(1000), zone).is_some_and(|n| n * 1000 + GRACE_MS < now_ms);
+                        let missed = next_run(&def.when, last.started.div_euclid(1000), zone)
+                            .is_some_and(|n| n * 1000 + GRACE_MS < now_ms);
                         if missed {
                             slot.next_due = Some(now_ms.max(self.started + CATCH_UP_DELAY_MS));
                             slot.catch_up = true;
@@ -150,12 +170,21 @@ impl Scheduler {
                 continue;
             }
             let now_s = now_ms.div_euclid(1000);
-            let Some(due) = slot.next_due.or_else(|| next_run(&def.when, now_s, zone).map(|s| s * 1000)) else { continue };
+            let Some(due) = slot
+                .next_due
+                .or_else(|| next_run(&def.when, now_s, zone).map(|s| s * 1000))
+            else {
+                continue;
+            };
             slot.next_due = Some(due);
             if now_ms < due {
                 continue;
             }
-            let mut trigger = if slot.catch_up { Trigger::CatchUp } else { Trigger::Schedule };
+            let mut trigger = if slot.catch_up {
+                Trigger::CatchUp
+            } else {
+                Trigger::Schedule
+            };
             slot.catch_up = false;
             slot.next_due = next_run(&def.when, now_s, zone).map(|s| s * 1000);
             if trigger == Trigger::Schedule && now_ms - due > GRACE_MS {
@@ -170,10 +199,19 @@ impl Scheduler {
             }
             let cancel = Arc::new(AtomicBool::new(false));
             slot.running = Some((now_ms, cancel.clone()));
-            starts.push(Start { def: def.clone(), trigger, cancel, started: now_ms });
+            starts.push(Start {
+                def: def.clone(),
+                trigger,
+                cancel,
+                started: now_ms,
+            });
         }
         // schedules deleted from pilotlight.json by hand: stop their runs
-        let gone: Vec<String> = map.keys().filter(|id| !defs.iter().any(|d| &d.id == *id)).cloned().collect();
+        let gone: Vec<String> = map
+            .keys()
+            .filter(|id| !defs.iter().any(|d| &d.id == *id))
+            .cloned()
+            .collect();
         for id in gone {
             if let Some((_, c)) = map.get(&id).and_then(|s| s.running.as_ref()) {
                 c.store(true, Ordering::SeqCst);
@@ -192,7 +230,12 @@ impl Scheduler {
         }
         let cancel = Arc::new(AtomicBool::new(false));
         slot.running = Some((now_ms, cancel.clone()));
-        Ok(Start { def: def.clone(), trigger: Trigger::Manual, cancel, started: now_ms })
+        Ok(Start {
+            def: def.clone(),
+            trigger: Trigger::Manual,
+            cancel,
+            started: now_ms,
+        })
     }
 
     /// Records a finished run. `Some(failing)` when the schedule went from working to failing
@@ -235,13 +278,24 @@ impl Scheduler {
     pub fn snapshot(&self, dir: &Path, id: &str) -> Snapshot {
         let mut map = self.lock();
         let s = Self::slot(&mut map, dir, id);
-        Snapshot { next_due: s.next_due, running_since: s.running.as_ref().map(|r| r.0), last: s.history.back().cloned(), failing: s.failing, skipped: s.skipped }
+        Snapshot {
+            next_due: s.next_due,
+            running_since: s.running.as_ref().map(|r| r.0),
+            last: s.history.back().cloned(),
+            failing: s.failing,
+            skipped: s.skipped,
+        }
     }
 
     /// Newest first.
     pub fn history(&self, dir: &Path, id: &str) -> Vec<RunRecord> {
         let mut map = self.lock();
-        Self::slot(&mut map, dir, id).history.iter().rev().cloned().collect()
+        Self::slot(&mut map, dir, id)
+            .history
+            .iter()
+            .rev()
+            .cloned()
+            .collect()
     }
 
     /// Writes the histories that changed.
@@ -262,7 +316,9 @@ impl Scheduler {
         let _ = std::fs::create_dir_all(dir);
         for (id, h) in dirty {
             if let Ok(text) = serde_json::to_string(&h) {
-                if let Err(e) = crate::util::fs::write_atomic(&history_path(dir, &id), text.as_bytes()) {
+                if let Err(e) =
+                    crate::util::fs::write_atomic(&history_path(dir, &id), text.as_bytes())
+                {
                     eprintln!("pilotlight: cannot save the history of schedule {id}: {e}");
                 }
             }
@@ -288,7 +344,16 @@ impl Scheduler {
 // ---- running one -------------------------------------------------------------------------------
 
 /// Words that mark an error line in command output.
-const ERROR_WORDS: &[&str] = &["error", "exception", "fatal", "failed", "not recognized", "denied", "cannot", "could not"];
+const ERROR_WORDS: &[&str] = &[
+    "error",
+    "exception",
+    "fatal",
+    "failed",
+    "not recognized",
+    "denied",
+    "cannot",
+    "could not",
+];
 
 /// Picks the line that explains a failure: the first one that looks like an error, else the
 /// last line, else the exit code (pure).
@@ -315,10 +380,12 @@ impl ErrorPick {
     }
 
     pub fn pick(self, code: Option<i32>) -> String {
-        self.first_error.or(self.last).unwrap_or_else(|| match code {
-            Some(c) => format!("exit code {c}"),
-            None => "it stopped without an exit code".into(),
-        })
+        self.first_error
+            .or(self.last)
+            .unwrap_or_else(|| match code {
+                Some(c) => format!("exit code {c}"),
+                None => "it stopped without an exit code".into(),
+            })
     }
 }
 
@@ -372,7 +439,11 @@ impl Log {
             let _ = std::fs::remove_file(&old);
             let _ = std::fs::rename(path, &old);
         }
-        Log(std::fs::OpenOptions::new().create(true).append(true).open(path).ok())
+        Log(std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .ok())
     }
 
     fn line(&mut self, text: &str) {
@@ -394,20 +465,42 @@ pub fn format_millis(ms: u64) -> String {
 
 type Outcome = (&'static str, Option<i32>, Option<String>);
 
-fn run_command(state: &AppState, def: &ScheduleDef, command: &str, cancel: &AtomicBool, timeout: Duration, log: &mut Log) -> Outcome {
+fn run_command(
+    state: &AppState,
+    def: &ScheduleDef,
+    command: &str,
+    cancel: &AtomicBool,
+    timeout: Duration,
+    log: &mut Log,
+) -> Outcome {
     let cwd = match &def.site {
-        Some(site) => match crate::ops::sites::found(state).into_iter().find(|s| &s.name == site) {
+        Some(site) => match crate::ops::sites::found(state)
+            .into_iter()
+            .find(|s| &s.name == site)
+        {
             Some(f) => f.path,
-            None => return ("failed", None, Some(format!("the site {site} no longer exists"))),
+            None => {
+                return (
+                    "failed",
+                    None,
+                    Some(format!("the site {site} no longer exists")),
+                )
+            }
         },
         None => state.root(),
     };
     if !cwd.is_dir() {
-        return ("failed", None, Some(format!("the folder {} does not exist", cwd.display())));
+        return (
+            "failed",
+            None,
+            Some(format!("the folder {} does not exist", cwd.display())),
+        );
     }
     let (path, _) = crate::ops::sites::stack_path(state, &cwd);
     let mut c = std::process::Command::new(crate::util::win::system_dir().join("cmd.exe"));
-    c.raw_arg(format!("/d /s /c \"{command}\"")).current_dir(&cwd).env("PATH", path);
+    c.raw_arg(format!("/d /s /c \"{command}\""))
+        .current_dir(&cwd)
+        .env("PATH", path);
     let mut pick = ErrorPick::default();
     match crate::util::stream::run(&mut c, timeout, cancel, &mut |l| {
         let l = strip_ansi(&l);
@@ -415,20 +508,44 @@ fn run_command(state: &AppState, def: &ScheduleDef, command: &str, cancel: &Atom
         pick.see(&l);
     }) {
         Err(e) => ("failed", None, Some(format!("could not start it: {e}"))),
-        Ok(o) if o.cancelled => ("cancelled", o.code, Some("stopped before it finished".into())),
-        Ok(o) if o.timed_out => ("timeout", None, Some(format!("still running after {} s, so it was stopped", timeout.as_secs()))),
+        Ok(o) if o.cancelled => (
+            "cancelled",
+            o.code,
+            Some("stopped before it finished".into()),
+        ),
+        Ok(o) if o.timed_out => (
+            "timeout",
+            None,
+            Some(format!(
+                "still running after {} s, so it was stopped",
+                timeout.as_secs()
+            )),
+        ),
         Ok(o) if o.success() => ("ok", o.code, None),
         Ok(o) => ("failed", o.code, Some(pick.pick(o.code))),
     }
 }
 
-fn run_action(state: &AppState, def: &ScheduleDef, action: &str, inputs: &std::collections::BTreeMap<String, String>, start: &Start, timeout: Duration, log: &mut Log) -> Outcome {
+fn run_action(
+    state: &AppState,
+    def: &ScheduleDef,
+    action: &str,
+    inputs: &std::collections::BTreeMap<String, String>,
+    start: &Start,
+    timeout: Duration,
+    log: &mut Log,
+) -> Outcome {
     let run_id = format!("schedule-{}-{}", def.id, start.started);
     let done = Arc::new(AtomicBool::new(false));
     let timed_out = Arc::new(AtomicBool::new(false));
     // the action runner has its own cancel by run id: a watcher maps ours and the timeout to it
     let watcher = {
-        let (done, timed_out, cancel, run_id) = (done.clone(), timed_out.clone(), start.cancel.clone(), run_id.clone());
+        let (done, timed_out, cancel, run_id) = (
+            done.clone(),
+            timed_out.clone(),
+            start.cancel.clone(),
+            run_id.clone(),
+        );
         std::thread::spawn(move || {
             let t0 = Instant::now();
             while !done.load(Ordering::SeqCst) {
@@ -443,7 +560,10 @@ fn run_action(state: &AppState, def: &ScheduleDef, action: &str, inputs: &std::c
         })
     };
     let given: HashMap<String, String> = inputs.clone().into_iter().collect();
-    let target = crate::actions::run::Target { site: def.site.clone(), service: def.service.clone() };
+    let target = crate::actions::run::Target {
+        site: def.site.clone(),
+        service: def.service.clone(),
+    };
     let result = crate::actions::run::run(state, action, &target, &given, &run_id, &|_| {});
     done.store(true, Ordering::SeqCst);
     let _ = watcher.join();
@@ -455,11 +575,22 @@ fn run_action(state: &AppState, def: &ScheduleDef, action: &str, inputs: &std::c
                     log.line(&strip_ansi(l));
                 }
             }
-            let first_failed = rep.steps.iter().find(|s| s.status == "failed").map(|s| format!("{}: {}", s.title, s.reason.clone().unwrap_or_default()));
+            let first_failed = rep
+                .steps
+                .iter()
+                .find(|s| s.status == "failed")
+                .map(|s| format!("{}: {}", s.title, s.reason.clone().unwrap_or_default()));
             if rep.ok {
                 ("ok", Some(0), None)
             } else if timed_out.load(Ordering::SeqCst) {
-                ("timeout", None, Some(format!("still running after {} s, so it was stopped", timeout.as_secs())))
+                (
+                    "timeout",
+                    None,
+                    Some(format!(
+                        "still running after {} s, so it was stopped",
+                        timeout.as_secs()
+                    )),
+                )
             } else if rep.cancelled {
                 ("cancelled", None, Some("stopped before it finished".into()))
             } else {
@@ -487,17 +618,37 @@ fn run_db_backups(state: &AppState, start: &Start, timeout: Duration, log: &mut 
 pub fn execute(state: &AppState, start: &Start, timeout: Duration, zone: &dyn Zone) -> RunRecord {
     let def = &start.def;
     let mut log = Log::open(&super::log_path(state, &def.id));
-    log.line(&format!("==> {} {} ({})", format_local(start.started.div_euclid(1000), zone), def.label, start.trigger.as_str()));
+    log.line(&format!(
+        "==> {} {} ({})",
+        format_local(start.started.div_euclid(1000), zone),
+        def.label,
+        start.trigger.as_str()
+    ));
     let t0 = Instant::now();
     let (outcome, code, error) = match &def.run {
-        RunWhat::Command { command } => run_command(state, def, command, &start.cancel, timeout, &mut log),
-        RunWhat::Action { action, inputs } => run_action(state, def, action, inputs, start, timeout, &mut log),
+        RunWhat::Command { command } => {
+            run_command(state, def, command, &start.cancel, timeout, &mut log)
+        }
+        RunWhat::Action { action, inputs } => {
+            run_action(state, def, action, inputs, start, timeout, &mut log)
+        }
         RunWhat::DbBackups => run_db_backups(state, start, timeout, &mut log),
     };
     let millis = t0.elapsed().as_millis() as u64;
-    log.line(&format!("<== {outcome} in {}{}", format_millis(millis), error.as_ref().map(|e| format!(": {e}")).unwrap_or_default()));
+    log.line(&format!(
+        "<== {outcome} in {}{}",
+        format_millis(millis),
+        error.as_ref().map(|e| format!(": {e}")).unwrap_or_default()
+    ));
     log.line("");
-    RunRecord { started: start.started, millis, outcome: outcome.into(), code, error, trigger: start.trigger.as_str().into() }
+    RunRecord {
+        started: start.started,
+        millis,
+        outcome: outcome.into(),
+        code,
+        error,
+        trigger: start.trigger.as_str().into(),
+    }
 }
 
 // ---- the app side ------------------------------------------------------------------------------
@@ -505,36 +656,66 @@ pub fn execute(state: &AppState, start: &Start, timeout: Duration, zone: &dyn Zo
 fn alert(app: &AppHandle, state: &AppState, def: &ScheduleDef, rec: &RunRecord, failing: bool) {
     use tauri_plugin_notification::NotificationExt;
     let message = if failing {
-        format!("{} failed: {}", def.label, rec.error.clone().unwrap_or_else(|| rec.outcome.clone()))
+        format!(
+            "{} failed: {}",
+            def.label,
+            rec.error.clone().unwrap_or_else(|| rec.outcome.clone())
+        )
     } else {
         format!("{} works again", def.label)
     };
-    let _ = app.emit("schedules://alert", ScheduleAlert { id: def.id.clone(), label: def.label.clone(), ok: !failing, message: message.clone() });
-    let hidden = app.get_webview_window("main").is_none_or(|w| !w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false));
+    let _ = app.emit(
+        "schedules://alert",
+        ScheduleAlert {
+            id: def.id.clone(),
+            label: def.label.clone(),
+            ok: !failing,
+            message: message.clone(),
+        },
+    );
+    let hidden = app
+        .get_webview_window("main")
+        .is_none_or(|w| !w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false));
     if failing && hidden && state.cfg().prefs.notify_crash {
-        let _ = app.notification().builder().title(format!("{} failed", def.label)).body(rec.error.clone().unwrap_or_else(|| "Open Pilotlight to see its log.".into())).show();
+        let _ = app
+            .notification()
+            .builder()
+            .title(format!("{} failed", def.label))
+            .body(
+                rec.error
+                    .clone()
+                    .unwrap_or_else(|| "Open Pilotlight to see its log.".into()),
+            )
+            .show();
     }
 }
 
 /// Runs `start` on its own thread and reports the result.
 pub fn launch(app: &AppHandle, start: Start) {
     let app = app.clone();
-    let spawned = std::thread::Builder::new().name(format!("pilotlight-schedule-{}", start.def.id)).spawn(move || {
-        let state = app.state::<AppState>();
-        let _ = app.emit("schedules://changed", ());
-        let zone = LocalZone;
-        let timeout = super::timeout_of(&start.def, start.started.div_euclid(1000), &zone);
-        let rec = execute(&state, &start, Duration::from_secs(u64::from(timeout)), &zone);
-        let change = state.scheduler.finish(&start.def.id, rec.clone());
-        if rec.trigger != "schedule" || rec.millis >= 1000 || change.is_some() {
-            // short every-second runs would flood the history file: those wait for the flush
-            state.scheduler.flush(&super::dir(&state));
-        }
-        let _ = app.emit("schedules://changed", ());
-        if let Some(failing) = change {
-            alert(&app, &state, &start.def, &rec, failing);
-        }
-    });
+    let spawned = std::thread::Builder::new()
+        .name(format!("pilotlight-schedule-{}", start.def.id))
+        .spawn(move || {
+            let state = app.state::<AppState>();
+            let _ = app.emit("schedules://changed", ());
+            let zone = LocalZone;
+            let timeout = super::timeout_of(&start.def, start.started.div_euclid(1000), &zone);
+            let rec = execute(
+                &state,
+                &start,
+                Duration::from_secs(u64::from(timeout)),
+                &zone,
+            );
+            let change = state.scheduler.finish(&start.def.id, rec.clone());
+            if rec.trigger != "schedule" || rec.millis >= 1000 || change.is_some() {
+                // short every-second runs would flood the history file: those wait for the flush
+                state.scheduler.flush(&super::dir(&state));
+            }
+            let _ = app.emit("schedules://changed", ());
+            if let Some(failing) = change {
+                alert(&app, &state, &start.def, &rec, failing);
+            }
+        });
     if let Err(e) = spawned {
         eprintln!("pilotlight: cannot start a schedule run: {e}");
     }
@@ -542,30 +723,37 @@ pub fn launch(app: &AppHandle, start: Start) {
 
 /// The scheduler thread: plans every 200 ms and launches what is due.
 pub fn spawn(app: AppHandle) {
-    let spawned = std::thread::Builder::new().name("pilotlight-scheduler".into()).spawn(move || {
-        let zone = LocalZone;
-        let mut flushed = Instant::now();
-        loop {
-            std::thread::sleep(TICK);
-            let state = app.state::<AppState>();
-            if state.scheduler.stopping() {
-                break;
-            }
-            let dir = super::dir(&state);
-            if crate::config::validate_root(&state.root()) {
-                let defs = state.cfg().schedules;
-                if !defs.is_empty() {
-                    for s in state.scheduler.plan(&defs, crate::util::fs::now_ms() as i64, &zone, &dir) {
-                        launch(&app, s);
+    let spawned = std::thread::Builder::new()
+        .name("pilotlight-scheduler".into())
+        .spawn(move || {
+            let zone = LocalZone;
+            let mut flushed = Instant::now();
+            loop {
+                std::thread::sleep(TICK);
+                let state = app.state::<AppState>();
+                if state.scheduler.stopping() {
+                    break;
+                }
+                let dir = super::dir(&state);
+                if crate::config::validate_root(&state.root()) {
+                    let defs = state.cfg().schedules;
+                    if !defs.is_empty() {
+                        for s in state.scheduler.plan(
+                            &defs,
+                            crate::util::fs::now_ms() as i64,
+                            &zone,
+                            &dir,
+                        ) {
+                            launch(&app, s);
+                        }
                     }
                 }
+                if flushed.elapsed() >= FLUSH_EVERY {
+                    state.scheduler.flush(&dir);
+                    flushed = Instant::now();
+                }
             }
-            if flushed.elapsed() >= FLUSH_EVERY {
-                state.scheduler.flush(&dir);
-                flushed = Instant::now();
-            }
-        }
-    });
+        });
     if let Err(e) = spawned {
         eprintln!("pilotlight: cannot start the scheduler thread: {e}");
     }
@@ -578,11 +766,30 @@ mod tests {
     use super::*;
 
     fn def(id: &str, when: When) -> ScheduleDef {
-        ScheduleDef { id: id.into(), label: id.into(), site: None, service: None, run: RunWhat::Command { command: "echo hi".into() }, when, paused: false, timeout_secs: None, catch_up: false }
+        ScheduleDef {
+            id: id.into(),
+            label: id.into(),
+            site: None,
+            service: None,
+            run: RunWhat::Command {
+                command: "echo hi".into(),
+            },
+            when,
+            paused: false,
+            timeout_secs: None,
+            catch_up: false,
+        }
     }
 
     fn rec(started: i64, outcome: &str) -> RunRecord {
-        RunRecord { started, millis: 5, outcome: outcome.into(), code: Some(0), error: None, trigger: "schedule".into() }
+        RunRecord {
+            started,
+            millis: 5,
+            outcome: outcome.into(),
+            code: Some(0),
+            error: None,
+            trigger: "schedule".into(),
+        }
     }
 
     const MIN: i64 = 60_000;
@@ -599,11 +806,18 @@ mod tests {
         let started = s.plan(&d, 1_001 * MIN + 150, &z, dir.path());
         assert_eq!(started.len(), 1);
         assert_eq!(started[0].trigger, Trigger::Schedule);
-        assert_eq!(s.snapshot(dir.path(), "a").running_since, Some(1_001 * MIN + 150));
+        assert_eq!(
+            s.snapshot(dir.path(), "a").running_since,
+            Some(1_001 * MIN + 150)
+        );
         // still running a minute later: skipped
         assert!(s.plan(&d, 1_002 * MIN + 100, &z, dir.path()).is_empty());
         assert_eq!(s.snapshot(dir.path(), "a").skipped, 1);
-        assert_eq!(s.finish("a", rec(1_001 * MIN, "ok")), None, "ok after ok is no news");
+        assert_eq!(
+            s.finish("a", rec(1_001 * MIN, "ok")),
+            None,
+            "ok after ok is no news"
+        );
         assert_eq!(s.plan(&d, 1_003 * MIN + 100, &z, dir.path()).len(), 1);
     }
 
@@ -615,8 +829,15 @@ mod tests {
         let mut d = [def("a", When::Every { seconds: 60 })];
         assert!(s.plan(&d, 1_000 * MIN + 1, &z, dir.path()).is_empty());
         // the PC slept for an hour
-        assert!(s.plan(&d, 1_060 * MIN + 30_000, &z, dir.path()).is_empty(), "missed, not run");
-        assert_eq!(s.snapshot(dir.path(), "a").next_due, Some(1_061 * MIN), "and no backlog");
+        assert!(
+            s.plan(&d, 1_060 * MIN + 30_000, &z, dir.path()).is_empty(),
+            "missed, not run"
+        );
+        assert_eq!(
+            s.snapshot(dir.path(), "a").next_due,
+            Some(1_061 * MIN),
+            "and no backlog"
+        );
         // with catch-up it runs once
         d[0].catch_up = true;
         assert!(s.plan(&d, 1_061 * MIN - 1, &z, dir.path()).is_empty());
@@ -627,19 +848,33 @@ mod tests {
     #[test]
     fn catch_up_after_pilotlight_was_closed() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(history_path(dir.path(), "daily"), serde_json::to_string(&[rec(0, "ok")]).unwrap()).unwrap();
+        std::fs::write(
+            history_path(dir.path(), "daily"),
+            serde_json::to_string(&[rec(0, "ok")]).unwrap(),
+        )
+        .unwrap();
         let z = Fixed(0);
-        let mut d = [def("daily", When::Cron { expr: "0 3 * * *".into() })];
+        let mut d = [def(
+            "daily",
+            When::Cron {
+                expr: "0 3 * * *".into(),
+            },
+        )];
         d[0].catch_up = true;
         let now = 3 * 86_400_000; // three days later
         let s = Scheduler::new(now);
-        assert!(s.plan(&d, now, &z, dir.path()).is_empty(), "waits for services to start");
+        assert!(
+            s.plan(&d, now, &z, dir.path()).is_empty(),
+            "waits for services to start"
+        );
         let r = s.plan(&d, now + CATCH_UP_DELAY_MS, &z, dir.path());
         assert_eq!((r.len(), r[0].trigger), (1, Trigger::CatchUp));
         // without catch-up nothing happens until the next 03:00
         let s = Scheduler::new(now);
         d[0].catch_up = false;
-        assert!(s.plan(&d, now + CATCH_UP_DELAY_MS, &z, dir.path()).is_empty());
+        assert!(s
+            .plan(&d, now + CATCH_UP_DELAY_MS, &z, dir.path())
+            .is_empty());
     }
 
     #[test]
@@ -649,12 +884,23 @@ mod tests {
         let d = def("a", When::Every { seconds: 1 });
         let go = |s: &Scheduler| drop(s.begin_manual(&d, 0, dir.path()).unwrap());
         go(&s);
-        assert!(s.begin_manual(&d, 0, dir.path()).is_err(), "busy while running");
+        assert!(
+            s.begin_manual(&d, 0, dir.path()).is_err(),
+            "busy while running"
+        );
         assert_eq!(s.finish("a", rec(1, "failed")), Some(true), "ok -> failing");
         go(&s);
-        assert_eq!(s.finish("a", rec(2, "failed")), None, "still failing: quiet");
+        assert_eq!(
+            s.finish("a", rec(2, "failed")),
+            None,
+            "still failing: quiet"
+        );
         go(&s);
-        assert_eq!(s.finish("a", rec(3, "cancelled")), None, "cancelled does not count");
+        assert_eq!(
+            s.finish("a", rec(3, "cancelled")),
+            None,
+            "cancelled does not count"
+        );
         go(&s);
         assert_eq!(s.finish("a", rec(4, "ok")), Some(false), "failing -> ok");
         for i in 5..80 {
@@ -662,10 +908,18 @@ mod tests {
             s.finish("a", rec(i, "ok"));
         }
         let h = s.history(dir.path(), "a");
-        assert_eq!((h.len(), h[0].started), (HISTORY, 79), "newest first, capped");
+        assert_eq!(
+            (h.len(), h[0].started),
+            (HISTORY, 79),
+            "newest first, capped"
+        );
         s.flush(dir.path());
         let again = Scheduler::new(0);
-        assert_eq!(again.history(dir.path(), "a").len(), HISTORY, "survives a restart");
+        assert_eq!(
+            again.history(dir.path(), "a").len(),
+            HISTORY,
+            "survives a restart"
+        );
     }
 
     #[test]
@@ -694,20 +948,40 @@ mod tests {
     #[ignore]
     fn live_schedule() {
         use crate::config::{AppPaths, PilotlightJson};
-        let Some(root) = std::env::var_os("PILOTLIGHT_LIVE_SERVE").map(PathBuf::from) else { panic!("set PILOTLIGHT_LIVE_SERVE") };
-        let php = std::fs::read_dir(root.join("bin").join("php")).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).max().expect("PHP in the scratch stack");
+        let Some(root) = std::env::var_os("PILOTLIGHT_LIVE_SERVE").map(PathBuf::from) else {
+            panic!("set PILOTLIGHT_LIVE_SERVE")
+        };
+        let php = std::fs::read_dir(root.join("bin").join("php"))
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .max()
+            .expect("PHP in the scratch stack");
         let home = tempfile::tempdir().unwrap();
-        let mut cfg = PilotlightJson { root: root.to_string_lossy().into_owned(), ..Default::default() };
+        let mut cfg = PilotlightJson {
+            root: root.to_string_lossy().into_owned(),
+            ..Default::default()
+        };
         cfg.versions.insert("php".into(), php);
-        let state = Arc::new(AppState::new(AppPaths::from_home(home.path().to_path_buf(), false), cfg));
+        let state = Arc::new(AppState::new(
+            AppPaths::from_home(home.path().to_path_buf(), false),
+            cfg,
+        ));
         let mut d = def("php", When::Every { seconds: 1 });
-        d.run = RunWhat::Command { command: "php -r \"echo 'PHP says ', PHP_VERSION;\"".into() };
+        d.run = RunWhat::Command {
+            command: "php -r \"echo 'PHP says ', PHP_VERSION;\"".into(),
+        };
         let dir = super::super::dir(&state);
         let zone = LocalZone;
         let t0 = Instant::now();
         let mut workers = Vec::new();
         while t0.elapsed() < Duration::from_millis(3500) {
-            for s in state.scheduler.plan(std::slice::from_ref(&d), crate::util::fs::now_ms() as i64, &zone, &dir) {
+            for s in state.scheduler.plan(
+                std::slice::from_ref(&d),
+                crate::util::fs::now_ms() as i64,
+                &zone,
+                &dir,
+            ) {
                 let st = state.clone();
                 workers.push(std::thread::spawn(move || {
                     let rec = execute(&st, &s, Duration::from_secs(20), &LocalZone);
@@ -728,15 +1002,27 @@ mod tests {
 
     #[test]
     fn strips_colour_codes() {
-        assert_eq!(strip_ansi("\u{1b}[32mComposer\u{1b}[39m version \u{1b}[33m2.11.2\u{1b}[39m"), "Composer version 2.11.2");
-        assert_eq!(strip_ansi("\u{1b}]0;title\u{7}plain \u{1b}[1;31mred\u{1b}[0m"), "plain red");
+        assert_eq!(
+            strip_ansi("\u{1b}[32mComposer\u{1b}[39m version \u{1b}[33m2.11.2\u{1b}[39m"),
+            "Composer version 2.11.2"
+        );
+        assert_eq!(
+            strip_ansi("\u{1b}]0;title\u{7}plain \u{1b}[1;31mred\u{1b}[0m"),
+            "plain red"
+        );
         assert_eq!(strip_ansi("no codes"), "no codes");
     }
 
     #[test]
     fn picks_the_line_that_explains_a_failure() {
         let mut p = ErrorPick::default();
-        for l in ["Starting", "  ", "PHP Fatal error: oops in x.php", "Error: second", "done"] {
+        for l in [
+            "Starting",
+            "  ",
+            "PHP Fatal error: oops in x.php",
+            "Error: second",
+            "done",
+        ] {
             p.see(l);
         }
         assert_eq!(p.pick(Some(1)), "PHP Fatal error: oops in x.php");
@@ -754,29 +1040,84 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(root.path().join("bin")).unwrap();
         let paths = AppPaths::from_home(home.path().to_path_buf(), false);
-        let state = AppState::new(paths, PilotlightJson { root: root.path().to_string_lossy().into_owned(), ..Default::default() });
+        let state = AppState::new(
+            paths,
+            PilotlightJson {
+                root: root.path().to_string_lossy().into_owned(),
+                ..Default::default()
+            },
+        );
         let z = Fixed(0);
         let mut d = def("echo", When::Every { seconds: 60 });
-        d.run = RunWhat::Command { command: "echo hello from %CD%& exit 0".into() };
-        let start = state.scheduler.begin_manual(&d, 0, &super::super::dir(&state)).unwrap();
+        d.run = RunWhat::Command {
+            command: "echo hello from %CD%& exit 0".into(),
+        };
+        let start = state
+            .scheduler
+            .begin_manual(&d, 0, &super::super::dir(&state))
+            .unwrap();
         let r = execute(&state, &start, Duration::from_secs(20), &z);
         assert_eq!((r.outcome.as_str(), r.trigger.as_str()), ("ok", "manual"));
         let log = std::fs::read_to_string(super::super::log_path(&state, "echo")).unwrap();
-        assert!(log.contains("==> 1970-01-01 00:00:00 echo (manual)"), "{log}");
-        assert!(log.to_ascii_lowercase().contains(&format!("hello from {}", root.path().display()).to_ascii_lowercase()), "{log}");
+        assert!(
+            log.contains("==> 1970-01-01 00:00:00 echo (manual)"),
+            "{log}"
+        );
+        assert!(
+            log.to_ascii_lowercase()
+                .contains(&format!("hello from {}", root.path().display()).to_ascii_lowercase()),
+            "{log}"
+        );
 
-        d.run = RunWhat::Command { command: "echo Something failed here& exit 4".into() };
-        let r = execute(&state, &Start { def: d.clone(), trigger: Trigger::Schedule, cancel: Arc::new(AtomicBool::new(false)), started: 0 }, Duration::from_secs(20), &z);
-        assert_eq!((r.outcome.as_str(), r.code, r.error.as_deref()), ("failed", Some(4), Some("Something failed here")));
+        d.run = RunWhat::Command {
+            command: "echo Something failed here& exit 4".into(),
+        };
+        let r = execute(
+            &state,
+            &Start {
+                def: d.clone(),
+                trigger: Trigger::Schedule,
+                cancel: Arc::new(AtomicBool::new(false)),
+                started: 0,
+            },
+            Duration::from_secs(20),
+            &z,
+        );
+        assert_eq!(
+            (r.outcome.as_str(), r.code, r.error.as_deref()),
+            ("failed", Some(4), Some("Something failed here"))
+        );
 
-        d.run = RunWhat::Command { command: "ping -n 30 127.0.0.1".into() };
+        d.run = RunWhat::Command {
+            command: "ping -n 30 127.0.0.1".into(),
+        };
         let t0 = Instant::now();
-        let r = execute(&state, &Start { def: d.clone(), trigger: Trigger::Schedule, cancel: Arc::new(AtomicBool::new(false)), started: 0 }, Duration::from_millis(600), &z);
+        let r = execute(
+            &state,
+            &Start {
+                def: d.clone(),
+                trigger: Trigger::Schedule,
+                cancel: Arc::new(AtomicBool::new(false)),
+                started: 0,
+            },
+            Duration::from_millis(600),
+            &z,
+        );
         assert_eq!(r.outcome, "timeout");
         assert!(t0.elapsed() < Duration::from_secs(10));
 
         d.site = Some("gone".into());
-        let r = execute(&state, &Start { def: d, trigger: Trigger::Schedule, cancel: Arc::new(AtomicBool::new(false)), started: 0 }, Duration::from_secs(5), &z);
+        let r = execute(
+            &state,
+            &Start {
+                def: d,
+                trigger: Trigger::Schedule,
+                cancel: Arc::new(AtomicBool::new(false)),
+                started: 0,
+            },
+            Duration::from_secs(5),
+            &z,
+        );
         assert_eq!(r.error.as_deref(), Some("the site gone no longer exists"));
     }
 }

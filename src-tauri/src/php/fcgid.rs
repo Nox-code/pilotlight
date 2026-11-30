@@ -65,17 +65,36 @@ FcgidWrapper "C:/laragon/bin/php/php-8.4.8-nts-Win32-vs17-x64/php-cgi.exe" .php
         let src = fixture();
         let r = rewrite(&src, "C:\\laragon", "php-8.3.6-nts-Win32-vs16-x64").unwrap();
         assert_eq!(r.replaced, 3);
-        assert_eq!(r.content.matches("\r\n").count(), src.matches("\r\n").count());
-        assert_eq!(r.content.replace("php-8.3.6-nts-Win32-vs16-x64", "php-8.4.8-nts-Win32-vs17-x64"), src);
-        assert!(r.content.contains("FcgidWrapper \"C:/laragon/bin/php/php-8.3.6-nts-Win32-vs16-x64/php-cgi.exe\" .php"));
-        assert!(r.content.contains("PATH \"C:/laragon/bin/php/php-8.3.6-nts-Win32-vs16-x64;C:/Windows/system32"));
-        assert_eq!(current(&r.content, "C:\\laragon").as_deref(), Some("php-8.3.6-nts-Win32-vs16-x64"));
+        assert_eq!(
+            r.content.matches("\r\n").count(),
+            src.matches("\r\n").count()
+        );
+        assert_eq!(
+            r.content.replace(
+                "php-8.3.6-nts-Win32-vs16-x64",
+                "php-8.4.8-nts-Win32-vs17-x64"
+            ),
+            src
+        );
+        assert!(r.content.contains(
+            "FcgidWrapper \"C:/laragon/bin/php/php-8.3.6-nts-Win32-vs16-x64/php-cgi.exe\" .php"
+        ));
+        assert!(r.content.contains(
+            "PATH \"C:/laragon/bin/php/php-8.3.6-nts-Win32-vs16-x64;C:/Windows/system32"
+        ));
+        assert_eq!(
+            current(&r.content, "C:\\laragon").as_deref(),
+            Some("php-8.3.6-nts-Win32-vs16-x64")
+        );
     }
 
     #[test]
     fn idempotent_and_current_before() {
         let src = fixture();
-        assert_eq!(current(&src, "C:/laragon/").as_deref(), Some("php-8.4.8-nts-Win32-vs17-x64"));
+        assert_eq!(
+            current(&src, "C:/laragon/").as_deref(),
+            Some("php-8.4.8-nts-Win32-vs17-x64")
+        );
         let once = rewrite(&src, "C:\\laragon", "php-8.3.6").unwrap();
         let twice = rewrite(&once.content, "C:\\laragon", "php-8.3.6").unwrap();
         assert_eq!(once.content, twice.content);
@@ -86,7 +105,12 @@ FcgidWrapper "C:/laragon/bin/php/php-8.4.8-nts-Win32-vs17-x64/php-cgi.exe" .php
 
     #[test]
     fn zero_matches_errors() {
-        assert!(rewrite("FcgidWrapper \"D:/other/bin/php/x/php-cgi.exe\"", "C:\\laragon", "php-8.4").is_err());
+        assert!(rewrite(
+            "FcgidWrapper \"D:/other/bin/php/x/php-cgi.exe\"",
+            "C:\\laragon",
+            "php-8.4"
+        )
+        .is_err());
     }
 
     #[test]

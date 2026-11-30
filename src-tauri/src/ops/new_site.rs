@@ -20,9 +20,12 @@ use std::time::{Duration, Instant};
 
 use crate::error::{CmdError, CmdResult};
 use crate::ops::{mysql, sites as site_ops, win_path};
-use crate::util::stream;
 use crate::state::AppState;
-use crate::types::{DbServerState, NewSiteCheck, NewSiteEnv, NewSiteFix, NewSiteProgress, NewSiteReport, NewSiteRequest};
+use crate::types::{
+    DbServerState, NewSiteCheck, NewSiteEnv, NewSiteFix, NewSiteProgress, NewSiteReport,
+    NewSiteRequest,
+};
+use crate::util::stream;
 use crate::{php, sites};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -50,9 +53,21 @@ pub enum Source {
 pub const TEMPLATES: &[(&str, &str, Source)] = &[
     ("blank", "Blank PHP", Source::Blank),
     ("laravel", "Laravel", Source::Composer("laravel/laravel")),
-    ("react", "Laravel + React", Source::Composer("laravel/react-starter-kit")),
-    ("vue", "Laravel + Vue", Source::Composer("laravel/vue-starter-kit")),
-    ("livewire", "Laravel + Livewire", Source::Composer("laravel/livewire-starter-kit")),
+    (
+        "react",
+        "Laravel + React",
+        Source::Composer("laravel/react-starter-kit"),
+    ),
+    (
+        "vue",
+        "Laravel + Vue",
+        Source::Composer("laravel/vue-starter-kit"),
+    ),
+    (
+        "livewire",
+        "Laravel + Livewire",
+        Source::Composer("laravel/livewire-starter-kit"),
+    ),
     ("wordpress", "WordPress", Source::WordPress),
     ("symfony", "Symfony", Source::Composer("symfony/skeleton")),
     ("composer", "Composer package", Source::AnyComposer),
@@ -67,12 +82,29 @@ pub fn is_laravel(template: &str) -> bool {
 const MIN_PHP_WORDPRESS: [u64; 2] = [7, 4];
 
 /// Extensions Composer and Laravel cannot do without (as `php -m` names them, lowercased).
-const REQUIRED_EXT: &[&str] = &["openssl", "mbstring", "fileinfo", "curl", "tokenizer", "ctype", "dom", "xml", "pdo", "filter"];
+const REQUIRED_EXT: &[&str] = &[
+    "openssl",
+    "mbstring",
+    "fileinfo",
+    "curl",
+    "tokenizer",
+    "ctype",
+    "dom",
+    "xml",
+    "pdo",
+    "filter",
+];
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static CANCEL: AtomicBool = AtomicBool::new(false);
 
-fn check(id: &str, label: &str, level: &str, detail: impl Into<String>, gates: &[&str]) -> NewSiteCheck {
+fn check(
+    id: &str,
+    label: &str,
+    level: &str,
+    detail: impl Into<String>,
+    gates: &[&str],
+) -> NewSiteCheck {
     NewSiteCheck {
         id: id.into(),
         label: label.into(),
@@ -123,26 +155,46 @@ pub fn parse_package(text: &str) -> Result<(String, Option<String>), String> {
     };
     let part_ok = |p: &str| {
         !p.is_empty()
-            && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c))
+            && p.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c))
             && p.starts_with(|c: char| c.is_ascii_alphanumeric())
             && p.ends_with(|c: char| c.is_ascii_alphanumeric())
     };
     match name.split_once('/') {
         Some((v, p)) if part_ok(v) && part_ok(p) => {}
-        _ => return Err("type a Composer package as vendor/name, e.g. cakephp/app (lowercase)".into()),
+        _ => {
+            return Err(
+                "type a Composer package as vendor/name, e.g. cakephp/app (lowercase)".into(),
+            )
+        }
     }
     let version = match version {
         None => None,
-        Some(v) if !v.is_empty() && !v.starts_with('-') && v.chars().all(|c| c.is_ascii_alphanumeric() || " .*^~<>=|,@-_".contains(c)) => Some(v.to_string()),
+        Some(v)
+            if !v.is_empty()
+                && !v.starts_with('-')
+                && v.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || " .*^~<>=|,@-_".contains(c)) =>
+        {
+            Some(v.to_string())
+        }
         Some(_) => return Err("the version after : is not a Composer constraint".into()),
     };
     Ok((name.to_string(), version))
 }
 
 /// The failing checks that stand in the way of these options (pure).
-pub fn blockers<'a>(checks: &'a [NewSiteCheck], template: &str, database: &str, assets: bool) -> Vec<&'a NewSiteCheck> {
+pub fn blockers<'a>(
+    checks: &'a [NewSiteCheck],
+    template: &str,
+    database: &str,
+    assets: bool,
+) -> Vec<&'a NewSiteCheck> {
     let gates = gates_for(template, database, assets);
-    checks.iter().filter(|c| c.level == "fail" && c.gates.iter().any(|g| gates.contains(&g.as_str()))).collect()
+    checks
+        .iter()
+        .filter(|c| c.level == "fail" && c.gates.iter().any(|g| gates.contains(&g.as_str())))
+        .collect()
 }
 
 /// Validates a new site name (pure): already a clean hostname label, not a Windows device name.
@@ -154,7 +206,10 @@ pub fn validate_name(name: &str) -> Result<(), String> {
         return Err("use lowercase letters, digits and hyphens (not at the start or end)".into());
     }
     const DEVICES: &[&str] = &["con", "prn", "aux", "nul"];
-    let device = DEVICES.contains(&name) || ((name.starts_with("com") || name.starts_with("lpt")) && name.len() == 4 && name.as_bytes()[3].is_ascii_digit());
+    let device = DEVICES.contains(&name)
+        || ((name.starts_with("com") || name.starts_with("lpt"))
+            && name.len() == 4
+            && name.as_bytes()[3].is_ascii_digit());
     if device {
         return Err(format!("{name} is reserved by Windows"));
     }
@@ -170,13 +225,35 @@ pub fn check_name(state: &AppState, name: &str) -> NewSiteCheck {
     let dir = site_ops::sites_dir(state);
     // symlink_metadata: a link whose target is gone still takes the name
     if std::fs::symlink_metadata(dir.join(name)).is_ok() {
-        return check("name", "Name", "fail", format!("{} already exists", win_path(&dir.join(name))), &["all"]);
+        return check(
+            "name",
+            "Name",
+            "fail",
+            format!("{} already exists", win_path(&dir.join(name))),
+            &["all"],
+        );
     }
     if let Some(f) = site_ops::found(state).into_iter().find(|f| f.name == name) {
-        return check("name", "Name", "fail", format!("the folder {} is already served as {}", win_path(&f.path), f.domain), &["all"]);
+        return check(
+            "name",
+            "Name",
+            "fail",
+            format!(
+                "the folder {} is already served as {}",
+                win_path(&f.path),
+                f.domain
+            ),
+            &["all"],
+        );
     }
     let tld = site_ops::tld(state);
-    check("name", "Name", "ok", format!("{}://{name}.{tld}", site_ops::scheme(state)), &["all"])
+    check(
+        "name",
+        "Name",
+        "ok",
+        format!("{}://{name}.{tld}", site_ops::scheme(state)),
+        &["all"],
+    )
 }
 
 /// Runs a short command and returns (success, stdout + stderr), or `None` if it did not start
@@ -189,13 +266,23 @@ pub(crate) fn capture(cmd: &mut Command, timeout: Duration) -> Option<(bool, Str
 }
 
 /// [`capture`] with stdout and stderr kept apart: (success, stdout, stderr).
-pub(crate) fn capture_split(cmd: &mut Command, timeout: Duration) -> Option<(bool, String, String)> {
+pub(crate) fn capture_split(
+    cmd: &mut Command,
+    timeout: Duration,
+) -> Option<(bool, String, String)> {
     capture_split_input(cmd, Stdio::null(), timeout)
 }
 
 /// [`capture_split`] with `stdin` as the child's input (a file to feed `mysql.exe`).
-pub(crate) fn capture_split_input(cmd: &mut Command, stdin: Stdio, timeout: Duration) -> Option<(bool, String, String)> {
-    cmd.stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(CREATE_NO_WINDOW);
+pub(crate) fn capture_split_input(
+    cmd: &mut Command,
+    stdin: Stdio,
+    timeout: Duration,
+) -> Option<(bool, String, String)> {
+    cmd.stdin(stdin)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .creation_flags(CREATE_NO_WINDOW);
     let (mut child, job) = crate::services::job::spawn_in_job(cmd).ok()?;
     let (mut out, mut err) = (child.stdout.take()?, child.stderr.take()?);
     let r = std::thread::spawn(move || {
@@ -226,20 +313,33 @@ pub(crate) fn capture_split_input(cmd: &mut Command, stdin: Stdio, timeout: Dura
 /// Loaded PHP modules from `php -m`, lowercased.
 pub fn php_modules(php_exe: &Path) -> Option<Vec<String>> {
     let (ok, text) = capture(Command::new(php_exe).arg("-m"), Duration::from_secs(10))?;
-    ok.then(|| text.lines().map(|l| l.trim().to_ascii_lowercase()).filter(|l| !l.is_empty() && !l.starts_with('[')).collect())
+    ok.then(|| {
+        text.lines()
+            .map(|l| l.trim().to_ascii_lowercase())
+            .filter(|l| !l.is_empty() && !l.starts_with('['))
+            .collect()
+    })
 }
 
 /// `composer.phar`: Laragon's, else the first one on PATH (next to a composer.bat).
 fn find_composer(state: &AppState, path_var: &str) -> Option<PathBuf> {
-    let laragon = state.root().join("bin").join("composer").join("composer.phar");
+    let laragon = state
+        .root()
+        .join("bin")
+        .join("composer")
+        .join("composer.phar");
     if laragon.is_file() {
         return Some(laragon);
     }
-    std::env::split_paths(path_var).map(|d| d.join("composer.phar")).find(|p| p.is_file())
+    std::env::split_paths(path_var)
+        .map(|d| d.join("composer.phar"))
+        .find(|p| p.is_file())
 }
 
 fn find_in(path_var: &str, exe: &str) -> Option<PathBuf> {
-    std::env::split_paths(path_var).map(|d| d.join(exe)).find(|p| p.is_file())
+    std::env::split_paths(path_var)
+        .map(|d| d.join(exe))
+        .find(|p| p.is_file())
 }
 
 /// `v20.19.1` -> [20, 19, 1] (pure).
@@ -265,13 +365,27 @@ pub fn preflight(state: &AppState) -> NewSiteEnv {
     let mut checks = Vec::new();
 
     if !dir.is_dir() {
-        checks.push(check("dir", "Sites folder", "fail", format!("{} does not exist; create it or pick another in Settings", win_path(&dir)), &["all"]));
+        checks.push(check(
+            "dir",
+            "Sites folder",
+            "fail",
+            format!(
+                "{} does not exist; create it or pick another in Settings",
+                win_path(&dir)
+            ),
+            &["all"],
+        ));
     }
 
     // PHP and its extensions
     let folder = state.cfg().versions.get("php").cloned();
-    let php_dir = folder.as_ref().map(|f| php::discover::php_root(&state.root()).join(f));
-    let php_exe = php_dir.as_ref().map(|d| d.join("php.exe")).filter(|p| p.is_file());
+    let php_dir = folder
+        .as_ref()
+        .map(|f| php::discover::php_root(&state.root()).join(f));
+    let php_exe = php_dir
+        .as_ref()
+        .map(|d| d.join("php.exe"))
+        .filter(|p| p.is_file());
     let php_version = folder.as_deref().map(php::discover::parse_version);
     match (&php_exe, &php_version) {
         (Some(_), Some(v)) => {
@@ -284,38 +398,93 @@ pub fn preflight(state: &AppState) -> NewSiteEnv {
                 checks.push(check("php", "PHP", "fail", format!("PHP {v} is too old for WordPress, Laravel and Symfony; switch to 8.2 or newer on the PHP page"), &["php82", "wp"]));
             }
         }
-        _ => checks.push(check("php", "PHP", "fail", "no PHP version is selected; pick one on the PHP page", &["php"])),
+        _ => checks.push(check(
+            "php",
+            "PHP",
+            "fail",
+            "no PHP version is selected; pick one on the PHP page",
+            &["php"],
+        )),
     }
     if let (Some(exe), Some(dir), Some(folder)) = (&php_exe, &php_dir, &folder) {
         if !php::ini::ini_path(dir).is_file() {
             let mut c = check("php.ini", "php.ini", "fail", "this PHP has no php.ini, so it cannot use HTTPS, MySQL or the extensions frameworks need", &["php"]);
-            c.fix = Some(NewSiteFix::CreatePhpIni { folder: folder.clone() });
+            c.fix = Some(NewSiteFix::CreatePhpIni {
+                folder: folder.clone(),
+            });
             checks.push(c);
         } else {
             match php_modules(exe) {
-                None => checks.push(check("php-run", "PHP", "fail", format!("{} did not run", win_path(exe)), &["php"])),
+                None => checks.push(check(
+                    "php-run",
+                    "PHP",
+                    "fail",
+                    format!("{} did not run", win_path(exe)),
+                    &["php"],
+                )),
                 Some(mods) => {
                     let have_dll = php::ini::available(&dir.join("ext"));
                     let mut ext = |name: &str, level: &str, why: &str, gates: &[&str]| {
                         if mods.iter().any(|m| m == name) {
                             return;
                         }
-                        let mut c = check(&format!("ext:{name}"), &format!("{name} extension"), level, why, gates);
+                        let mut c = check(
+                            &format!("ext:{name}"),
+                            &format!("{name} extension"),
+                            level,
+                            why,
+                            gates,
+                        );
                         if have_dll.iter().any(|h| h == name) {
-                            c.fix = Some(NewSiteFix::EnableExtension { folder: folder.clone(), name: name.to_string() });
+                            c.fix = Some(NewSiteFix::EnableExtension {
+                                folder: folder.clone(),
+                                name: name.to_string(),
+                            });
                         } else {
-                            c.detail.push_str(&format!(" (ext\\php_{name}.dll is not in this PHP folder)"));
+                            c.detail.push_str(&format!(
+                                " (ext\\php_{name}.dll is not in this PHP folder)"
+                            ));
                         }
                         checks.push(c);
                     };
                     for name in REQUIRED_EXT {
-                        ext(name, "fail", "Composer and the frameworks need it", &["composer"]);
+                        ext(
+                            name,
+                            "fail",
+                            "Composer and the frameworks need it",
+                            &["composer"],
+                        );
                     }
-                    ext("zip", "warn", "without it Composer downloads packages much more slowly", &["composer"]);
-                    ext("pdo_sqlite", "fail", "needed for an SQLite database", &["sqlite"]);
-                    ext("pdo_mysql", "fail", "needed for a MySQL database", &["mysql"]);
-                    ext("pdo_pgsql", "fail", "needed for a PostgreSQL database", &["pgsql"]);
-                    ext("mysqli", "fail", "WordPress talks to MySQL through it", &["wp"]);
+                    ext(
+                        "zip",
+                        "warn",
+                        "without it Composer downloads packages much more slowly",
+                        &["composer"],
+                    );
+                    ext(
+                        "pdo_sqlite",
+                        "fail",
+                        "needed for an SQLite database",
+                        &["sqlite"],
+                    );
+                    ext(
+                        "pdo_mysql",
+                        "fail",
+                        "needed for a MySQL database",
+                        &["mysql"],
+                    );
+                    ext(
+                        "pdo_pgsql",
+                        "fail",
+                        "needed for a PostgreSQL database",
+                        &["pgsql"],
+                    );
+                    ext(
+                        "mysqli",
+                        "fail",
+                        "WordPress talks to MySQL through it",
+                        &["wp"],
+                    );
                 }
             }
         }
@@ -323,11 +492,29 @@ pub fn preflight(state: &AppState) -> NewSiteEnv {
 
     // Composer and Packagist
     match find_composer(state, &path_var) {
-        Some(p) => checks.push(check("composer", "Composer", "ok", win_path(&p), &["composer"])),
-        None => checks.push(check("composer", "Composer", "fail", "composer.phar was not found in bin\\composer or on PATH; install it from Setup", &["composer"])),
+        Some(p) => checks.push(check(
+            "composer",
+            "Composer",
+            "ok",
+            win_path(&p),
+            &["composer"],
+        )),
+        None => checks.push(check(
+            "composer",
+            "Composer",
+            "fail",
+            "composer.phar was not found in bin\\composer or on PATH; install it from Setup",
+            &["composer"],
+        )),
     }
     if !packagist_reachable() {
-        checks.push(check("network", "Packagist", "warn", "repo.packagist.org cannot be reached; only packages in Composer's cache will install", &["composer"]));
+        checks.push(check(
+            "network",
+            "Packagist",
+            "warn",
+            "repo.packagist.org cannot be reached; only packages in Composer's cache will install",
+            &["composer"],
+        ));
     }
 
     // Node, for the starter kits and asset builds
@@ -335,27 +522,60 @@ pub fn preflight(state: &AppState) -> NewSiteEnv {
     let npm = find_in(&path_var, "npm.cmd");
     match (&node, &npm) {
         (Some(n), Some(_)) => {
-            let v = capture(Command::new(n).arg("--version"), Duration::from_secs(10)).and_then(|(_, t)| node_version(&t));
+            let v = capture(Command::new(n).arg("--version"), Duration::from_secs(10))
+                .and_then(|(_, t)| node_version(&t));
             match v {
                 Some(v) if v.as_slice() >= MIN_NODE.as_slice() => {
                     let s = v.iter().map(u64::to_string).collect::<Vec<_>>().join(".");
-                    checks.push(check("node", "Node", "ok", format!("Node {s}"), &["kit", "assets"]));
+                    checks.push(check(
+                        "node",
+                        "Node",
+                        "ok",
+                        format!("Node {s}"),
+                        &["kit", "assets"],
+                    ));
                 }
                 Some(v) => {
                     let s = v.iter().map(u64::to_string).collect::<Vec<_>>().join(".");
-                    checks.push(check("node", "Node", "fail", format!("Node {s} is too old for Vite; install 20.19 or newer"), &["kit", "assets"]));
+                    checks.push(check(
+                        "node",
+                        "Node",
+                        "fail",
+                        format!("Node {s} is too old for Vite; install 20.19 or newer"),
+                        &["kit", "assets"],
+                    ));
                 }
-                None => checks.push(check("node", "Node", "fail", format!("{} did not report a version", win_path(n)), &["kit", "assets"])),
+                None => checks.push(check(
+                    "node",
+                    "Node",
+                    "fail",
+                    format!("{} did not report a version", win_path(n)),
+                    &["kit", "assets"],
+                )),
             }
         }
-        _ => checks.push(check("node", "Node", "fail", "Node and npm were not found on PATH; the starter kits need them to build", &["kit", "assets"])),
+        _ => checks.push(check(
+            "node",
+            "Node",
+            "fail",
+            "Node and npm were not found on PATH; the starter kits need them to build",
+            &["kit", "assets"],
+        )),
     }
 
     // MySQL
     let (db, _) = crate::ops::databases::probe(state);
     let mut c = match db.state {
-        DbServerState::Ok if db.external => check("mysql", "MySQL", "warn", db.detail, &["mysql", "wpdb"]),
-        DbServerState::Ok => check("mysql", "MySQL", "ok", format!("{} on port {}", db.user, db.port), &["mysql", "wpdb"]),
+        DbServerState::Ok if db.external => {
+            check("mysql", "MySQL", "warn", db.detail, &["mysql", "wpdb"])
+        }
+        DbServerState::Ok => check(
+            "mysql",
+            "MySQL",
+            "ok",
+            format!("{} on port {}", db.user, db.port),
+            &["mysql", "wpdb"],
+        ),
         _ => check("mysql", "MySQL", "fail", db.detail, &["mysql", "wpdb"]),
     };
     c.fix = match db.state {
@@ -368,8 +588,16 @@ pub fn preflight(state: &AppState) -> NewSiteEnv {
     // PostgreSQL
     let (pg, _) = crate::ops::databases::probe_pg(state);
     let mut c = match pg.state {
-        DbServerState::Ok if pg.external => check("pgsql", "PostgreSQL", "warn", pg.detail, &["pgsql"]),
-        DbServerState::Ok => check("pgsql", "PostgreSQL", "ok", format!("{} on port {}", pg.user, pg.port), &["pgsql"]),
+        DbServerState::Ok if pg.external => {
+            check("pgsql", "PostgreSQL", "warn", pg.detail, &["pgsql"])
+        }
+        DbServerState::Ok => check(
+            "pgsql",
+            "PostgreSQL",
+            "ok",
+            format!("{} on port {}", pg.user, pg.port),
+            &["pgsql"],
+        ),
         _ => check("pgsql", "PostgreSQL", "fail", pg.detail, &["pgsql"]),
     };
     if pg.state == DbServerState::Stopped {
@@ -389,7 +617,9 @@ pub fn preflight(state: &AppState) -> NewSiteEnv {
 /// A value for a .env line: bare when that is safe, else single-quoted (literal in phpdotenv),
 /// else double-quoted with `\` and `"` escaped. Pure.
 pub fn env_quote(v: &str) -> String {
-    if v.chars().all(|c| c.is_ascii_alphanumeric() || "_-.@+:/,".contains(c)) {
+    if v.chars()
+        .all(|c| c.is_ascii_alphanumeric() || "_-.@+:/,".contains(c))
+    {
         return v.to_string();
     }
     if !v.contains('\'') {
@@ -413,9 +643,19 @@ pub fn set_env_uncomment(text: &str, key: &str, value: &str) -> String {
         .split_inclusive('\n')
         .map(|l| {
             let body = l.trim_start().strip_prefix('#').map(str::trim_start);
-            if !done && body.and_then(|b| b.split_once('=')).is_some_and(|(k, _)| k.trim() == key) {
+            if !done
+                && body
+                    .and_then(|b| b.split_once('='))
+                    .is_some_and(|(k, _)| k.trim() == key)
+            {
                 done = true;
-                let ending = if l.ends_with("\r\n") { "\r\n" } else if l.ends_with('\n') { "\n" } else { "" };
+                let ending = if l.ends_with("\r\n") {
+                    "\r\n"
+                } else if l.ends_with('\n') {
+                    "\n"
+                } else {
+                    ""
+                };
                 format!("{key}={value}{ending}")
             } else {
                 l.to_string()
@@ -440,7 +680,10 @@ struct Runner<'a> {
 impl Runner<'_> {
     fn step(&mut self, s: &str) {
         self.line(&format!("==> {s}"));
-        (self.emit)(NewSiteProgress { step: Some(s.to_string()), line: None });
+        (self.emit)(NewSiteProgress {
+            step: Some(s.to_string()),
+            line: None,
+        });
     }
 
     fn line(&mut self, l: &str) {
@@ -450,7 +693,10 @@ impl Runner<'_> {
         if self.quiet.is_some_and(|q| l.starts_with(q)) {
             return;
         }
-        (self.emit)(NewSiteProgress { step: None, line: Some(l.to_string()) });
+        (self.emit)(NewSiteProgress {
+            step: None,
+            line: Some(l.to_string()),
+        });
     }
 
     /// Runs `cmd`, streaming its output. `Ok(false)` when it failed; `Cancelled` when stopped.
@@ -459,9 +705,13 @@ impl Runner<'_> {
             return Err(CmdError::Cancelled("the new site was cancelled".into()));
         }
         let program = format!("{:?}", cmd.get_program());
-        let outcome = stream::run(cmd, STEP_TIMEOUT, &CANCEL, &mut |l| self.line(&l)).map_err(|e| CmdError::Io(format!("cannot start {program}: {e}")))?;
+        let outcome = stream::run(cmd, STEP_TIMEOUT, &CANCEL, &mut |l| self.line(&l))
+            .map_err(|e| CmdError::Io(format!("cannot start {program}: {e}")))?;
         if outcome.timed_out {
-            self.line(&format!("[Pilotlight stopped it after {} minutes]", STEP_TIMEOUT.as_secs() / 60));
+            self.line(&format!(
+                "[Pilotlight stopped it after {} minutes]",
+                STEP_TIMEOUT.as_secs() / 60
+            ));
         }
         if outcome.cancelled {
             return Err(CmdError::Cancelled("the new site was cancelled".into()));
@@ -503,7 +753,12 @@ pub fn parse_wp_offer(json: &str) -> Option<(String, String)> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
     let offer = v.get("offers")?.as_array()?.first()?;
     let version = offer.get("version")?.as_str()?.to_string();
-    let url = offer.get("packages").and_then(|p| p.get("full")).or_else(|| offer.get("download"))?.as_str()?.to_string();
+    let url = offer
+        .get("packages")
+        .and_then(|p| p.get("full"))
+        .or_else(|| offer.get("download"))?
+        .as_str()?
+        .to_string();
     (url.starts_with("https://") && url.ends_with(".zip")).then_some((version, url))
 }
 
@@ -522,27 +777,59 @@ pub fn php_quote(v: &str) -> String {
 fn wp_salt() -> CmdResult<String> {
     const SET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()-_[]{}<>~+=,.;:/?|";
     let mut bytes = [0u8; 64];
-    getrandom::fill(&mut bytes).map_err(|e| CmdError::Io(format!("Windows gave no random bytes for the WordPress keys: {e}")))?;
-    Ok(bytes.iter().map(|b| SET[*b as usize % SET.len()] as char).collect())
+    getrandom::fill(&mut bytes).map_err(|e| {
+        CmdError::Io(format!(
+            "Windows gave no random bytes for the WordPress keys: {e}"
+        ))
+    })?;
+    Ok(bytes
+        .iter()
+        .map(|b| SET[*b as usize % SET.len()] as char)
+        .collect())
 }
 
 /// `wp-config.php` from WordPress's `wp-config-sample.php` (pure apart from `salt`): the database
 /// settings, fresh keys and salts, and `WP_ENVIRONMENT_TYPE` local. Line endings are kept.
-pub fn wp_config(sample: &str, db: &str, user: &str, password: &str, host: &str, salt: &mut dyn FnMut() -> String) -> Result<String, String> {
+pub fn wp_config(
+    sample: &str,
+    db: &str,
+    user: &str,
+    password: &str,
+    host: &str,
+    salt: &mut dyn FnMut() -> String,
+) -> Result<String, String> {
     let mut out = sample.to_string();
-    for (placeholder, value) in [("'database_name_here'", db), ("'username_here'", user), ("'password_here'", password)] {
+    for (placeholder, value) in [
+        ("'database_name_here'", db),
+        ("'username_here'", user),
+        ("'password_here'", password),
+    ] {
         if !out.contains(placeholder) {
             return Err(format!("wp-config-sample.php has no {placeholder}"));
         }
         out = out.replacen(placeholder, &php_quote(value), 1);
     }
-    out = out.replacen("define( 'DB_HOST', 'localhost' );", &format!("define( 'DB_HOST', {} );", php_quote(host)), 1);
+    out = out.replacen(
+        "define( 'DB_HOST', 'localhost' );",
+        &format!("define( 'DB_HOST', {} );", php_quote(host)),
+        1,
+    );
     while let Some(i) = out.find("'put your unique phrase here'") {
-        out.replace_range(i..i + "'put your unique phrase here'".len(), &php_quote(&salt()));
+        out.replace_range(
+            i..i + "'put your unique phrase here'".len(),
+            &php_quote(&salt()),
+        );
     }
     if let Some(i) = out.find("/* That's all, stop editing!") {
-        let nl = if sample.contains("\r\n") { "\r\n" } else { "\n" };
-        out.insert_str(i, &format!("define( 'WP_ENVIRONMENT_TYPE', 'local' );{nl}{nl}"));
+        let nl = if sample.contains("\r\n") {
+            "\r\n"
+        } else {
+            "\n"
+        };
+        out.insert_str(
+            i,
+            &format!("define( 'WP_ENVIRONMENT_TYPE', 'local' );{nl}{nl}"),
+        );
     }
     Ok(out)
 }
@@ -555,23 +842,35 @@ const FRONT_CONTROLLER_HTACCESS: &str = "# Written by Pilotlight: send everythin
 fn fetch_wordpress(state: &AppState, run: &mut Runner, path: &Path) -> CmdResult<String> {
     use crate::install::{catalog::Layout, download};
     run.step("Finding the latest WordPress");
-    let (version, url) = parse_wp_offer(&download::get_text(WP_VERSION_CHECK)?).ok_or_else(|| CmdError::Io("wordpress.org's version check answered something Pilotlight could not read".into()))?;
-    let sha1 = parse_sha1(&download::get_text(&format!("{url}.sha1"))?).ok_or_else(|| CmdError::Io(format!("no SHA-1 for {url}")))?;
+    let (version, url) =
+        parse_wp_offer(&download::get_text(WP_VERSION_CHECK)?).ok_or_else(|| {
+            CmdError::Io(
+                "wordpress.org's version check answered something Pilotlight could not read".into(),
+            )
+        })?;
+    let sha1 = parse_sha1(&download::get_text(&format!("{url}.sha1"))?)
+        .ok_or_else(|| CmdError::Io(format!("no SHA-1 for {url}")))?;
     run.step(&format!("Downloading WordPress {version}"));
     run.line(&url);
     let downloads = state.paths.home.join("downloads");
     let zip = downloads.join(format!("wordpress-{version}.zip"));
     let mut last = 0u64;
-    let result = download::download(&url, &zip, &download::Expect::Sha1(sha1), &CANCEL, &mut |done, total| {
-        let mb = done / (1024 * 1024);
-        if mb >= last + 5 || total == Some(done) {
-            last = mb;
-            run.line(&match total {
-                Some(t) => format!("{mb} of {} MB", t / (1024 * 1024)),
-                None => format!("{mb} MB"),
-            });
-        }
-    });
+    let result = download::download(
+        &url,
+        &zip,
+        &download::Expect::Sha1(sha1),
+        &CANCEL,
+        &mut |done, total| {
+            let mb = done / (1024 * 1024);
+            if mb >= last + 5 || total == Some(done) {
+                last = mb;
+                run.line(&match total {
+                    Some(t) => format!("{mb} of {} MB", t / (1024 * 1024)),
+                    None => format!("{mb} MB"),
+                });
+            }
+        },
+    );
     if let Err(e) = result {
         return Err(match e {
             CmdError::Cancelled(_) => CmdError::Cancelled("the new site was cancelled".into()),
@@ -597,19 +896,37 @@ fn remove_half_made(run: &mut Runner, path: &Path) {
 
 /// The MySQL database and `wp-config.php` for a freshly unpacked WordPress. A database that
 /// cannot be created is a warning (WordPress's install page says so too); everything else fails.
-fn configure_wordpress(state: &AppState, run: &mut Runner, name: &str, path: &Path, warnings: &mut Vec<String>) -> CmdResult<()> {
+fn configure_wordpress(
+    state: &AppState,
+    run: &mut Runner,
+    name: &str,
+    path: &Path,
+    warnings: &mut Vec<String>,
+) -> CmdResult<()> {
     let db = name.replace('-', "_");
     let login = mysql::login(state);
-    let (client, port) = mysql::client(state).ok_or_else(|| CmdError::not_found("no MySQL client (mysql.exe) is configured"))?;
+    let (client, port) = mysql::client(state)
+        .ok_or_else(|| CmdError::not_found("no MySQL client (mysql.exe) is configured"))?;
     run.step(&format!("Creating the MySQL database {db}"));
-    let sql = format!("CREATE DATABASE IF NOT EXISTS `{db}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+    let sql = format!(
+        "CREATE DATABASE IF NOT EXISTS `{db}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+    );
     if !run.run(&mut mysql::cmd(&client, port, &login, &sql))? {
         warnings.push(format!("the MySQL database {db} could not be created; create it on the Databases page, then open the site"));
     }
     run.step("Writing wp-config.php");
-    let sample = std::fs::read_to_string(path.join("wp-config-sample.php")).map_err(|e| CmdError::Io(format!("cannot read wp-config-sample.php: {e}")))?;
+    let sample = std::fs::read_to_string(path.join("wp-config-sample.php"))
+        .map_err(|e| CmdError::Io(format!("cannot read wp-config-sample.php: {e}")))?;
     let mut salts = (0..8).map(|_| wp_salt()).collect::<CmdResult<Vec<_>>>()?;
-    let text = wp_config(&sample, &db, &login.0, &login.1, &format!("127.0.0.1:{port}"), &mut || salts.pop().unwrap_or_default()).map_err(CmdError::Io)?;
+    let text = wp_config(
+        &sample,
+        &db,
+        &login.0,
+        &login.1,
+        &format!("127.0.0.1:{port}"),
+        &mut || salts.pop().unwrap_or_default(),
+    )
+    .map_err(CmdError::Io)?;
     crate::util::fs::write_atomic(&path.join("wp-config.php"), text.as_bytes())?;
     run.line(&win_path(&path.join("wp-config.php")));
     Ok(())
@@ -618,12 +935,16 @@ fn configure_wordpress(state: &AppState, run: &mut Runner, name: &str, path: &Pa
 /// After `composer create-project` for Symfony or any package: an Apache `.htaccess` when the
 /// web root has a front controller and none, and APP_URL when it is a Laravel-style app.
 fn finish_composer_project(run: &mut Runner, path: &Path, url: &str, warnings: &mut Vec<String>) {
-    let web = ["public", "web"].iter().map(|d| path.join(d)).find(|d| d.join("index.php").is_file());
+    let web = ["public", "web"]
+        .iter()
+        .map(|d| path.join(d))
+        .find(|d| d.join("index.php").is_file());
     if let Some(web) = web {
         let ht = web.join(".htaccess");
         if !ht.exists() {
             run.step("Adding a front controller .htaccess for Apache");
-            if let Err(e) = crate::util::fs::write_atomic(&ht, FRONT_CONTROLLER_HTACCESS.as_bytes()) {
+            if let Err(e) = crate::util::fs::write_atomic(&ht, FRONT_CONTROLLER_HTACCESS.as_bytes())
+            {
                 warnings.push(format!("could not write {}: {e}", win_path(&ht)));
             }
         }
@@ -641,7 +962,11 @@ fn finish_composer_project(run: &mut Runner, path: &Path, url: &str, warnings: &
 
 /// Creates the site. Output streams through `emit`; the folder is removed again if the main step
 /// fails or is cancelled (it did not exist before). Later steps that fail become warnings.
-pub fn create(state: &AppState, req: &NewSiteRequest, emit: &dyn Fn(NewSiteProgress)) -> CmdResult<NewSiteReport> {
+pub fn create(
+    state: &AppState,
+    req: &NewSiteRequest,
+    emit: &dyn Fn(NewSiteProgress),
+) -> CmdResult<NewSiteReport> {
     if RUNNING.swap(true, Ordering::SeqCst) {
         return Err(CmdError::Busy("a new site is already being created".into()));
     }
@@ -650,9 +975,15 @@ pub fn create(state: &AppState, req: &NewSiteRequest, emit: &dyn Fn(NewSiteProgr
     let started = Instant::now();
 
     let name = req.name.trim().to_string();
-    let template = TEMPLATES.iter().find(|t| t.0 == req.template).ok_or_else(|| CmdError::invalid(format!("unknown template: {}", req.template)))?;
+    let template = TEMPLATES
+        .iter()
+        .find(|t| t.0 == req.template)
+        .ok_or_else(|| CmdError::invalid(format!("unknown template: {}", req.template)))?;
     if !["sqlite", "mysql", "pgsql"].contains(&req.database.as_str()) {
-        return Err(CmdError::invalid(format!("unknown database: {}", req.database)));
+        return Err(CmdError::invalid(format!(
+            "unknown database: {}",
+            req.database
+        )));
     }
     if template.2 == Source::AnyComposer {
         parse_package(req.package.as_deref().unwrap_or("")).map_err(CmdError::invalid)?;
@@ -673,23 +1004,31 @@ pub fn create(state: &AppState, req: &NewSiteRequest, emit: &dyn Fn(NewSiteProgr
     let url = format!("{}://{domain}", env.scheme);
     let _ = std::fs::create_dir_all(&state.paths.logs);
     let log_path = state.paths.logs.join(format!("new-site-{name}.log"));
-    let mut run = Runner { emit, log: std::fs::File::create(&log_path).ok(), quiet: None };
+    let mut run = Runner {
+        emit,
+        log: std::fs::File::create(&log_path).ok(),
+        quiet: None,
+    };
     let mut warnings = Vec::new();
 
-    let report = |name: String, domain: String, warnings: Vec<String>, note: Option<String>| NewSiteReport {
-        name,
-        domain,
-        path: win_path(&path),
-        warnings,
-        note,
-        millis: started.elapsed().as_millis() as u64,
-    };
+    let report =
+        |name: String, domain: String, warnings: Vec<String>, note: Option<String>| NewSiteReport {
+            name,
+            domain,
+            path: win_path(&path),
+            warnings,
+            note,
+            millis: started.elapsed().as_millis() as u64,
+        };
 
     let (package, version, label) = match template.2 {
         Source::Blank => {
             run.step("Creating the folder");
             std::fs::create_dir_all(path.join("public"))?;
-            crate::util::fs::write_atomic(&path.join("public").join("index.php"), BLANK_INDEX.replace("{domain}", &domain).as_bytes())?;
+            crate::util::fs::write_atomic(
+                &path.join("public").join("index.php"),
+                BLANK_INDEX.replace("{domain}", &domain).as_bytes(),
+            )?;
             run.line(&win_path(&path.join("public").join("index.php")));
             return Ok(report(name, domain, warnings, None));
         }
@@ -706,33 +1045,47 @@ pub fn create(state: &AppState, req: &NewSiteRequest, emit: &dyn Fn(NewSiteProgr
         }
         Source::Composer(p) => (p.to_string(), None, template.1.to_string()),
         Source::AnyComposer => {
-            let (p, v) = parse_package(req.package.as_deref().unwrap_or("")).map_err(CmdError::invalid)?;
+            let (p, v) =
+                parse_package(req.package.as_deref().unwrap_or("")).map_err(CmdError::invalid)?;
             let label = p.clone();
             (p, v, label)
         }
     };
 
     let folder = state.cfg().versions.get("php").cloned().unwrap_or_default();
-    let php_exe = php::discover::php_root(&state.root()).join(&folder).join("php.exe");
+    let php_exe = php::discover::php_root(&state.root())
+        .join(&folder)
+        .join("php.exe");
     let (path_var, _) = site_ops::stack_path(state, &dir);
-    let composer = find_composer(state, &path_var).ok_or_else(|| CmdError::not_found("Composer was not found"))?;
+    let composer = find_composer(state, &path_var)
+        .ok_or_else(|| CmdError::not_found("Composer was not found"))?;
 
     run.step(&format!("Downloading {label} with Composer"));
     let mut c = Command::new(&php_exe);
-    c.args(["-d", "memory_limit=-1"]).arg(&composer).args(["create-project", &package, &name]);
+    c.args(["-d", "memory_limit=-1"])
+        .arg(&composer)
+        .args(["create-project", &package, &name]);
     if let Some(v) = &version {
         c.arg(v);
     }
-    c.args(["--no-interaction", "--prefer-dist", "--no-progress", "--no-ansi"])
-        .current_dir(&dir)
-        .env("PATH", &path_var)
-        .env("COMPOSER_NO_INTERACTION", "1");
+    c.args([
+        "--no-interaction",
+        "--prefer-dist",
+        "--no-progress",
+        "--no-ansi",
+    ])
+    .current_dir(&dir)
+    .env("PATH", &path_var)
+    .env("COMPOSER_NO_INTERACTION", "1");
     run.quiet = Some("Deprecation Notice:");
     let made = run.run(&mut c);
     run.quiet = None;
     let failed = match &made {
         Ok(true) => None,
-        Ok(false) => Some(CmdError::Io(format!("Composer failed; the output is in {}", win_path(&log_path)))),
+        Ok(false) => Some(CmdError::Io(format!(
+            "Composer failed; the output is in {}",
+            win_path(&log_path)
+        ))),
         Err(e) => Some(e.clone()),
     };
     if let Some(e) = failed {
@@ -749,7 +1102,10 @@ pub fn create(state: &AppState, req: &NewSiteRequest, emit: &dyn Fn(NewSiteProgr
     // .env: APP_URL, and the database
     let env_path = path.join(".env");
     match crate::ops::artisan::read_env(&path) {
-        None => warnings.push("the project has no .env file; copy .env.example and run php artisan key:generate".into()),
+        None => warnings.push(
+            "the project has no .env file; copy .env.example and run php artisan key:generate"
+                .into(),
+        ),
         Some(mut text) => {
             run.step("Setting APP_URL");
             text = crate::ops::artisan::set_env_value(&text, "APP_URL", &url);
@@ -776,22 +1132,37 @@ pub fn create(state: &AppState, req: &NewSiteRequest, emit: &dyn Fn(NewSiteProgr
                                 text = set_env_uncomment(&text, k, &v);
                             }
                         }
-                        Ok(false) => warnings.push(format!("the MySQL database {db} could not be created; the site uses SQLite")),
+                        Ok(false) => warnings.push(format!(
+                            "the MySQL database {db} could not be created; the site uses SQLite"
+                        )),
                         Err(e) => return Err(e),
                     }
                 }
             }
             if req.database == "pgsql" {
                 if let Some((client, port)) = crate::ops::postgres::client(state) {
-                    let conn = crate::ops::postgres::PgConn { client, port, user: crate::ops::postgres::USER.into() };
+                    let conn = crate::ops::postgres::PgConn {
+                        client,
+                        port,
+                        user: crate::ops::postgres::USER.into(),
+                    };
                     let db = name.replace('-', "_");
                     run.step(&format!("Creating the PostgreSQL database {db}"));
-                    let exists = conn.query(crate::ops::postgres::EXISTING).map(|out| out.lines().any(|l| l == db)).unwrap_or(false);
+                    let exists = conn
+                        .query(crate::ops::postgres::EXISTING)
+                        .map(|out| out.lines().any(|l| l == db))
+                        .unwrap_or(false);
                     let created = if exists {
                         Ok(true)
                     } else {
                         let mut c = conn.psql("postgres");
-                        c.args(["-c", &format!("CREATE DATABASE {} ENCODING 'UTF8'", crate::ops::postgres::quote_ident(&db))]);
+                        c.args([
+                            "-c",
+                            &format!(
+                                "CREATE DATABASE {} ENCODING 'UTF8'",
+                                crate::ops::postgres::quote_ident(&db)
+                            ),
+                        ]);
                         run.run(&mut c)
                     };
                     match created {
@@ -821,7 +1192,15 @@ pub fn create(state: &AppState, req: &NewSiteRequest, emit: &dyn Fn(NewSiteProgr
             if server_db {
                 run.step("Running the migrations");
                 let mut m = Command::new(&php_exe);
-                m.args(["artisan", "migrate", "--force", "--no-interaction", "--no-ansi"]).current_dir(&path).env("PATH", &path_var);
+                m.args([
+                    "artisan",
+                    "migrate",
+                    "--force",
+                    "--no-interaction",
+                    "--no-ansi",
+                ])
+                .current_dir(&path)
+                .env("PATH", &path_var);
                 if !run.run(&mut m)? {
                     warnings.push("php artisan migrate failed; run it from Tools once the database is reachable".into());
                 }
@@ -834,7 +1213,11 @@ pub fn create(state: &AppState, req: &NewSiteRequest, emit: &dyn Fn(NewSiteProgr
         let cmd_exe = crate::util::win::system_dir().join("cmd.exe");
         let npm = |args: &str| {
             let mut c = Command::new(&cmd_exe);
-            c.raw_arg(format!("/d /s /c \"npm {args}\"")).current_dir(&path).env("PATH", &path_var).env("NO_COLOR", "1").env("CI", "1");
+            c.raw_arg(format!("/d /s /c \"npm {args}\""))
+                .current_dir(&path)
+                .env("PATH", &path_var)
+                .env("NO_COLOR", "1")
+                .env("CI", "1");
             c
         };
         run.step("Installing npm packages");
@@ -863,32 +1246,63 @@ mod tests {
     #[test]
     fn new_templates_have_their_own_gates() {
         let mysql_login = vec![c("fail", &["mysql", "wpdb"])];
-        assert_eq!(blockers(&mysql_login, "wordpress", "sqlite", false).len(), 1, "WordPress always needs MySQL");
+        assert_eq!(
+            blockers(&mysql_login, "wordpress", "sqlite", false).len(),
+            1,
+            "WordPress always needs MySQL"
+        );
         assert!(blockers(&mysql_login, "symfony", "sqlite", false).is_empty());
         let old_php = vec![c("fail", &["php82"])];
-        assert!(blockers(&old_php, "wordpress", "sqlite", false).is_empty(), "PHP 8.1 is fine for WordPress");
-        assert!(blockers(&old_php, "composer", "sqlite", false).is_empty(), "a package states its own PHP needs");
+        assert!(
+            blockers(&old_php, "wordpress", "sqlite", false).is_empty(),
+            "PHP 8.1 is fine for WordPress"
+        );
+        assert!(
+            blockers(&old_php, "composer", "sqlite", false).is_empty(),
+            "a package states its own PHP needs"
+        );
         assert_eq!(blockers(&old_php, "symfony", "sqlite", false).len(), 1);
         let no_composer = vec![c("fail", &["composer"])];
-        assert!(blockers(&no_composer, "wordpress", "mysql", false).is_empty(), "WordPress is a zip");
+        assert!(
+            blockers(&no_composer, "wordpress", "mysql", false).is_empty(),
+            "WordPress is a zip"
+        );
         assert_eq!(blockers(&no_composer, "composer", "sqlite", false).len(), 1);
         let no_mysqli = vec![c("fail", &["wp"])];
-        assert!(blockers(&no_mysqli, "laravel", "mysql", false).is_empty(), "Laravel uses pdo_mysql");
+        assert!(
+            blockers(&no_mysqli, "laravel", "mysql", false).is_empty(),
+            "Laravel uses pdo_mysql"
+        );
         assert_eq!(blockers(&no_mysqli, "wordpress", "sqlite", false).len(), 1);
         assert!(is_laravel("vue") && !is_laravel("symfony") && !is_laravel("composer"));
     }
 
     #[test]
     fn packages() {
-        assert_eq!(parse_package(" cakephp/app "), Ok(("cakephp/app".into(), None)));
-        assert_eq!(parse_package("drupal/recommended-project:^11"), Ok(("drupal/recommended-project".into(), Some("^11".into()))));
-        assert_eq!(parse_package("yiisoft/yii2-app-basic:2.0.*"), Ok(("yiisoft/yii2-app-basic".into(), Some("2.0.*".into()))));
+        assert_eq!(
+            parse_package(" cakephp/app "),
+            Ok(("cakephp/app".into(), None))
+        );
+        assert_eq!(
+            parse_package("drupal/recommended-project:^11"),
+            Ok(("drupal/recommended-project".into(), Some("^11".into())))
+        );
+        assert_eq!(
+            parse_package("yiisoft/yii2-app-basic:2.0.*"),
+            Ok(("yiisoft/yii2-app-basic".into(), Some("2.0.*".into())))
+        );
         assert!(parse_package("").is_err());
         assert!(parse_package("cakephp").is_err());
-        assert!(parse_package("CakePHP/App").is_err(), "Composer names are lowercase");
+        assert!(
+            parse_package("CakePHP/App").is_err(),
+            "Composer names are lowercase"
+        );
         assert!(parse_package("a/b/c").is_err());
         assert!(parse_package("-x/app").is_err());
-        assert!(parse_package("a/b:--repository=evil").is_err(), "no options smuggled in as a version");
+        assert!(
+            parse_package("a/b:--repository=evil").is_err(),
+            "no options smuggled in as a version"
+        );
         assert!(parse_package("a/b:").is_err());
         assert!(parse_package("a/b:1.0;calc").is_err());
     }
@@ -896,10 +1310,23 @@ mod tests {
     #[test]
     fn wordpress_offer_and_checksum() {
         let json = r#"{"offers":[{"response":"upgrade","download":"https:\/\/downloads.wordpress.org\/release\/wordpress-7.1.4.zip","packages":{"full":"https:\/\/downloads.wordpress.org\/release\/wordpress-7.1.4.zip"},"version":"7.1.4","php_version":"7.4"}]}"#;
-        assert_eq!(parse_wp_offer(json), Some(("7.1.4".into(), "https://downloads.wordpress.org/release/wordpress-7.1.4.zip".into())));
-        assert_eq!(parse_wp_offer(r#"{"offers":[{"version":"1","download":"http://x/wp.zip"}]}"#), None, "HTTPS only");
+        assert_eq!(
+            parse_wp_offer(json),
+            Some((
+                "7.1.4".into(),
+                "https://downloads.wordpress.org/release/wordpress-7.1.4.zip".into()
+            ))
+        );
+        assert_eq!(
+            parse_wp_offer(r#"{"offers":[{"version":"1","download":"http://x/wp.zip"}]}"#),
+            None,
+            "HTTPS only"
+        );
         assert_eq!(parse_wp_offer("<html>"), None);
-        assert_eq!(parse_sha1("B552C39CD95D89895B4E7A55AF53A03687AFF4F6\n").as_deref(), Some("b552c39cd95d89895b4e7a55af53a03687aff4f6"));
+        assert_eq!(
+            parse_sha1("B552C39CD95D89895B4E7A55AF53A03687AFF4F6\n").as_deref(),
+            Some("b552c39cd95d89895b4e7a55af53a03687aff4f6")
+        );
         assert_eq!(parse_sha1("<html>Not found</html>"), None);
     }
 
@@ -907,15 +1334,26 @@ mod tests {
     fn writes_wp_config() {
         let sample = "<?php\r\ndefine( 'DB_NAME', 'database_name_here' );\r\ndefine( 'DB_USER', 'username_here' );\r\ndefine( 'DB_PASSWORD', 'password_here' );\r\ndefine( 'DB_HOST', 'localhost' );\r\ndefine( 'AUTH_KEY',         'put your unique phrase here' );\r\ndefine( 'NONCE_SALT',       'put your unique phrase here' );\r\n/* That's all, stop editing! Happy publishing. */\r\n";
         let mut n = 0;
-        let out = wp_config(sample, "my_blog", "root", r"it's\x", "127.0.0.1:3306", &mut || {
-            n += 1;
-            format!("salt{n}")
-        })
+        let out = wp_config(
+            sample,
+            "my_blog",
+            "root",
+            r"it's\x",
+            "127.0.0.1:3306",
+            &mut || {
+                n += 1;
+                format!("salt{n}")
+            },
+        )
         .unwrap();
         assert!(out.contains("define( 'DB_NAME', 'my_blog' );"));
         assert!(out.contains(r"define( 'DB_PASSWORD', 'it\'s\\x' );"));
         assert!(out.contains("define( 'DB_HOST', '127.0.0.1:3306' );"));
-        assert!(out.contains("'salt1'") && out.contains("'salt2'") && !out.contains("put your unique phrase"));
+        assert!(
+            out.contains("'salt1'")
+                && out.contains("'salt2'")
+                && !out.contains("put your unique phrase")
+        );
         assert!(out.contains("define( 'WP_ENVIRONMENT_TYPE', 'local' );\r\n\r\n/* That's all"));
         assert!(wp_config("<?php", "a", "b", "c", "d", &mut String::new).is_err());
     }
@@ -935,23 +1373,51 @@ mod tests {
         assert!(validate_name("").is_err());
         assert!(validate_name("My App").is_err(), "must already be clean");
         assert!(validate_name("-x").is_err());
-        assert!(validate_name("con").is_err() && validate_name("com1").is_err() && validate_name("lpt9").is_err());
+        assert!(
+            validate_name("con").is_err()
+                && validate_name("com1").is_err()
+                && validate_name("lpt9").is_err()
+        );
         assert!(validate_name("company").is_ok() && validate_name("com").is_ok());
     }
 
     #[test]
     fn options_are_blocked_only_by_their_own_failures() {
-        let checks = vec![c("fail", &["kit", "assets"]), c("fail", &["mysql"]), c("warn", &["composer"])];
+        let checks = vec![
+            c("fail", &["kit", "assets"]),
+            c("fail", &["mysql"]),
+            c("warn", &["composer"]),
+        ];
         assert!(blockers(&checks, "blank", "sqlite", false).is_empty());
-        assert!(blockers(&checks, "laravel", "sqlite", false).is_empty(), "plain Laravel needs no Node");
-        assert_eq!(blockers(&checks, "laravel", "sqlite", true).len(), 1, "building assets does");
-        assert_eq!(blockers(&checks, "react", "sqlite", false).len(), 1, "kits always build");
+        assert!(
+            blockers(&checks, "laravel", "sqlite", false).is_empty(),
+            "plain Laravel needs no Node"
+        );
+        assert_eq!(
+            blockers(&checks, "laravel", "sqlite", true).len(),
+            1,
+            "building assets does"
+        );
+        assert_eq!(
+            blockers(&checks, "react", "sqlite", false).len(),
+            1,
+            "kits always build"
+        );
         assert_eq!(blockers(&checks, "laravel", "mysql", false).len(), 1);
-        assert!(blockers(&checks, "blank", "mysql", false).is_empty(), "blank sites have no database");
+        assert!(
+            blockers(&checks, "blank", "mysql", false).is_empty(),
+            "blank sites have no database"
+        );
         let pg = vec![c("fail", &["pgsql"])];
         assert_eq!(blockers(&pg, "livewire", "pgsql", false).len(), 1);
-        assert!(blockers(&pg, "laravel", "mysql", false).is_empty(), "a stopped PostgreSQL does not block MySQL");
-        assert!(blockers(&pg, "wordpress", "pgsql", false).is_empty(), "WordPress always uses MySQL");
+        assert!(
+            blockers(&pg, "laravel", "mysql", false).is_empty(),
+            "a stopped PostgreSQL does not block MySQL"
+        );
+        assert!(
+            blockers(&pg, "wordpress", "pgsql", false).is_empty(),
+            "WordPress always uses MySQL"
+        );
         let all = vec![c("fail", &["all"])];
         assert_eq!(blockers(&all, "blank", "sqlite", false).len(), 1);
     }
@@ -980,7 +1446,10 @@ mod tests {
         let out = set_env_uncomment(&out, "DB_HOST", "127.0.0.1");
         let out = set_env_uncomment(&out, "DB_DATABASE", "my_app");
         let out = set_env_uncomment(&out, "DB_PASSWORD", "");
-        assert_eq!(out, "DB_CONNECTION=mysql\r\nDB_HOST=127.0.0.1\r\nDB_DATABASE=my_app\r\nDB_PASSWORD=\r\n");
+        assert_eq!(
+            out,
+            "DB_CONNECTION=mysql\r\nDB_HOST=127.0.0.1\r\nDB_DATABASE=my_app\r\nDB_PASSWORD=\r\n"
+        );
     }
 
     /// Live: real Laragon root, scratch home and sites folder. `cargo test live_new_site -- --ignored --nocapture`
@@ -992,19 +1461,35 @@ mod tests {
         let www = home.join("www");
         std::fs::create_dir_all(&www).unwrap();
         let paths = AppPaths::from_home(home.clone(), false);
-        let mut cfg = PilotlightJson { root: "C:\\laragon".into(), ..Default::default() };
-        cfg.versions.insert("php".into(), "php-8.4.27-nts-Win32-vs17-x64".into());
-        cfg.versions.insert("mysql".into(), std::env::var("PILOTLIGHT_LIVE_MYSQL").unwrap_or_default());
+        let mut cfg = PilotlightJson {
+            root: "C:\\laragon".into(),
+            ..Default::default()
+        };
+        cfg.versions
+            .insert("php".into(), "php-8.4.27-nts-Win32-vs17-x64".into());
+        cfg.versions.insert(
+            "mysql".into(),
+            std::env::var("PILOTLIGHT_LIVE_MYSQL").unwrap_or_default(),
+        );
         cfg.prefs.sites_dir = www.to_string_lossy().into_owned();
         let state = AppState::new(paths, cfg);
         let env = preflight(&state);
         for c in &env.checks {
-            println!("{:5} {:12} {:?} {} fix={:?}", c.level, c.label, c.gates, c.detail, c.fix);
+            println!(
+                "{:5} {:12} {:?} {} fix={:?}",
+                c.level, c.label, c.gates, c.detail, c.fix
+            );
         }
         println!("name: {:?}", check_name(&state, "pilotlight-live").detail);
         let template = std::env::var("PILOTLIGHT_LIVE_TEMPLATE").unwrap_or_else(|_| "blank".into());
         let db = std::env::var("PILOTLIGHT_LIVE_DB").unwrap_or_else(|_| "sqlite".into());
-        let req = NewSiteRequest { name: "pilotlight-live".into(), template, database: db, build_assets: std::env::var("PILOTLIGHT_LIVE_ASSETS").is_ok(), package: std::env::var("PILOTLIGHT_LIVE_PACKAGE").ok() };
+        let req = NewSiteRequest {
+            name: "pilotlight-live".into(),
+            template,
+            database: db,
+            build_assets: std::env::var("PILOTLIGHT_LIVE_ASSETS").is_ok(),
+            package: std::env::var("PILOTLIGHT_LIVE_PACKAGE").ok(),
+        };
         if std::env::var("PILOTLIGHT_LIVE_CANCEL").is_ok() {
             std::thread::spawn(|| {
                 std::thread::sleep(std::time::Duration::from_secs(8));
@@ -1034,7 +1519,13 @@ mod tests {
         let paths = AppPaths::from_home(base.join("home"), false);
         let cfg = crate::config::load(&paths).unwrap();
         let state = AppState::new(paths, cfg);
-        if !state.root().join("bin").join("composer").join("composer.phar").is_file() {
+        if !state
+            .root()
+            .join("bin")
+            .join("composer")
+            .join("composer.phar")
+            .is_file()
+        {
             let r = crate::install::install(&state, crate::types::Tool::Composer, None, &|_| {});
             println!("composer: {:?}", r.map(|r| r.version));
         }
@@ -1059,7 +1550,13 @@ mod tests {
             }
         };
         let make = |name: &str, template: &str, package: Option<&str>| {
-            let req = NewSiteRequest { name: name.into(), template: template.into(), database: "sqlite".into(), build_assets: false, package: package.map(String::from) };
+            let req = NewSiteRequest {
+                name: name.into(),
+                template: template.into(),
+                database: "sqlite".into(),
+                build_assets: false,
+                package: package.map(String::from),
+            };
             let r = create(&state, &req, &say);
             println!("{name}: {r:?}");
             r
@@ -1068,26 +1565,71 @@ mod tests {
 
         // WordPress: files, wp-config, database, and its install page talks to MySQL
         let wp = make("kl-wp", "wordpress", None);
-        check("wordpress created", wp.as_ref().is_ok_and(|r| r.warnings.is_empty() && r.note.is_some()));
-        let cfg_text = std::fs::read_to_string(www.join("kl-wp").join("wp-config.php")).unwrap_or_default();
-        check("wp-config has the database", cfg_text.contains("'kl_wp'") && cfg_text.contains("'127.0.0.1:3307'") && !cfg_text.contains("put your unique phrase"));
-        match crate::install::download::get_text("http://127.0.0.1:8089/kl-wp/wp-admin/install.php") {
-            Ok(body) => check("install page connects to MySQL", body.contains("WordPress") && !body.contains("Error establishing a database connection")),
+        check(
+            "wordpress created",
+            wp.as_ref()
+                .is_ok_and(|r| r.warnings.is_empty() && r.note.is_some()),
+        );
+        let cfg_text =
+            std::fs::read_to_string(www.join("kl-wp").join("wp-config.php")).unwrap_or_default();
+        check(
+            "wp-config has the database",
+            cfg_text.contains("'kl_wp'")
+                && cfg_text.contains("'127.0.0.1:3307'")
+                && !cfg_text.contains("put your unique phrase"),
+        );
+        match crate::install::download::get_text("http://127.0.0.1:8089/kl-wp/wp-admin/install.php")
+        {
+            Ok(body) => check(
+                "install page connects to MySQL",
+                body.contains("WordPress")
+                    && !body.contains("Error establishing a database connection"),
+            ),
             Err(e) => check(&format!("install page: {e}"), false),
         }
 
         // Symfony: skeleton, an .htaccess, and its console runs
         let sym = make("kl-sym", "symfony", None);
         check("symfony created", sym.is_ok());
-        check("symfony .htaccess", www.join("kl-sym").join("public").join(".htaccess").is_file());
-        let php_exe = php::discover::php_root(&state.root()).join(&state.cfg().versions["php"]).join("php.exe");
-        let about = capture(Command::new(&php_exe).args(["bin/console", "about"]).current_dir(www.join("kl-sym")), Duration::from_secs(60));
-        check("bin/console about", about.as_ref().is_some_and(|(ok, t)| *ok && t.contains("Symfony")));
+        check(
+            "symfony .htaccess",
+            www.join("kl-sym")
+                .join("public")
+                .join(".htaccess")
+                .is_file(),
+        );
+        let php_exe = php::discover::php_root(&state.root())
+            .join(&state.cfg().versions["php"])
+            .join("php.exe");
+        let about = capture(
+            Command::new(&php_exe)
+                .args(["bin/console", "about"])
+                .current_dir(www.join("kl-sym")),
+            Duration::from_secs(60),
+        );
+        check(
+            "bin/console about",
+            about
+                .as_ref()
+                .is_some_and(|(ok, t)| *ok && t.contains("Symfony")),
+        );
 
         // any package, with a version constraint
         let slim = make("kl-slim", "composer", Some("slim/slim-skeleton:^4"));
-        check("slim created", slim.is_ok() && www.join("kl-slim").join("public").join("index.php").is_file());
-        check("bad package refused before any work", make("kl-bad", "composer", Some("not a package")).is_err() && !www.join("kl-bad").exists());
+        check(
+            "slim created",
+            slim.is_ok()
+                && www
+                    .join("kl-slim")
+                    .join("public")
+                    .join("index.php")
+                    .is_file(),
+        );
+        check(
+            "bad package refused before any work",
+            make("kl-bad", "composer", Some("not a package")).is_err()
+                && !www.join("kl-bad").exists(),
+        );
 
         let report = crate::ops::lifecycle::stop_all(&state);
         println!("stop_all: {report:?}");

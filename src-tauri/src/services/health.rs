@@ -9,7 +9,11 @@ use std::time::Duration;
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(300);
 
 fn connect(port: u16) -> Option<TcpStream> {
-    TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), CONNECT_TIMEOUT).ok()
+    TcpStream::connect_timeout(
+        &SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
+        CONNECT_TIMEOUT,
+    )
+    .ok()
 }
 
 /// True if 127.0.0.1:`port` accepts a connection within 300 ms.
@@ -19,11 +23,17 @@ pub fn tcp(port: u16) -> bool {
 
 /// Sends `GET <path> HTTP/1.0`; any `HTTP/` status line (even 404/500) counts as healthy.
 pub fn http(port: u16, path: &str) -> bool {
-    let Some(mut s) = connect(port) else { return false };
+    let Some(mut s) = connect(port) else {
+        return false;
+    };
     let timeout = Some(Duration::from_millis(800));
     let _ = s.set_read_timeout(timeout);
     let _ = s.set_write_timeout(timeout);
-    let path = if path.starts_with('/') { path.to_string() } else { format!("/{path}") };
+    let path = if path.starts_with('/') {
+        path.to_string()
+    } else {
+        format!("/{path}")
+    };
     let req = format!("GET {path} HTTP/1.0\r\nHost: 127.0.0.1\r\nUser-Agent: pilotlight\r\nConnection: close\r\n\r\n");
     if s.write_all(req.as_bytes()).is_err() {
         return false;

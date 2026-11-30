@@ -16,7 +16,10 @@ const MAX_OUTPUT_BYTES: u64 = 256 * 1024;
 
 /// Windows PowerShell by absolute path (never resolved through PATH or the current directory).
 fn powershell_exe() -> PathBuf {
-    crate::util::win::system_dir().join("WindowsPowerShell").join("v1.0").join("powershell.exe")
+    crate::util::win::system_dir()
+        .join("WindowsPowerShell")
+        .join("v1.0")
+        .join("powershell.exe")
 }
 
 /// The description is the first line that starts with `# ` (a leading BOM is ignored).
@@ -30,14 +33,23 @@ pub fn description(text: &str) -> Option<String> {
 
 /// Every `*.ps1` in `dir`, sorted by name. `name` is the file stem.
 pub fn discover(dir: &Path) -> Vec<ScriptInfo> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
     let mut out: Vec<ScriptInfo> = rd
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("ps1")))
         .filter_map(|p| {
             let name = p.file_stem()?.to_string_lossy().into_owned();
-            let text = std::fs::read(&p).ok().map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-            Some(ScriptInfo { name, path: p.to_string_lossy().into_owned(), description: description(&text) })
+            let text = std::fs::read(&p)
+                .ok()
+                .map(|b| String::from_utf8_lossy(&b).into_owned())
+                .unwrap_or_default();
+            Some(ScriptInfo {
+                name,
+                path: p.to_string_lossy().into_owned(),
+                description: description(&text),
+            })
         })
         .collect();
     out.sort_by_key(|s| s.name.to_lowercase());
@@ -46,12 +58,28 @@ pub fn discover(dir: &Path) -> Vec<ScriptInfo> {
 
 /// Runs the discovered script called `name` and waits for it (killing the whole process tree
 /// on timeout). `php_dir` becomes `PILOTLIGHT_PHP`.
-pub fn run(name: &str, scripts_dir: &Path, logs_dir: &Path, root: &Path, php_dir: Option<&Path>) -> CmdResult<ScriptResult> {
+pub fn run(
+    name: &str,
+    scripts_dir: &Path,
+    logs_dir: &Path,
+    root: &Path,
+    php_dir: Option<&Path>,
+) -> CmdResult<ScriptResult> {
     run_with_timeout(name, scripts_dir, logs_dir, root, php_dir, TIMEOUT)
 }
 
-pub fn run_with_timeout(name: &str, scripts_dir: &Path, logs_dir: &Path, root: &Path, php_dir: Option<&Path>, timeout: Duration) -> CmdResult<ScriptResult> {
-    let script = discover(scripts_dir).into_iter().find(|s| s.name == name).ok_or_else(|| CmdError::not_found(format!("no script named '{name}'")))?;
+pub fn run_with_timeout(
+    name: &str,
+    scripts_dir: &Path,
+    logs_dir: &Path,
+    root: &Path,
+    php_dir: Option<&Path>,
+    timeout: Duration,
+) -> CmdResult<ScriptResult> {
+    let script = discover(scripts_dir)
+        .into_iter()
+        .find(|s| s.name == name)
+        .ok_or_else(|| CmdError::not_found(format!("no script named '{name}'")))?;
 
     let log_dir = logs_dir.join("scripts");
     std::fs::create_dir_all(&log_dir)?;
@@ -60,17 +88,27 @@ pub fn run_with_timeout(name: &str, scripts_dir: &Path, logs_dir: &Path, root: &
     let log_err = log.try_clone()?;
 
     let mut cmd = Command::new(powershell_exe());
-    cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
-        .arg(&script.path)
-        .current_dir(if root.is_dir() { root } else { scripts_dir })
-        .env("PILOTLIGHT_ROOT", root)
-        .env("PILOTLIGHT_PHP", php_dir.map(Path::as_os_str).unwrap_or_default())
-        .stdin(Stdio::null())
-        .stdout(Stdio::from(log))
-        .stderr(Stdio::from(log_err));
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+    ])
+    .arg(&script.path)
+    .current_dir(if root.is_dir() { root } else { scripts_dir })
+    .env("PILOTLIGHT_ROOT", root)
+    .env(
+        "PILOTLIGHT_PHP",
+        php_dir.map(Path::as_os_str).unwrap_or_default(),
+    )
+    .stdin(Stdio::null())
+    .stdout(Stdio::from(log))
+    .stderr(Stdio::from(log_err));
 
     let started = Instant::now();
-    let (mut child, job) = spawn_in_job(&mut cmd).map_err(|e| CmdError::Io(format!("cannot start powershell: {e}")))?;
+    let (mut child, job) = spawn_in_job(&mut cmd)
+        .map_err(|e| CmdError::Io(format!("cannot start powershell: {e}")))?;
 
     let mut timed_out = false;
     let exit_code = loop {
@@ -103,7 +141,9 @@ pub fn run_with_timeout(name: &str, scripts_dir: &Path, logs_dir: &Path, root: &
 /// Lossy decode of the last `max` bytes (PowerShell 5.1 writes the OEM code page).
 fn read_tail(path: &Path, max: u64) -> String {
     use std::io::{Read, Seek, SeekFrom};
-    let Ok(mut f) = File::open(path) else { return String::new() };
+    let Ok(mut f) = File::open(path) else {
+        return String::new();
+    };
     let len = f.metadata().map(|m| m.len()).unwrap_or(0);
     if f.seek(SeekFrom::Start(len.saturating_sub(max))).is_err() {
         return String::new();
@@ -119,8 +159,14 @@ mod tests {
 
     #[test]
     fn description_is_first_hash_space_line() {
-        assert_eq!(description("# Does a thing\nWrite-Host 1").as_deref(), Some("Does a thing"));
-        assert_eq!(description("\u{feff}#Requires -Version 5\r\n# Real description  \r\n").as_deref(), Some("Real description"));
+        assert_eq!(
+            description("# Does a thing\nWrite-Host 1").as_deref(),
+            Some("Does a thing")
+        );
+        assert_eq!(
+            description("\u{feff}#Requires -Version 5\r\n# Real description  \r\n").as_deref(),
+            Some("Real description")
+        );
         assert_eq!(description("Write-Host 1\n#nospace\n"), None);
         assert_eq!(description("#\n# \n"), None);
         assert_eq!(description(""), None);
@@ -171,25 +217,67 @@ mod tests {
         std::fs::write(scripts.path().join("probe.ps1"), "# probe\nWrite-Output \"root=$env:PILOTLIGHT_ROOT\"\nWrite-Output \"php=$env:PILOTLIGHT_PHP\"\nWrite-Output \"cwd=$((Get-Location).Path)\"\nexit 7\n").unwrap();
 
         let php = root.path().join("bin").join("php-x");
-        let r = run("probe", scripts.path(), logs.path(), root.path(), Some(&php)).unwrap();
+        let r = run(
+            "probe",
+            scripts.path(),
+            logs.path(),
+            root.path(),
+            Some(&php),
+        )
+        .unwrap();
         assert_eq!(r.exit_code, Some(7));
         assert!(!r.timed_out);
-        assert!(r.output.contains(&format!("root={}", root.path().display())), "{}", r.output);
-        assert!(r.output.contains(&format!("php={}", php.display())), "{}", r.output);
+        assert!(
+            r.output
+                .contains(&format!("root={}", root.path().display())),
+            "{}",
+            r.output
+        );
+        assert!(
+            r.output.contains(&format!("php={}", php.display())),
+            "{}",
+            r.output
+        );
         // PowerShell reports the long path, while TEMP may be an 8.3 short path (C:\Users\RUNNER~1 on CI),
         // so compare the folders themselves rather than their spelling.
-        let cwd = r.output.lines().find_map(|l| l.trim().strip_prefix("cwd=")).expect("cwd line");
-        assert_eq!(std::fs::canonicalize(cwd).unwrap(), std::fs::canonicalize(root.path()).unwrap(), "{}", r.output);
-        assert_eq!(PathBuf::from(&r.log_path), logs.path().join("scripts").join("probe.log"));
-        assert!(std::fs::read_to_string(&r.log_path).unwrap().contains("root="));
+        let cwd = r
+            .output
+            .lines()
+            .find_map(|l| l.trim().strip_prefix("cwd="))
+            .expect("cwd line");
+        assert_eq!(
+            std::fs::canonicalize(cwd).unwrap(),
+            std::fs::canonicalize(root.path()).unwrap(),
+            "{}",
+            r.output
+        );
+        assert_eq!(
+            PathBuf::from(&r.log_path),
+            logs.path().join("scripts").join("probe.log")
+        );
+        assert!(std::fs::read_to_string(&r.log_path)
+            .unwrap()
+            .contains("root="));
     }
 
     #[test]
     fn timeout_kills_the_script() {
         let scripts = tempfile::tempdir().unwrap();
         let logs = tempfile::tempdir().unwrap();
-        std::fs::write(scripts.path().join("slow.ps1"), "# slow\nStart-Sleep -Seconds 60\n").unwrap();
-        let r = run_with_timeout("slow", scripts.path(), logs.path(), scripts.path(), None, Duration::from_millis(1500)).unwrap();
+        std::fs::write(
+            scripts.path().join("slow.ps1"),
+            "# slow\nStart-Sleep -Seconds 60\n",
+        )
+        .unwrap();
+        let r = run_with_timeout(
+            "slow",
+            scripts.path(),
+            logs.path(),
+            scripts.path(),
+            None,
+            Duration::from_millis(1500),
+        )
+        .unwrap();
         assert!(r.timed_out);
         assert_eq!(r.exit_code, None);
         assert!(r.duration_ms < 30_000);

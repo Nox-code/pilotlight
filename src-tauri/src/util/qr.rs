@@ -8,8 +8,15 @@ pub fn svg(text: &str) -> Result<String, String> {
     if text.len() > 1000 {
         return Err("too long for a QR code".into());
     }
-    let code = QrCode::with_error_correction_level(text.as_bytes(), EcLevel::M).map_err(|e| e.to_string())?;
-    Ok(code.render::<svg::Color>().min_dimensions(160, 160).dark_color(svg::Color("#000000")).light_color(svg::Color("#ffffff")).quiet_zone(true).build())
+    let code = QrCode::with_error_correction_level(text.as_bytes(), EcLevel::M)
+        .map_err(|e| e.to_string())?;
+    Ok(code
+        .render::<svg::Color>()
+        .min_dimensions(160, 160)
+        .dark_color(svg::Color("#000000"))
+        .light_color(svg::Color("#ffffff"))
+        .quiet_zone(true)
+        .build())
 }
 
 #[cfg(test)]

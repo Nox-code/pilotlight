@@ -12,7 +12,10 @@ use crate::types::Tool;
 pub enum Checksum {
     Sha256(String),
     /// A checksum file to fetch first, then [`checksum_from_list`] with this file name.
-    Sha256List { url: String, file: Option<String> },
+    Sha256List {
+        url: String,
+        file: Option<String>,
+    },
     /// Nothing published; HTTPS is the only protection. Shown to the user as a note.
     None,
 }
@@ -100,10 +103,19 @@ pub fn php_releases(json: &str) -> Result<Vec<Pkg>, String> {
         if version_key(minor) < vec![8, 1] {
             continue;
         }
-        let Some(build) = rel.as_object().and_then(|o| o.iter().find(|(k, _)| k.starts_with("nts-") && k.ends_with("-x64")).map(|(_, b)| b)) else {
+        let Some(build) = rel.as_object().and_then(|o| {
+            o.iter()
+                .find(|(k, _)| k.starts_with("nts-") && k.ends_with("-x64"))
+                .map(|(_, b)| b)
+        }) else {
             continue;
         };
-        let (Some(path), Some(sha)) = (build["zip"]["path"].as_str(), build["zip"]["sha256"].as_str()) else { continue };
+        let (Some(path), Some(sha)) = (
+            build["zip"]["path"].as_str(),
+            build["zip"]["sha256"].as_str(),
+        ) else {
+            continue;
+        };
         if !is_hex(sha, 64) {
             continue;
         }
@@ -144,12 +156,16 @@ pub fn node_releases(json: &str) -> Result<Vec<Pkg>, String> {
     let mut lts_count = 0;
     let mut current_taken = false;
     for r in list {
-        let Some(tag) = r["version"].as_str() else { continue };
+        let Some(tag) = r["version"].as_str() else {
+            continue;
+        };
         let version = tag.trim_start_matches('v').to_string();
         if version.contains('-') {
             continue; // nightlies, alphas, rcs
         }
-        let has_zip = r["files"].as_array().is_some_and(|f| f.iter().any(|x| x == "win-x64-zip"));
+        let has_zip = r["files"]
+            .as_array()
+            .is_some_and(|f| f.iter().any(|x| x == "win-x64-zip"));
         let major = version.split('.').next().unwrap_or("").to_string();
         if !has_zip || !seen_major.insert(major.clone()) {
             continue;
@@ -178,7 +194,10 @@ pub fn node_releases(json: &str) -> Result<Vec<Pkg>, String> {
             },
             version,
             url: format!("https://nodejs.org/dist/{tag}/{folder}.zip"),
-            checksum: Checksum::Sha256List { url: format!("https://nodejs.org/dist/{tag}/SHASUMS256.txt"), file: Some(format!("{folder}.zip")) },
+            checksum: Checksum::Sha256List {
+                url: format!("https://nodejs.org/dist/{tag}/SHASUMS256.txt"),
+                file: Some(format!("{folder}.zip")),
+            },
             folder,
             size: None,
             recommended: false,
@@ -204,8 +223,13 @@ pub fn mailpit_release(json: &str) -> Result<Vec<Pkg>, String> {
         .as_array()
         .and_then(|a| a.iter().find(|x| x["name"] == "mailpit-windows-amd64.zip"))
         .ok_or("Mailpit release has no Windows x64 zip")?;
-    let url = asset["browser_download_url"].as_str().ok_or("Mailpit asset has no URL")?;
-    let checksum = match asset["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")) {
+    let url = asset["browser_download_url"]
+        .as_str()
+        .ok_or("Mailpit asset has no URL")?;
+    let checksum = match asset["digest"]
+        .as_str()
+        .and_then(|d| d.strip_prefix("sha256:"))
+    {
         Some(h) if is_hex(h, 64) => Checksum::Sha256(h.to_ascii_lowercase()),
         _ => Checksum::None,
     };
@@ -227,26 +251,42 @@ pub fn mailpit_release(json: &str) -> Result<Vec<Pkg>, String> {
 
 // ---- cloudflared: GitHub latest release ---------------------------------------------------
 
-pub const CLOUDFLARED_INDEX: &str = "https://api.github.com/repos/cloudflare/cloudflared/releases/latest";
+pub const CLOUDFLARED_INDEX: &str =
+    "https://api.github.com/repos/cloudflare/cloudflared/releases/latest";
 const CLOUDFLARED_ASSET: &str = "cloudflared-windows-amd64.exe";
 
 /// The Windows x64 exe, checked against GitHub's asset digest and the SHA-256 list in the
 /// release notes (both when both are there, and they must agree).
 pub fn cloudflared_release(json: &str) -> Result<Vec<Pkg>, String> {
     let v: Value = serde_json::from_str(json).map_err(|e| format!("cloudflared release: {e}"))?;
-    let tag = v["tag_name"].as_str().ok_or("cloudflared release has no tag")?;
+    let tag = v["tag_name"]
+        .as_str()
+        .ok_or("cloudflared release has no tag")?;
     let asset = v["assets"]
         .as_array()
         .and_then(|a| a.iter().find(|x| x["name"] == CLOUDFLARED_ASSET))
         .ok_or("cloudflared release has no Windows x64 exe")?;
-    let url = asset["browser_download_url"].as_str().ok_or("cloudflared asset has no URL")?;
-    let digest = asset["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).filter(|h| is_hex(h, 64)).map(str::to_ascii_lowercase);
+    let url = asset["browser_download_url"]
+        .as_str()
+        .ok_or("cloudflared asset has no URL")?;
+    let digest = asset["digest"]
+        .as_str()
+        .and_then(|d| d.strip_prefix("sha256:"))
+        .filter(|h| is_hex(h, 64))
+        .map(str::to_ascii_lowercase);
     let listed = v["body"].as_str().unwrap_or("").lines().find_map(|l| {
         let (name, hash) = l.trim().split_once(':')?;
-        (name.trim() == CLOUDFLARED_ASSET).then(|| hash.trim()).filter(|h| is_hex(h, 64)).map(str::to_ascii_lowercase)
+        (name.trim() == CLOUDFLARED_ASSET)
+            .then(|| hash.trim())
+            .filter(|h| is_hex(h, 64))
+            .map(str::to_ascii_lowercase)
     });
     let checksum = match (digest, listed) {
-        (Some(a), Some(b)) if a != b => return Err("cloudflared's release notes and GitHub disagree on the exe's SHA-256".into()),
+        (Some(a), Some(b)) if a != b => {
+            return Err(
+                "cloudflared's release notes and GitHub disagree on the exe's SHA-256".into(),
+            )
+        }
         (Some(h), _) | (None, Some(h)) => Checksum::Sha256(h),
         (None, None) => Checksum::None,
     };
@@ -268,18 +308,25 @@ pub fn cloudflared_release(json: &str) -> Result<Vec<Pkg>, String> {
 
 /// GitHub's own SHA-256 of a release asset (`digest: "sha256:..."`), if it has one.
 fn asset_digest(asset: &Value) -> Option<String> {
-    asset["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).filter(|h| is_hex(h, 64)).map(str::to_ascii_lowercase)
+    asset["digest"]
+        .as_str()
+        .and_then(|d| d.strip_prefix("sha256:"))
+        .filter(|h| is_hex(h, 64))
+        .map(str::to_ascii_lowercase)
 }
 
 // ---- Redis: redis-windows/redis-windows (MSYS2 builds of upstream Redis) -----------------
 
-pub const REDIS_INDEX: &str = "https://api.github.com/repos/redis-windows/redis-windows/releases/latest";
+pub const REDIS_INDEX: &str =
+    "https://api.github.com/repos/redis-windows/redis-windows/releases/latest";
 
 /// The `Hash : X` line before a `Path : ...\<asset>` line in redis-windows' release notes (pure).
 fn redis_listed_hash(body: &str, asset: &str) -> Option<String> {
     let mut last = None;
     for l in body.lines() {
-        let Some((key, val)) = l.split_once(':') else { continue };
+        let Some((key, val)) = l.split_once(':') else {
+            continue;
+        };
         match key.trim() {
             "Hash" => last = Some(val.trim().to_ascii_lowercase()).filter(|h| is_hex(h, 64)),
             "Path" if val.trim().rsplit(['\\', '/']).next() == Some(asset) => return last,
@@ -296,12 +343,25 @@ pub fn redis_release(json: &str) -> Result<Vec<Pkg>, String> {
     let tag = v["tag_name"].as_str().ok_or("Redis release has no tag")?;
     let asset = v["assets"]
         .as_array()
-        .and_then(|a| a.iter().find(|x| x["name"].as_str().is_some_and(|n| n.starts_with("Redis-") && n.ends_with("-Windows-x64-msys2.zip"))))
+        .and_then(|a| {
+            a.iter().find(|x| {
+                x["name"].as_str().is_some_and(|n| {
+                    n.starts_with("Redis-") && n.ends_with("-Windows-x64-msys2.zip")
+                })
+            })
+        })
         .ok_or("Redis release has no Windows x64 MSYS2 zip")?;
     let name = asset["name"].as_str().unwrap_or_default();
-    let url = asset["browser_download_url"].as_str().ok_or("Redis asset has no URL")?;
-    let checksum = match (asset_digest(asset), redis_listed_hash(v["body"].as_str().unwrap_or(""), name)) {
-        (Some(a), Some(b)) if a != b => return Err("the Redis release notes and GitHub disagree on the zip's SHA-256".into()),
+    let url = asset["browser_download_url"]
+        .as_str()
+        .ok_or("Redis asset has no URL")?;
+    let checksum = match (
+        asset_digest(asset),
+        redis_listed_hash(v["body"].as_str().unwrap_or(""), name),
+    ) {
+        (Some(a), Some(b)) if a != b => {
+            return Err("the Redis release notes and GitHub disagree on the zip's SHA-256".into())
+        }
         (Some(h), _) | (None, Some(h)) => Checksum::Sha256(h),
         (None, None) => Checksum::None,
     };
@@ -323,7 +383,8 @@ pub fn redis_release(json: &str) -> Result<Vec<Pkg>, String> {
 
 // ---- Memcached: jefyt/memcached-windows ---------------------------------------------------
 
-pub const MEMCACHED_INDEX: &str = "https://api.github.com/repos/jefyt/memcached-windows/releases/latest";
+pub const MEMCACHED_INDEX: &str =
+    "https://api.github.com/repos/jefyt/memcached-windows/releases/latest";
 
 /// `memcached-<v>-win64-mingw.zip` (statically linked; only its `bin` folder is kept), checked
 /// against GitHub's digest.
@@ -333,12 +394,19 @@ pub fn memcached_release(json: &str) -> Result<Vec<Pkg>, String> {
         .as_array()
         .and_then(|a| {
             a.iter().find_map(|x| {
-                let ver = x["name"].as_str()?.strip_prefix("memcached-")?.strip_suffix("-win64-mingw.zip")?;
-                ver.chars().all(|c| c.is_ascii_digit() || c == '.').then(|| (x, ver.to_string()))
+                let ver = x["name"]
+                    .as_str()?
+                    .strip_prefix("memcached-")?
+                    .strip_suffix("-win64-mingw.zip")?;
+                ver.chars()
+                    .all(|c| c.is_ascii_digit() || c == '.')
+                    .then(|| (x, ver.to_string()))
             })
         })
         .ok_or("Memcached release has no win64 zip")?;
-    let url = asset["browser_download_url"].as_str().ok_or("Memcached asset has no URL")?;
+    let url = asset["browser_download_url"]
+        .as_str()
+        .ok_or("Memcached asset has no URL")?;
     let checksum = asset_digest(asset).map_or(Checksum::None, Checksum::Sha256);
     Ok(vec![Pkg {
         tool: Tool::Memcached,
@@ -367,12 +435,19 @@ pub fn heidisql_release(json: &str) -> Result<Vec<Pkg>, String> {
         .as_array()
         .and_then(|a| {
             a.iter().find_map(|x| {
-                let ver = x["name"].as_str()?.strip_prefix("HeidiSQL_")?.strip_suffix("_64_Portable.zip")?;
-                ver.chars().all(|c| c.is_ascii_digit() || c == '.').then(|| (x, ver.to_string()))
+                let ver = x["name"]
+                    .as_str()?
+                    .strip_prefix("HeidiSQL_")?
+                    .strip_suffix("_64_Portable.zip")?;
+                ver.chars()
+                    .all(|c| c.is_ascii_digit() || c == '.')
+                    .then(|| (x, ver.to_string()))
             })
         })
         .ok_or("HeidiSQL release has no 64-bit portable zip")?;
-    let url = asset["browser_download_url"].as_str().ok_or("HeidiSQL asset has no URL")?;
+    let url = asset["browser_download_url"]
+        .as_str()
+        .ok_or("HeidiSQL asset has no URL")?;
     Ok(vec![Pkg {
         tool: Tool::Heidisql,
         label: format!("HeidiSQL {version}"),
@@ -398,12 +473,19 @@ pub fn adminer_release(json: &str) -> Result<Vec<Pkg>, String> {
         .as_array()
         .and_then(|a| {
             a.iter().find_map(|x| {
-                let ver = x["name"].as_str()?.strip_prefix("adminer-")?.strip_suffix(".php")?;
-                ver.chars().all(|c| c.is_ascii_digit() || c == '.').then(|| (x, ver.to_string()))
+                let ver = x["name"]
+                    .as_str()?
+                    .strip_prefix("adminer-")?
+                    .strip_suffix(".php")?;
+                ver.chars()
+                    .all(|c| c.is_ascii_digit() || c == '.')
+                    .then(|| (x, ver.to_string()))
             })
         })
         .ok_or("Adminer release has no adminer-<version>.php")?;
-    let url = asset["browser_download_url"].as_str().ok_or("Adminer asset has no URL")?;
+    let url = asset["browser_download_url"]
+        .as_str()
+        .ok_or("Adminer asset has no URL")?;
     Ok(vec![Pkg {
         tool: Tool::Adminer,
         label: format!("Adminer {version}"),
@@ -414,7 +496,9 @@ pub fn adminer_release(json: &str) -> Result<Vec<Pkg>, String> {
         checksum: asset_digest(asset).map_or(Checksum::None, Checksum::Sha256),
         size: asset["size"].as_u64(),
         recommended: true,
-        note: Some("One PHP file for MySQL and PostgreSQL, served at adminer.<tld> to this PC only".into()),
+        note: Some(
+            "One PHP file for MySQL and PostgreSQL, served at adminer.<tld> to this PC only".into(),
+        ),
         extra: None,
     }])
 }
@@ -425,14 +509,20 @@ pub const COMPOSER_INDEX: &str = "https://getcomposer.org/versions";
 
 pub fn composer_release(json: &str) -> Result<Vec<Pkg>, String> {
     let v: Value = serde_json::from_str(json).map_err(|e| format!("Composer versions: {e}"))?;
-    let version = v["stable"][0]["version"].as_str().ok_or("Composer versions has no stable release")?.to_string();
+    let version = v["stable"][0]["version"]
+        .as_str()
+        .ok_or("Composer versions has no stable release")?
+        .to_string();
     Ok(vec![Pkg {
         tool: Tool::Composer,
         label: format!("Composer {version}"),
         version,
         folder: String::new(),
         url: "https://getcomposer.org/download/latest-stable/composer.phar".into(),
-        checksum: Checksum::Sha256List { url: "https://getcomposer.org/download/latest-stable/composer.phar.sha256".into(), file: None },
+        checksum: Checksum::Sha256List {
+            url: "https://getcomposer.org/download/latest-stable/composer.phar.sha256".into(),
+            file: None,
+        },
         size: None,
         recommended: true,
         layout: Layout::File("composer.phar".into()),
@@ -452,10 +542,14 @@ pub fn mariadb_latest_url(major: &str) -> String {
 /// Stable long-term-support majors, newest first (at most three).
 pub fn mariadb_majors(json: &str) -> Result<Vec<String>, String> {
     let v: Value = serde_json::from_str(json).map_err(|e| format!("MariaDB releases: {e}"))?;
-    let list = v["major_releases"].as_array().ok_or("MariaDB releases has no major_releases")?;
+    let list = v["major_releases"]
+        .as_array()
+        .ok_or("MariaDB releases has no major_releases")?;
     let mut out: Vec<String> = list
         .iter()
-        .filter(|r| r["release_status"] == "Stable" && r["release_support_type"] == "Long Term Support")
+        .filter(|r| {
+            r["release_status"] == "Stable" && r["release_support_type"] == "Long Term Support"
+        })
         .filter_map(|r| r["release_id"].as_str().map(str::to_string))
         .collect();
     out.sort_by_key(|m| std::cmp::Reverse(version_key(m)));
@@ -466,13 +560,25 @@ pub fn mariadb_majors(json: &str) -> Result<Vec<String>, String> {
 /// The Windows x64 zip of a `/<major>/latest/` response.
 pub fn mariadb_release(json: &str) -> Result<Option<Pkg>, String> {
     let v: Value = serde_json::from_str(json).map_err(|e| format!("MariaDB release: {e}"))?;
-    let Some(releases) = v["releases"].as_object() else { return Ok(None) };
+    let Some(releases) = v["releases"].as_object() else {
+        return Ok(None);
+    };
     for (id, rel) in releases {
-        let Some(files) = rel["files"].as_array() else { continue };
-        let Some(f) = files.iter().find(|f| f["file_name"].as_str().is_some_and(|n| n.ends_with("-winx64.zip"))) else { continue };
+        let Some(files) = rel["files"].as_array() else {
+            continue;
+        };
+        let Some(f) = files.iter().find(|f| {
+            f["file_name"]
+                .as_str()
+                .is_some_and(|n| n.ends_with("-winx64.zip"))
+        }) else {
+            continue;
+        };
         let name = f["file_name"].as_str().unwrap_or_default();
         let sha = f["checksum"]["sha256sum"].as_str().unwrap_or_default();
-        let Some(url) = f["file_download_url"].as_str() else { continue };
+        let Some(url) = f["file_download_url"].as_str() else {
+            continue;
+        };
         let url = match url.strip_prefix("http://") {
             Some(rest) => format!("https://{rest}"),
             None => url.to_string(),
@@ -483,7 +589,11 @@ pub fn mariadb_release(json: &str) -> Result<Option<Pkg>, String> {
             version: id.clone(),
             folder: name.trim_end_matches(".zip").to_string(),
             url,
-            checksum: if is_hex(sha, 64) { Checksum::Sha256(sha.to_ascii_lowercase()) } else { Checksum::None },
+            checksum: if is_hex(sha, 64) {
+                Checksum::Sha256(sha.to_ascii_lowercase())
+            } else {
+                Checksum::None
+            },
             size: None,
             recommended: false,
             layout: Layout::StripTop,
@@ -523,7 +633,9 @@ pub fn postgres_releases(json: &str) -> Result<Vec<Pkg>, String> {
                 _ => return None,
             };
             // EDB's Windows zips exist from 10 on; older majors are long out of support anyway
-            (major.parse::<u32>().is_ok_and(|m| m >= 10) && minor.bytes().all(|b| b.is_ascii_digit())).then(|| (major.to_string(), minor))
+            (major.parse::<u32>().is_ok_and(|m| m >= 10)
+                && minor.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| (major.to_string(), minor))
         })
         .collect();
     majors.sort_by_key(|(m, _)| std::cmp::Reverse(m.parse::<u32>().unwrap_or(0)));
@@ -541,13 +653,21 @@ pub fn postgres_releases(json: &str) -> Result<Vec<Pkg>, String> {
                 size: None,
                 recommended: false,
                 layout: Layout::Pick(vec!["bin".into(), "lib".into(), "share".into()]),
-                note: Some(if minor == "0" { "EnterpriseDB build; a new major, just released".into() } else { "EnterpriseDB build; Pilotlight keeps the server and its command-line tools".into() }),
+                note: Some(if minor == "0" {
+                    "EnterpriseDB build; a new major, just released".into()
+                } else {
+                    "EnterpriseDB build; Pilotlight keeps the server and its command-line tools"
+                        .into()
+                }),
                 extra: None,
                 version,
             }
         })
         .collect();
-    let pick = out.iter().position(|p| !p.version.ends_with(".0")).unwrap_or(0);
+    let pick = out
+        .iter()
+        .position(|p| !p.version.ends_with(".0"))
+        .unwrap_or(0);
     if let Some(p) = out.get_mut(pick) {
         p.recommended = true;
     }
@@ -560,29 +680,56 @@ pub const APACHE_PAGE: &str = "https://www.apachelounge.com/download/";
 const APACHE_BASE: &str = "https://www.apachelounge.com";
 
 fn hrefs(html: &str) -> impl Iterator<Item = &str> {
-    html.split("href=\"").skip(1).filter_map(|s| s.split('"').next())
+    html.split("href=\"")
+        .skip(1)
+        .filter_map(|s| s.split('"').next())
 }
 
 /// The Win64 httpd zip (with its checksum file) and the matching mod_fcgid zip.
 pub fn apache_release(html: &str) -> Result<Option<Pkg>, String> {
     let lower_ends = |h: &str, s: &str| h.to_ascii_lowercase().ends_with(s);
-    let Some(httpd) = hrefs(html).find(|h| h.contains("/binaries/httpd-2.4") && h.to_ascii_lowercase().contains("-win64-") && lower_ends(h, ".zip")) else {
+    let Some(httpd) = hrefs(html).find(|h| {
+        h.contains("/binaries/httpd-2.4")
+            && h.to_ascii_lowercase().contains("-win64-")
+            && lower_ends(h, ".zip")
+    }) else {
         return Ok(None);
     };
-    let Some(fcgid) = hrefs(html).find(|h| h.contains("mod_fcgid") && h.to_ascii_lowercase().contains("-win64-") && lower_ends(h, ".zip")) else {
+    let Some(fcgid) = hrefs(html).find(|h| {
+        h.contains("mod_fcgid")
+            && h.to_ascii_lowercase().contains("-win64-")
+            && lower_ends(h, ".zip")
+    }) else {
         return Err("Apache Lounge page lists Apache but no mod_fcgid for Win64".into());
     };
-    let abs = |h: &str| if h.starts_with("http") { h.to_string() } else { format!("{APACHE_BASE}{h}") };
+    let abs = |h: &str| {
+        if h.starts_with("http") {
+            h.to_string()
+        } else {
+            format!("{APACHE_BASE}{h}")
+        }
+    };
     let name = file_name(httpd);
-    let folder = name.trim_end_matches(".zip").trim_end_matches(".ZIP").to_string();
-    let version = folder.trim_start_matches("httpd-").split('-').next().unwrap_or("").to_string();
+    let folder = name
+        .trim_end_matches(".zip")
+        .trim_end_matches(".ZIP")
+        .to_string();
+    let version = folder
+        .trim_start_matches("httpd-")
+        .split('-')
+        .next()
+        .unwrap_or("")
+        .to_string();
     let fcgid_name = file_name(fcgid);
     Ok(Some(Pkg {
         tool: Tool::Apache,
         label: format!("Apache {version}"),
         version,
         url: abs(httpd),
-        checksum: Checksum::Sha256List { url: format!("{}.txt", abs(httpd)), file: Some(name.clone()) },
+        checksum: Checksum::Sha256List {
+            url: format!("{}.txt", abs(httpd)),
+            file: Some(name.clone()),
+        },
         folder,
         size: None,
         recommended: true,
@@ -614,13 +761,23 @@ pub fn nginx_releases(html: &str) -> Result<Vec<Pkg>, String> {
     let section = |title: &str| -> Option<&str> {
         let start = html.find(title)?;
         let rest = &html[start + title.len()..];
-        let end = ["Mainline version", "Stable version", "Legacy versions"].iter().filter_map(|t| rest.find(t)).min().unwrap_or(rest.len());
+        let end = ["Mainline version", "Stable version", "Legacy versions"]
+            .iter()
+            .filter_map(|t| rest.find(t))
+            .min()
+            .unwrap_or(rest.len());
         Some(&rest[..end])
     };
     let mut out = Vec::new();
-    for (title, recommended, note) in [("Stable version", true, "stable"), ("Mainline version", false, "mainline")] {
+    for (title, recommended, note) in [
+        ("Stable version", true, "stable"),
+        ("Mainline version", false, "mainline"),
+    ] {
         let Some(sec) = section(title) else { continue };
-        let Some(href) = hrefs(sec).find(|h| h.contains("/download/nginx-") && h.ends_with(".zip")) else { continue };
+        let Some(href) = hrefs(sec).find(|h| h.contains("/download/nginx-") && h.ends_with(".zip"))
+        else {
+            continue;
+        };
         let name = file_name(href);
         let folder = name.trim_end_matches(".zip").to_string();
         let version = folder.trim_start_matches("nginx-").to_string();
@@ -628,7 +785,11 @@ pub fn nginx_releases(html: &str) -> Result<Vec<Pkg>, String> {
             tool: Tool::Nginx,
             label: format!("Nginx {version}"),
             version,
-            url: if href.starts_with("http") { href.to_string() } else { format!("https://nginx.org{href}") },
+            url: if href.starts_with("http") {
+                href.to_string()
+            } else {
+                format!("https://nginx.org{href}")
+            },
             folder,
             checksum: Checksum::None,
             size: None,
@@ -653,7 +814,11 @@ pub fn checksum_from_list(text: &str, file: Option<&str>) -> Option<String> {
     if let Some(f) = file {
         let tag = format!("SHA256-Checksum for: {f}:");
         if let Some(i) = text.find(&tag) {
-            return text[i + tag.len()..].split_whitespace().next().filter(|h| is_hex(h, 64)).map(str::to_ascii_lowercase);
+            return text[i + tag.len()..]
+                .split_whitespace()
+                .next()
+                .filter(|h| is_hex(h, 64))
+                .map(str::to_ascii_lowercase);
         }
         for line in text.lines() {
             let mut parts = line.split_whitespace();
@@ -665,7 +830,10 @@ pub fn checksum_from_list(text: &str, file: Option<&str>) -> Option<String> {
         }
         return None;
     }
-    text.split_whitespace().next().filter(|h| is_hex(h, 64)).map(str::to_ascii_lowercase)
+    text.split_whitespace()
+        .next()
+        .filter(|h| is_hex(h, 64))
+        .map(str::to_ascii_lowercase)
 }
 
 #[cfg(test)]
@@ -688,8 +856,16 @@ mod tests {
         assert_eq!(v, ["8.5.12", "8.4.27", "8.3.36", "8.2.35", "8.1.34"]);
         let p84 = &p[1];
         assert_eq!(p84.folder, "php-8.4.27-1-nts-Win32-vs17-x64");
-        assert_eq!(p84.url, "https://downloads.php.net/~windows/releases/php-8.4.27-1-nts-Win32-vs17-x64.zip");
-        assert_eq!(p84.checksum, Checksum::Sha256("dbae154a0a89791f36c3d48e68bae797878333e7d6cb5721e74617de59b63ab7".into()));
+        assert_eq!(
+            p84.url,
+            "https://downloads.php.net/~windows/releases/php-8.4.27-1-nts-Win32-vs17-x64.zip"
+        );
+        assert_eq!(
+            p84.checksum,
+            Checksum::Sha256(
+                "dbae154a0a89791f36c3d48e68bae797878333e7d6cb5721e74617de59b63ab7".into()
+            )
+        );
         assert_eq!(p84.layout, Layout::Flat);
         assert!(p[0].recommended && !p84.recommended);
         assert!(p84.size.unwrap() > 30_000_000);
@@ -708,10 +884,21 @@ mod tests {
         assert_eq!(rec.len(), 1);
         assert!(rec[0].label.contains("LTS"));
         let first = &p[0];
-        assert_eq!(first.url, format!("https://nodejs.org/dist/v{0}/node-v{0}-win-x64.zip", first.version));
+        assert_eq!(
+            first.url,
+            format!(
+                "https://nodejs.org/dist/v{0}/node-v{0}-win-x64.zip",
+                first.version
+            )
+        );
         assert_eq!(first.folder, format!("node-v{}-win-x64", first.version));
-        assert!(matches!(&first.checksum, Checksum::Sha256List { file: Some(f), .. } if f == &format!("{}.zip", first.folder)));
-        let majors: std::collections::BTreeSet<_> = p.iter().map(|x| x.version.split('.').next().unwrap().to_string()).collect();
+        assert!(
+            matches!(&first.checksum, Checksum::Sha256List { file: Some(f), .. } if f == &format!("{}.zip", first.folder))
+        );
+        let majors: std::collections::BTreeSet<_> = p
+            .iter()
+            .map(|x| x.version.split('.').next().unwrap().to_string())
+            .collect();
         assert_eq!(majors.len(), p.len(), "one per major");
     }
 
@@ -720,26 +907,60 @@ mod tests {
         let json = include_str!("testdata/redis-latest.json");
         let p = redis_release(json).unwrap();
         assert_eq!(p.len(), 1);
-        assert_eq!((p[0].version.as_str(), p[0].folder.as_str()), ("8.10.3", "redis-8.10.3"));
-        assert!(p[0].url.ends_with("/Redis-8.10.3-Windows-x64-msys2.zip"), "{}", p[0].url);
-        assert_eq!(p[0].checksum, Checksum::Sha256("af16df340525b431e9ec8dabfd625d5e7a233f82805b5418819904ea909c447f".into()));
+        assert_eq!(
+            (p[0].version.as_str(), p[0].folder.as_str()),
+            ("8.10.3", "redis-8.10.3")
+        );
+        assert!(
+            p[0].url.ends_with("/Redis-8.10.3-Windows-x64-msys2.zip"),
+            "{}",
+            p[0].url
+        );
+        assert_eq!(
+            p[0].checksum,
+            Checksum::Sha256(
+                "af16df340525b431e9ec8dabfd625d5e7a233f82805b5418819904ea909c447f".into()
+            )
+        );
         assert_eq!(p[0].layout, Layout::StripTop);
         // the notes' hash list alone is enough; a disagreement refuses
         let notes_only = json.replace("\"sha256:af16df", "\"sha1:af16df");
-        assert!(matches!(redis_release(&notes_only).unwrap()[0].checksum, Checksum::Sha256(_)));
+        assert!(matches!(
+            redis_release(&notes_only).unwrap()[0].checksum,
+            Checksum::Sha256(_)
+        ));
         let tampered = json.replace("Hash      : AF16DF", "Hash      : 0016DF");
         assert!(redis_release(&tampered).is_err());
         // the with-Service zip's hash is not taken for the plain one
-        assert_eq!(redis_listed_hash("Hash : AA\nPath : x\\a.zip\n", "a.zip"), None, "not a SHA-256");
+        assert_eq!(
+            redis_listed_hash("Hash : AA\nPath : x\\a.zip\n", "a.zip"),
+            None,
+            "not a SHA-256"
+        );
     }
 
     #[test]
     fn memcached_zip_keeps_only_its_bin_folder() {
         let p = memcached_release(include_str!("testdata/memcached-latest.json")).unwrap();
-        assert_eq!((p[0].version.as_str(), p[0].folder.as_str()), ("1.6.8", "memcached-1.6.8"));
-        assert!(p[0].url.ends_with("/memcached-1.6.8-win64-mingw.zip"), "{}", p[0].url);
-        assert_eq!(p[0].checksum, Checksum::Sha256("48ec62cef718f0d73698414b783c0e4a69821013553ca00afe0eed324eb5994b".into()));
-        assert_eq!(p[0].layout, Layout::Subdir("memcached-1.6.8-win64-mingw/bin".into()));
+        assert_eq!(
+            (p[0].version.as_str(), p[0].folder.as_str()),
+            ("1.6.8", "memcached-1.6.8")
+        );
+        assert!(
+            p[0].url.ends_with("/memcached-1.6.8-win64-mingw.zip"),
+            "{}",
+            p[0].url
+        );
+        assert_eq!(
+            p[0].checksum,
+            Checksum::Sha256(
+                "48ec62cef718f0d73698414b783c0e4a69821013553ca00afe0eed324eb5994b".into()
+            )
+        );
+        assert_eq!(
+            p[0].layout,
+            Layout::Subdir("memcached-1.6.8-win64-mingw/bin".into())
+        );
     }
 
     #[test]
@@ -748,9 +969,19 @@ mod tests {
         assert_eq!(p.len(), 1);
         assert_eq!(p[0].version, "12.22");
         assert!(p[0].url.ends_with("/v12.22/HeidiSQL_12.22_64_Portable.zip"));
-        assert_eq!(p[0].checksum, Checksum::Sha256("7b36821fa3e16cc37b511d41747efa4c8b980d1e3fa937e52c5931bcc4ee79b4".into()));
-        assert_eq!((p[0].folder.as_str(), &p[0].layout), ("", &Layout::StripTop));
-        assert!(heidisql_release(r#"{"assets":[{"name":"HeidiSQL_12.22.0.7382_Setup.exe"}]}"#).is_err());
+        assert_eq!(
+            p[0].checksum,
+            Checksum::Sha256(
+                "7b36821fa3e16cc37b511d41747efa4c8b980d1e3fa937e52c5931bcc4ee79b4".into()
+            )
+        );
+        assert_eq!(
+            (p[0].folder.as_str(), &p[0].layout),
+            ("", &Layout::StripTop)
+        );
+        assert!(
+            heidisql_release(r#"{"assets":[{"name":"HeidiSQL_12.22.0.7382_Setup.exe"}]}"#).is_err()
+        );
     }
 
     #[test]
@@ -759,10 +990,18 @@ mod tests {
         assert_eq!(p[0].version, "6.3.1");
         // the build with every driver, not -en, -mysql or editor
         assert!(p[0].url.ends_with("/v6.3.1/adminer-6.3.1.php"));
-        assert_eq!(p[0].checksum, Checksum::Sha256("a9aed04e4e68c4e46283804a69ee70cad4fbf23203b46470b760868b2fd9bd76".into()));
+        assert_eq!(
+            p[0].checksum,
+            Checksum::Sha256(
+                "a9aed04e4e68c4e46283804a69ee70cad4fbf23203b46470b760868b2fd9bd76".into()
+            )
+        );
         assert_eq!(p[0].layout, Layout::File("adminer.php".into()));
         let no_digest = r#"{"assets":[{"name":"adminer-6.3.1.php","browser_download_url":"https://x/adminer-6.3.1.php"}]}"#;
-        assert_eq!(adminer_release(no_digest).unwrap()[0].checksum, Checksum::None);
+        assert_eq!(
+            adminer_release(no_digest).unwrap()[0].checksum,
+            Checksum::None
+        );
     }
 
     #[test]
@@ -770,13 +1009,26 @@ mod tests {
         let json = include_str!("testdata/cloudflared-latest.json");
         let p = cloudflared_release(json).unwrap();
         assert_eq!(p[0].version, "2026.11.1");
-        assert!(p[0].url.ends_with("/2026.11.1/cloudflared-windows-amd64.exe"));
-        assert_eq!(p[0].checksum, Checksum::Sha256("341deda3db5ec498a0482254d6c38c0b7cf01a30c37bb5dd95d2216d08955e35".into()));
+        assert!(p[0]
+            .url
+            .ends_with("/2026.11.1/cloudflared-windows-amd64.exe"));
+        assert_eq!(
+            p[0].checksum,
+            Checksum::Sha256(
+                "341deda3db5ec498a0482254d6c38c0b7cf01a30c37bb5dd95d2216d08955e35".into()
+            )
+        );
         assert_eq!(p[0].layout, Layout::File("cloudflared.exe".into()));
         // the notes alone are enough; a mismatch is refused
         let notes_only = json.replace("sha256:341deda3", "md5:341deda3");
-        assert!(matches!(cloudflared_release(&notes_only).unwrap()[0].checksum, Checksum::Sha256(_)));
-        let tampered = json.replace("cloudflared-windows-amd64.exe: 341deda3", "cloudflared-windows-amd64.exe: 000deda3");
+        assert!(matches!(
+            cloudflared_release(&notes_only).unwrap()[0].checksum,
+            Checksum::Sha256(_)
+        ));
+        let tampered = json.replace(
+            "cloudflared-windows-amd64.exe: 341deda3",
+            "cloudflared-windows-amd64.exe: 000deda3",
+        );
         assert!(cloudflared_release(&tampered).is_err());
     }
 
@@ -786,7 +1038,12 @@ mod tests {
         assert_eq!(p.len(), 1);
         assert_eq!(p[0].version, "1.33.1");
         assert!(p[0].url.ends_with("/v1.33.1/mailpit-windows-amd64.zip"));
-        assert_eq!(p[0].checksum, Checksum::Sha256("0bcf8f1e7c21005b30c206064ff2f37dac602ef66774e558379d326f5673d652".into()));
+        assert_eq!(
+            p[0].checksum,
+            Checksum::Sha256(
+                "0bcf8f1e7c21005b30c206064ff2f37dac602ef66774e558379d326f5673d652".into()
+            )
+        );
         assert_eq!(p[0].folder, "");
     }
 
@@ -805,7 +1062,12 @@ mod tests {
         assert_eq!(p.version, "11.8.9");
         assert_eq!(p.folder, "mariadb-11.8.9-winx64");
         assert!(p.url.starts_with("https://"), "{}", p.url);
-        assert_eq!(p.checksum, Checksum::Sha256("830c46727d9278eae212ae3eca44eeb9e71b2a68704e95f344a64fba7b1963f5".into()));
+        assert_eq!(
+            p.checksum,
+            Checksum::Sha256(
+                "830c46727d9278eae212ae3eca44eeb9e71b2a68704e95f344a64fba7b1963f5".into()
+            )
+        );
         assert_eq!(p.layout, Layout::StripTop);
     }
 
@@ -816,17 +1078,28 @@ mod tests {
         assert_eq!(p.folder, "httpd-2.4.71-261112-Win64-VS18");
         assert_eq!(p.url, "https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.71-261112-Win64-VS18.zip");
         assert_eq!(p.layout, Layout::Subdir("Apache24".into()));
-        let Checksum::Sha256List { url, file } = &p.checksum else { panic!() };
+        let Checksum::Sha256List { url, file } = &p.checksum else {
+            panic!()
+        };
         assert!(url.ends_with(".zip.txt"));
-        assert_eq!(checksum_from_list(APACHE_TXT, file.as_deref()).unwrap(), "44961a929dff16b767b3adbcea55760a942a00239b2891dc55806be34029e1fc");
+        assert_eq!(
+            checksum_from_list(APACHE_TXT, file.as_deref()).unwrap(),
+            "44961a929dff16b767b3adbcea55760a942a00239b2891dc55806be34029e1fc"
+        );
         let fcgid = p.extra.unwrap();
-        assert_eq!(fcgid.url, "https://www.apachelounge.com/download/VS18/modules/mod_fcgid-2.3.10-win64-VS18.zip");
+        assert_eq!(
+            fcgid.url,
+            "https://www.apachelounge.com/download/VS18/modules/mod_fcgid-2.3.10-win64-VS18.zip"
+        );
     }
 
     #[test]
     fn nginx_stable_and_mainline() {
         let p = nginx_releases(include_str!("testdata/nginx-download.html")).unwrap();
-        let v: Vec<_> = p.iter().map(|x| (x.version.as_str(), x.recommended)).collect();
+        let v: Vec<_> = p
+            .iter()
+            .map(|x| (x.version.as_str(), x.recommended))
+            .collect();
         assert_eq!(v, [("1.30.6", true), ("1.31.8", false)]);
         assert_eq!(p[0].url, "https://nginx.org/download/nginx-1.30.6.zip");
         assert_eq!(p[0].folder, "nginx-1.30.6");
@@ -837,26 +1110,48 @@ mod tests {
     #[test]
     fn postgres_newest_three_majors_past_dot_zero_recommended() {
         let p = postgres_releases(include_str!("testdata/postgresql-versions.json")).unwrap();
-        let v: Vec<_> = p.iter().map(|x| (x.version.as_str(), x.recommended)).collect();
+        let v: Vec<_> = p
+            .iter()
+            .map(|x| (x.version.as_str(), x.recommended))
+            .collect();
         assert_eq!(v, [("19.0", false), ("18.7", true), ("17.12", false)]);
         assert_eq!(p[1].folder, "postgresql-18.7");
-        assert_eq!(p[1].url, "https://get.enterprisedb.com/postgresql/postgresql-18.7-1-windows-x64-binaries.zip");
-        assert_eq!(p[1].layout, Layout::Pick(vec!["bin".into(), "lib".into(), "share".into()]));
+        assert_eq!(
+            p[1].url,
+            "https://get.enterprisedb.com/postgresql/postgresql-18.7-1-windows-x64-binaries.zip"
+        );
+        assert_eq!(
+            p[1].layout,
+            Layout::Pick(vec!["bin".into(), "lib".into(), "share".into()])
+        );
         assert_eq!(p[1].checksum, Checksum::None);
         // a lone .0 is still recommended; unsupported and pre-10 majors are left out
         let one = r#"[{"major":"19","latestMinor":"0","supported":true},{"major":"9.6","latestMinor":"24","supported":true},{"major":"14","latestMinor":"9","supported":false}]"#;
         let p = postgres_releases(one).unwrap();
         assert_eq!(p.len(), 1);
         assert!(p[0].recommended);
-        assert_eq!(postgres_zip_url("18.7", 2), "https://get.enterprisedb.com/postgresql/postgresql-18.7-2-windows-x64-binaries.zip");
+        assert_eq!(
+            postgres_zip_url("18.7", 2),
+            "https://get.enterprisedb.com/postgresql/postgresql-18.7-2-windows-x64-binaries.zip"
+        );
     }
 
     #[test]
     fn checksum_lists() {
         let shasums = "aaaa  other.zip\n5355ae6d7c49eddcfde7d34ac3486820600a831bf81dc3bdca5c8db6a9bb0e76  node-v24.11.1-win-x64.zip\n";
-        assert_eq!(checksum_from_list(shasums, Some("node-v24.11.1-win-x64.zip")).unwrap(), "5355ae6d7c49eddcfde7d34ac3486820600a831bf81dc3bdca5c8db6a9bb0e76");
+        assert_eq!(
+            checksum_from_list(shasums, Some("node-v24.11.1-win-x64.zip")).unwrap(),
+            "5355ae6d7c49eddcfde7d34ac3486820600a831bf81dc3bdca5c8db6a9bb0e76"
+        );
         assert_eq!(checksum_from_list(shasums, Some("missing.zip")), None);
-        assert_eq!(checksum_from_list("DD158C0AFD41D15FAC89E1B4E47B5D42911FE316C3687CD5EDAC98319B25D028\n", None).unwrap(), "dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028");
+        assert_eq!(
+            checksum_from_list(
+                "DD158C0AFD41D15FAC89E1B4E47B5D42911FE316C3687CD5EDAC98319B25D028\n",
+                None
+            )
+            .unwrap(),
+            "dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028"
+        );
         assert_eq!(checksum_from_list("not a hash", None), None);
     }
 }

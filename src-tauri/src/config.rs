@@ -47,22 +47,34 @@ impl AppPaths {
     /// Resolves PILOTLIGHT_HOME from the real environment (see module docs) and creates the home
     /// and webview directories.
     pub fn resolve() -> Self {
-        let env_home = std::env::var_os("PILOTLIGHT_HOME").filter(|v| !v.is_empty()).map(PathBuf::from);
-        let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
-        let local = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(PathBuf::from);
+        let env_home = std::env::var_os("PILOTLIGHT_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
+        let exe_dir = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(Path::to_path_buf));
+        let local = std::env::var_os("LOCALAPPDATA")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
         let paths = Self::resolve_with(env_home, exe_dir, local);
         let _ = std::fs::create_dir_all(&paths.webview);
         paths
     }
 
     /// Pure-ish core of [`resolve`](Self::resolve): picks the first writable candidate.
-    pub fn resolve_with(env_home: Option<PathBuf>, exe_dir: Option<PathBuf>, local_app_data: Option<PathBuf>) -> Self {
+    pub fn resolve_with(
+        env_home: Option<PathBuf>,
+        exe_dir: Option<PathBuf>,
+        local_app_data: Option<PathBuf>,
+    ) -> Self {
         for candidate in env_home.into_iter().chain(exe_dir) {
             if is_writable_dir(&candidate) {
                 return Self::from_home(candidate, false);
             }
         }
-        let fallback = local_app_data.unwrap_or_else(std::env::temp_dir).join("Pilotlight");
+        let fallback = local_app_data
+            .unwrap_or_else(std::env::temp_dir)
+            .join("Pilotlight");
         let _ = std::fs::create_dir_all(&fallback);
         Self::from_home(fallback, true)
     }
@@ -128,7 +140,6 @@ pub struct SiteProcDef {
     #[serde(default)]
     pub with_start_all: bool,
 }
-
 
 /// User preferences persisted under `prefs` in pilotlight.json. Missing fields take the defaults.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -197,7 +208,10 @@ pub const MAX_DB_BACKUP_KEEP: u32 = 500;
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { close_to_tray: true, kill_stack_on_quit: false, theme: crate::themes::DEFAULT.to_string(),
+        Self {
+            close_to_tray: true,
+            kill_stack_on_quit: false,
+            theme: crate::themes::DEFAULT.to_string(),
             tray_hint_shown: false,
             sites_tld: crate::sites::DEFAULT_TLD.to_string(),
             sites_dir: String::new(),
@@ -221,7 +235,6 @@ impl Default for Prefs {
     }
 }
 
-
 impl PilotlightJson {
     pub fn root_path(&self) -> PathBuf {
         PathBuf::from(&self.root)
@@ -230,12 +243,16 @@ impl PilotlightJson {
 
 /// First-run default: `candidate` if `candidate\bin` exists, else nothing.
 pub fn first_run_root(candidate: &Path) -> Option<String> {
-    candidate.join("bin").is_dir().then(|| candidate.to_string_lossy().into_owned())
+    candidate
+        .join("bin")
+        .is_dir()
+        .then(|| candidate.to_string_lossy().into_owned())
 }
 
 /// Parses pilotlight.json text.
 pub fn parse(text: &str) -> Result<PilotlightJson, CmdError> {
-    serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| CmdError::invalid(format!("pilotlight.json is not valid: {e}")))
+    serde_json::from_str(text.trim_start_matches('\u{feff}'))
+        .map_err(|e| CmdError::invalid(format!("pilotlight.json is not valid: {e}")))
 }
 
 /// Loads pilotlight.json. A missing file gives the first-run default (`first_run` is the Laragon
@@ -243,9 +260,16 @@ pub fn parse(text: &str) -> Result<PilotlightJson, CmdError> {
 pub fn load_from(config_file: &Path, first_run: &Path) -> Result<PilotlightJson, CmdError> {
     match std::fs::read_to_string(config_file) {
         Ok(text) => parse(&text),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            Ok(PilotlightJson { root: first_run_root(first_run).unwrap_or_default(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() })
-        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(PilotlightJson {
+            root: first_run_root(first_run).unwrap_or_default(),
+            versions: BTreeMap::new(),
+            prefs: Default::default(),
+            sites_php: Default::default(),
+            site_procs: Default::default(),
+            hidden_actions: Default::default(),
+            schedules: Default::default(),
+            profiles: Default::default(),
+        }),
         Err(e) => Err(e.into()),
     }
 }
@@ -306,7 +330,11 @@ pub fn to_wire(paths: &AppPaths, cfg: &PilotlightJson) -> AppConfig {
         root: cfg.root.clone(),
         root_valid: validate_root(&root),
         mode: detect_mode(&root),
-        versions: cfg.versions.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        versions: cfg
+            .versions
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
         home: s(&paths.home),
         home_fallback: paths.home_fallback,
         services_dir: s(&paths.services),
@@ -341,17 +369,31 @@ mod tests {
         let cfg = load_or_quarantine(&f, &dir.path().join("no-laragon"));
         assert_eq!(cfg, PilotlightJson::default());
         assert!(!f.exists());
-        let moved: Vec<_> = std::fs::read_dir(dir.path()).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        let moved: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
         assert_eq!(moved.len(), 1);
-        assert!(moved[0].starts_with("pilotlight.json.corrupt-"), "{moved:?}");
-        assert_eq!(std::fs::read_to_string(dir.path().join(&moved[0])).unwrap(), "{ not json");
+        assert!(
+            moved[0].starts_with("pilotlight.json.corrupt-"),
+            "{moved:?}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(&moved[0])).unwrap(),
+            "{ not json"
+        );
     }
 
     #[test]
     fn env_home_wins() {
         let env = tempfile::tempdir().unwrap();
         let exe = tempfile::tempdir().unwrap();
-        let p = AppPaths::resolve_with(Some(env.path().to_path_buf()), Some(exe.path().to_path_buf()), None);
+        let p = AppPaths::resolve_with(
+            Some(env.path().to_path_buf()),
+            Some(exe.path().to_path_buf()),
+            None,
+        );
         assert_eq!(p.home, env.path());
         assert!(!p.home_fallback);
         assert_eq!(p.config_file, env.path().join("pilotlight.json"));
@@ -384,7 +426,16 @@ mod tests {
     fn save_then_load_round_trips_and_existing_file_wins() {
         let dir = tempfile::tempdir().unwrap();
         let cfg_file = dir.path().join("sub").join("pilotlight.json");
-        let mut c = PilotlightJson { root: "C:\\pilotlight".into(), versions: BTreeMap::new(), prefs: Default::default(), sites_php: Default::default(), site_procs: Default::default(), hidden_actions: Default::default(), schedules: Default::default(), profiles: Default::default() };
+        let mut c = PilotlightJson {
+            root: "C:\\pilotlight".into(),
+            versions: BTreeMap::new(),
+            prefs: Default::default(),
+            sites_php: Default::default(),
+            site_procs: Default::default(),
+            hidden_actions: Default::default(),
+            schedules: Default::default(),
+            profiles: Default::default(),
+        };
         c.versions.insert("php".into(), "php-8.4.8".into());
         save_to(&cfg_file, &c).unwrap();
         let again = load_from(&cfg_file, dir.path()).unwrap();
@@ -406,7 +457,10 @@ mod tests {
     #[test]
     fn parse_tolerates_missing_fields_and_rejects_garbage() {
         assert_eq!(parse("{}").unwrap(), PilotlightJson::default());
-        assert_eq!(parse("\u{feff}{\"root\":\"C:\\\\x\"}").unwrap().root, "C:\\x");
+        assert_eq!(
+            parse("\u{feff}{\"root\":\"C:\\\\x\"}").unwrap().root,
+            "C:\\x"
+        );
         assert!(matches!(parse("{nope"), Err(CmdError::Invalid(_))));
     }
 

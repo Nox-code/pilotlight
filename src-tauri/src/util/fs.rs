@@ -5,7 +5,10 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 /// Copies `src` to `<backups_dir>/<file name>.<unix ms>.bak` and returns the new path.
@@ -49,7 +52,11 @@ mod tests {
         let src = dir.path().join("laragon.ini");
         std::fs::write(&src, b"a=1\r\n").unwrap();
         let b = backup_file(&src, &dir.path().join("backups")).unwrap();
-        assert!(b.file_name().unwrap().to_string_lossy().starts_with("laragon.ini."));
+        assert!(b
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("laragon.ini."));
         assert!(b.extension().unwrap() == "bak");
         assert_eq!(std::fs::read(&b).unwrap(), b"a=1\r\n");
     }

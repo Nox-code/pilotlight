@@ -38,7 +38,11 @@ use crate::state::AppState;
 /// Applies a theme's light/dark title bar and background to a window.
 pub fn apply_window_theme(window: &tauri::WebviewWindow, paths: &AppPaths, prefs: &Prefs) {
     let (light, (r, g, b)) = themes::look(&paths.themes, &prefs.theme);
-    let _ = window.set_theme(Some(if light { tauri::Theme::Light } else { tauri::Theme::Dark }));
+    let _ = window.set_theme(Some(if light {
+        tauri::Theme::Light
+    } else {
+        tauri::Theme::Dark
+    }));
     let _ = window.set_background_color(Some(Color(r, g, b, 0xff)));
 }
 
@@ -55,10 +59,12 @@ pub fn quit_app(app: &tauri::AppHandle) {
         let _ = w.hide();
     }
     let app = app.clone();
-    let _ = std::thread::Builder::new().name("pilotlight-quit".into()).spawn(move || {
-        prepare_exit(&app.state::<AppState>());
-        app.exit(0);
-    });
+    let _ = std::thread::Builder::new()
+        .name("pilotlight-quit".into())
+        .spawn(move || {
+            prepare_exit(&app.state::<AppState>());
+            app.exit(0);
+        });
 }
 
 /// What quitting does before the process ends, also run before an update's installer takes over:
@@ -76,7 +82,9 @@ pub(crate) fn prepare_exit(state: &AppState) {
             }
         } else {
             let listeners = crate::ports::listeners();
-            state.supervisor.stop_everything(&state.resolved(), &|p| listeners.get(&p).copied());
+            state
+                .supervisor
+                .stop_everything(&state.resolved(), &|p| listeners.get(&p).copied());
         }
     }
 }
@@ -110,7 +118,9 @@ fn tray_hint_once(app: &tauri::AppHandle) {
 /// starts every enabled service in the background.
 fn startup_tasks(app: &tauri::AppHandle) {
     let prefs = app.state::<AppState>().cfg().prefs;
-    app.state::<AppState>().supervisor.set_kill_on_close(!prefs.keep_services_on_exit);
+    app.state::<AppState>()
+        .supervisor
+        .set_kill_on_close(!prefs.keep_services_on_exit);
     if prefs.launch_at_login {
         let state = app.state::<AppState>();
         if let Ok(exe) = std::env::current_exe() {
@@ -122,51 +132,68 @@ fn startup_tasks(app: &tauri::AppHandle) {
     if !prefs.start_on_launch {
         // take back services an earlier Pilotlight left running, so they can be stopped from here
         let handle = app.clone();
-        let _ = std::thread::Builder::new().name("pilotlight-adopt".into()).spawn(move || {
-            let state = handle.state::<AppState>();
-            let Ok(_op) = state.try_op() else { return };
-            if !ops::lifecycle::adopt_running(&state).is_empty() {
-                tray::refresh(&handle);
-            }
-        });
+        let _ = std::thread::Builder::new()
+            .name("pilotlight-adopt".into())
+            .spawn(move || {
+                let state = handle.state::<AppState>();
+                let Ok(_op) = state.try_op() else { return };
+                if !ops::lifecycle::adopt_running(&state).is_empty() {
+                    tray::refresh(&handle);
+                }
+            });
     }
     // the CA bundle, monthly; a minute in so startup's own work comes first. Not in the e2e
     // sandbox, whose homes are fresh copies (every run would be "due").
     if !util::sandbox::active() {
         let handle = app.clone();
-        let _ = std::thread::Builder::new().name("pilotlight-cacert".into()).spawn(move || {
-            std::thread::sleep(std::time::Duration::from_secs(60));
-            match install::check_cacert(&handle.state::<AppState>(), install::CacertCheck::IfDue) {
-                Ok(st) if st.backup.is_some() => {
-                    let _ = handle.emit("setup://cacert", st);
+        let _ = std::thread::Builder::new()
+            .name("pilotlight-cacert".into())
+            .spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+                match install::check_cacert(
+                    &handle.state::<AppState>(),
+                    install::CacertCheck::IfDue,
+                ) {
+                    Ok(st) if st.backup.is_some() => {
+                        let _ = handle.emit("setup://cacert", st);
+                    }
+                    Ok(_) => {}
+                    Err(e) => eprintln!("pilotlight: CA bundle check failed: {e}"),
                 }
-                Ok(_) => {}
-                Err(e) => eprintln!("pilotlight: CA bundle check failed: {e}"),
-            }
-        });
+            });
     }
     if prefs.start_on_launch {
         let handle = app.clone();
-        let _ = std::thread::Builder::new().name("pilotlight-autostart".into()).spawn(move || {
-            let state = handle.state::<AppState>();
-            if !config::validate_root(&state.root()) {
-                return;
-            }
-            let Ok(_op) = state.try_op() else { return };
-            ops::lifecycle::adopt_running(&state);
-            let report = ops::lifecycle::start_all(&state);
-            let failed: Vec<String> = report.results.iter().filter(|r| !r.ok).map(|r| r.name.clone()).collect();
-            if !failed.is_empty() {
-                use tauri_plugin_notification::NotificationExt;
-                let _ = handle
-                    .notification()
-                    .builder()
-                    .title("Pilotlight could not start everything")
-                    .body(format!("Not started: {}. Open Pilotlight for details.", failed.join(", ")))
-                    .show();
-            }
-            tray::refresh(&handle);
-        });
+        let _ = std::thread::Builder::new()
+            .name("pilotlight-autostart".into())
+            .spawn(move || {
+                let state = handle.state::<AppState>();
+                if !config::validate_root(&state.root()) {
+                    return;
+                }
+                let Ok(_op) = state.try_op() else { return };
+                ops::lifecycle::adopt_running(&state);
+                let report = ops::lifecycle::start_all(&state);
+                let failed: Vec<String> = report
+                    .results
+                    .iter()
+                    .filter(|r| !r.ok)
+                    .map(|r| r.name.clone())
+                    .collect();
+                if !failed.is_empty() {
+                    use tauri_plugin_notification::NotificationExt;
+                    let _ = handle
+                        .notification()
+                        .builder()
+                        .title("Pilotlight could not start everything")
+                        .body(format!(
+                            "Not started: {}. Open Pilotlight for details.",
+                            failed.join(", ")
+                        ))
+                        .show();
+                }
+                tray::refresh(&handle);
+            });
     }
 }
 
@@ -200,7 +227,11 @@ pub fn run() {
         .setup(|app| {
             let paths = AppPaths::resolve();
             // a sandboxed first run must not pick up the machine's real Laragon
-            let first_run = if util::sandbox::active() { paths.home.join("no-stack") } else { PathBuf::from(config::FIRST_RUN_ROOT) };
+            let first_run = if util::sandbox::active() {
+                paths.home.join("no-stack")
+            } else {
+                PathBuf::from(config::FIRST_RUN_ROOT)
+            };
             let cfg = config::load_or_quarantine(&paths.config_file, &first_run);
             if let Err(e) = seed::seed_defaults(&paths) {
                 eprintln!("pilotlight: cannot seed defaults: {e}");
@@ -215,13 +246,24 @@ pub fn run() {
             app.manage(state);
 
             // started by the Windows login entry: stay in the tray until the user opens the window
-            START_HIDDEN.store(std::env::args().any(|a| a == util::autostart::TRAY_ARG), Ordering::SeqCst);
+            START_HIDDEN.store(
+                std::env::args().any(|a| a == util::autostart::TRAY_ARG),
+                Ordering::SeqCst,
+            );
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title(if util::sandbox::active() { "Pilotlight (sandbox)" } else { "Pilotlight" })
+                .title(if util::sandbox::active() {
+                    "Pilotlight (sandbox)"
+                } else {
+                    "Pilotlight"
+                })
                 .visible(false)
                 .inner_size(1240.0, 800.0)
                 .min_inner_size(960.0, 600.0)
-                .theme(Some(if light { tauri::Theme::Light } else { tauri::Theme::Dark }))
+                .theme(Some(if light {
+                    tauri::Theme::Light
+                } else {
+                    tauri::Theme::Dark
+                }))
                 .background_color(Color(r, g, b, 0xff))
                 .center()
                 .data_directory(webview_dir)
@@ -247,10 +289,12 @@ pub fn run() {
             startup_tasks(app.handle());
             // fallback if the frontend never says it is ready (a script error must not leave Pilotlight invisible)
             let handle = app.handle().clone();
-            let _ = std::thread::Builder::new().name("pilotlight-reveal".into()).spawn(move || {
-                std::thread::sleep(std::time::Duration::from_secs(4));
-                reveal_main(&handle);
-            });
+            let _ = std::thread::Builder::new()
+                .name("pilotlight-reveal".into())
+                .spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(4));
+                    reveal_main(&handle);
+                });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -14,7 +14,23 @@ use crate::error::{CmdError, CmdResult};
 use crate::types::{ThemeError, ThemeInfo, ThemesState};
 
 /// Every colour role, as the CSS variables are named (`--color-<role>`).
-pub const ROLES: [&str; 15] = ["surface", "sidebar", "card", "card-hi", "line", "fg", "muted", "faint", "accent", "accent-dim", "ok", "ok-dim", "danger", "danger-dim", "info"];
+pub const ROLES: [&str; 15] = [
+    "surface",
+    "sidebar",
+    "card",
+    "card-hi",
+    "line",
+    "fg",
+    "muted",
+    "faint",
+    "accent",
+    "accent-dim",
+    "ok",
+    "ok-dim",
+    "danger",
+    "danger-dim",
+    "info",
+];
 pub const REQUIRED: [&str; 6] = ["surface", "card", "fg", "accent", "ok", "danger"];
 pub const DEFAULT: &str = "soot";
 
@@ -71,14 +87,22 @@ fn hex(c: Rgb) -> String {
 
 /// `t` of the way from `base` to `c` (pure).
 fn mix(c: Rgb, base: Rgb, t: f32) -> Rgb {
-    let m = |i: usize| (base[i] as f32 + (c[i] as f32 - base[i] as f32) * t).round().clamp(0.0, 255.0) as u8;
+    let m = |i: usize| {
+        (base[i] as f32 + (c[i] as f32 - base[i] as f32) * t)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
     [m(0), m(1), m(2)]
 }
 
 fn luminance(c: Rgb) -> f32 {
     let ch = |v: u8| {
         let v = v as f32 / 255.0;
-        if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        if v <= 0.03928 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
     };
     0.2126 * ch(c[0]) + 0.7152 * ch(c[1]) + 0.0722 * ch(c[2])
 }
@@ -88,11 +112,20 @@ fn luminance(c: Rgb) -> f32 {
 pub fn complete(colors: &BTreeMap<String, String>) -> Result<BTreeMap<String, String>, String> {
     let mut have: BTreeMap<&str, Rgb> = BTreeMap::new();
     for (k, v) in colors {
-        let role = ROLES.iter().find(|r| **r == k).ok_or_else(|| format!("unknown colour \"{k}\" (known: {})", ROLES.join(", ")))?;
-        have.insert(role, rgb(v).ok_or_else(|| format!("colour \"{k}\" is \"{v}\"; use #rrggbb"))?);
+        let role = ROLES
+            .iter()
+            .find(|r| **r == k)
+            .ok_or_else(|| format!("unknown colour \"{k}\" (known: {})", ROLES.join(", ")))?;
+        have.insert(
+            role,
+            rgb(v).ok_or_else(|| format!("colour \"{k}\" is \"{v}\"; use #rrggbb"))?,
+        );
     }
     if let Some(r) = REQUIRED.iter().find(|r| !have.contains_key(*r)) {
-        return Err(format!("colour \"{r}\" is missing (required: {})", REQUIRED.join(", ")));
+        return Err(format!(
+            "colour \"{r}\" is missing (required: {})",
+            REQUIRED.join(", ")
+        ));
     }
     let (surface, card, fg) = (have["surface"], have["card"], have["fg"]);
     let derived: [(&str, Rgb); 9] = [
@@ -109,12 +142,19 @@ pub fn complete(colors: &BTreeMap<String, String>) -> Result<BTreeMap<String, St
     for (k, v) in derived {
         have.entry(k).or_insert(v);
     }
-    Ok(have.into_iter().map(|(k, v)| (k.to_string(), hex(v))).collect())
+    Ok(have
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), hex(v)))
+        .collect())
 }
 
 /// A theme id: lowercase letters, digits and dashes, 1..=40 characters (pure).
 pub fn valid_id(id: &str) -> bool {
-    (1..=40).contains(&id.len()) && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') && !id.starts_with('-')
+    (1..=40).contains(&id.len())
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !id.starts_with('-')
 }
 
 /// Parses one theme file's text (pure).
@@ -122,18 +162,38 @@ pub fn parse(id: &str, text: &str) -> Result<ThemeInfo, String> {
     if !valid_id(id) {
         return Err(format!("the file name \"{id}\" must be lowercase letters, digits and dashes (it is the theme's id)"));
     }
-    let f: ThemeFile = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
+    let f: ThemeFile =
+        serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
     let name = f.name.trim();
     if name.is_empty() || name.chars().count() > 40 {
         return Err("\"name\" must be 1 to 40 characters".into());
     }
     let colors = complete(&f.colors)?;
-    let light = f.light.unwrap_or_else(|| luminance(rgb(&colors["surface"]).unwrap_or([0; 3])) > 0.4);
-    Ok(ThemeInfo { id: id.to_string(), name: name.to_string(), description: f.description.trim().to_string(), author: f.author.trim().to_string(), light, colors, builtin: false, path: None, replaces_builtin: false })
+    let light = f
+        .light
+        .unwrap_or_else(|| luminance(rgb(&colors["surface"]).unwrap_or([0; 3])) > 0.4);
+    Ok(ThemeInfo {
+        id: id.to_string(),
+        name: name.to_string(),
+        description: f.description.trim().to_string(),
+        author: f.author.trim().to_string(),
+        light,
+        colors,
+        builtin: false,
+        path: None,
+        replaces_builtin: false,
+    })
 }
 
 fn builtin_themes() -> Vec<ThemeInfo> {
-    BUILTIN.iter().filter_map(|(id, text)| parse(id, text).ok().map(|t| ThemeInfo { builtin: true, ..t })).collect()
+    BUILTIN
+        .iter()
+        .filter_map(|(id, text)| {
+            parse(id, text)
+                .ok()
+                .map(|t| ThemeInfo { builtin: true, ..t })
+        })
+        .collect()
 }
 
 /// Every theme: the built-ins (a user file with the same id in their place), then the user's
@@ -142,11 +202,27 @@ pub fn list(dir: &Path) -> ThemesState {
     let mut themes = builtin_themes();
     let mut errors = Vec::new();
     let mut own = Vec::new();
-    let mut files: Vec<PathBuf> = std::fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("json"))).collect()).unwrap_or_default();
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.is_file()
+                        && p.extension()
+                            .is_some_and(|x| x.eq_ignore_ascii_case("json"))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     files.sort();
     for p in files {
-        let id = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let parsed = std::fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| parse(&id, &t));
+        let id = p
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let parsed = std::fs::read_to_string(&p)
+            .map_err(|e| e.to_string())
+            .and_then(|t| parse(&id, &t));
         match parsed {
             Ok(mut t) => {
                 t.path = Some(p.to_string_lossy().into_owned());
@@ -157,18 +233,29 @@ pub fn list(dir: &Path) -> ThemesState {
                     own.push(t);
                 }
             }
-            Err(error) => errors.push(ThemeError { file: p.to_string_lossy().into_owned(), error }),
+            Err(error) => errors.push(ThemeError {
+                file: p.to_string_lossy().into_owned(),
+                error,
+            }),
         }
     }
     own.sort_by_key(|t| t.name.to_lowercase());
     themes.extend(own);
-    ThemesState { themes, errors, dir: dir.to_string_lossy().into_owned() }
+    ThemesState {
+        themes,
+        errors,
+        dir: dir.to_string_lossy().into_owned(),
+    }
 }
 
 /// The theme `id`, else the default.
 pub fn find(dir: &Path, id: &str) -> ThemeInfo {
     let mut all = list(dir).themes;
-    let i = all.iter().position(|t| t.id == id).or_else(|| all.iter().position(|t| t.id == DEFAULT)).unwrap_or(0);
+    let i = all
+        .iter()
+        .position(|t| t.id == id)
+        .or_else(|| all.iter().position(|t| t.id == DEFAULT))
+        .unwrap_or(0);
     all.swap_remove(i)
 }
 
@@ -180,9 +267,21 @@ pub fn look(dir: &Path, id: &str) -> (bool, (u8, u8, u8)) {
 }
 
 fn slug(s: &str) -> String {
-    let s: String = s.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
-    let s = s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
-    if s.is_empty() { "theme".into() } else { s.chars().take(40).collect() }
+    let s: String = s
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let s = s
+        .split('-')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    if s.is_empty() {
+        "theme".into()
+    } else {
+        s.chars().take(40).collect()
+    }
 }
 
 fn free_id(dir: &Path, base: &str) -> String {
@@ -198,10 +297,17 @@ fn free_id(dir: &Path, base: &str) -> String {
 /// Copies a theme file someone shared into the themes folder (checked first). The id comes
 /// from its file name; an existing theme is never overwritten. Returns the new id.
 pub fn import(dir: &Path, src: &Path) -> CmdResult<String> {
-    let text = std::fs::read_to_string(src).map_err(|e| CmdError::Io(format!("cannot read {}: {e}", src.display())))?;
-    let base = slug(&src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
+    let text = std::fs::read_to_string(src)
+        .map_err(|e| CmdError::Io(format!("cannot read {}: {e}", src.display())))?;
+    let base = slug(
+        &src.file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    );
     let id = free_id(dir, &base);
-    parse(&id, &text).map_err(|e| CmdError::invalid(format!("{} is not a Pilotlight theme: {e}", src.display())))?;
+    parse(&id, &text).map_err(|e| {
+        CmdError::invalid(format!("{} is not a Pilotlight theme: {e}", src.display()))
+    })?;
     std::fs::create_dir_all(dir)?;
     crate::util::fs::write_atomic(&dir.join(format!("{id}.json")), text.as_bytes())?;
     Ok(id)
@@ -210,12 +316,19 @@ pub fn import(dir: &Path, src: &Path) -> CmdResult<String> {
 /// Writes a copy of theme `id` (every colour spelled out) into the themes folder, to edit or
 /// share. Returns the new file's path.
 pub fn copy(dir: &Path, id: &str) -> CmdResult<PathBuf> {
-    let t = list(dir).themes.into_iter().find(|t| t.id == id).ok_or_else(|| CmdError::not_found(format!("no theme {id}")))?;
+    let t = list(dir)
+        .themes
+        .into_iter()
+        .find(|t| t.id == id)
+        .ok_or_else(|| CmdError::not_found(format!("no theme {id}")))?;
     let new = free_id(dir, &format!("{}-copy", t.id));
     // written by hand so the keys stay in reading order (name first, colours by role)
     let q = |s: &str| serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into());
     let name: String = format!("{} (copy)", t.name).chars().take(40).collect();
-    let colors: Vec<String> = ROLES.iter().map(|r| format!("    {}: {}", q(r), q(&t.colors[*r]))).collect();
+    let colors: Vec<String> = ROLES
+        .iter()
+        .map(|r| format!("    {}: {}", q(r), q(&t.colors[*r])))
+        .collect();
     let text = format!(
         "{{\n  \"name\": {},\n  \"description\": {},\n  \"author\": {},\n  \"light\": {},\n  \"colors\": {{\n{}\n  }}\n}}\n",
         q(&name),
@@ -262,10 +375,24 @@ mod tests {
     fn bad_files_say_what_is_wrong() {
         let ok = r##""surface":"#000","card":"#111","fg":"#fff","accent":"#f80","ok":"#0f0","danger":"#f00""##;
         let e = |id: &str, j: &str| parse(id, j).unwrap_err();
-        assert!(e("x", r##"{"name":"X","colors":{"surface":"#000"}}"##).contains("\"card\" is missing"));
-        assert!(e("x", &format!(r##"{{"name":"X","colors":{{{ok},"acent":"#fff"}}}}"##)).contains("unknown colour \"acent\""));
-        assert!(e("x", &format!(r##"{{"name":"X","colors":{{{ok},"info":"blue"}}}}"##)).contains("use #rrggbb"));
-        assert!(e("Bad Name", &format!(r##"{{"name":"X","colors":{{{ok}}}}}"##)).contains("file name"));
+        assert!(
+            e("x", r##"{"name":"X","colors":{"surface":"#000"}}"##).contains("\"card\" is missing")
+        );
+        assert!(e(
+            "x",
+            &format!(r##"{{"name":"X","colors":{{{ok},"acent":"#fff"}}}}"##)
+        )
+        .contains("unknown colour \"acent\""));
+        assert!(e(
+            "x",
+            &format!(r##"{{"name":"X","colors":{{{ok},"info":"blue"}}}}"##)
+        )
+        .contains("use #rrggbb"));
+        assert!(e(
+            "Bad Name",
+            &format!(r##"{{"name":"X","colors":{{{ok}}}}}"##)
+        )
+        .contains("file name"));
         assert!(e("x", &format!(r##"{{"name":"","colors":{{{ok}}}}}"##)).contains("name"));
         assert!(e("x", &format!(r##"{{"name":"X","colour":{{{ok}}}}}"##)).contains("unknown field"));
     }
@@ -296,7 +423,12 @@ mod tests {
         assert!(import(d.path(), &src).is_err());
         let p = copy(d.path(), "monokai").unwrap();
         assert!(p.ends_with("monokai-copy.json"));
-        assert!(std::fs::read_to_string(&p).unwrap().starts_with("{\n  \"name\": \"Monokai (copy)\",\n  \"description\""), "name first, for people editing it");
+        assert!(
+            std::fs::read_to_string(&p)
+                .unwrap()
+                .starts_with("{\n  \"name\": \"Monokai (copy)\",\n  \"description\""),
+            "name first, for people editing it"
+        );
         let back = parse("monokai-copy", &std::fs::read_to_string(&p).unwrap()).unwrap();
         assert_eq!(back.colors, find(d.path(), "monokai").colors);
         assert_eq!(back.name, "Monokai (copy)");

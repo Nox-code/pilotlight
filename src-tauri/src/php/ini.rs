@@ -10,8 +10,22 @@ use crate::util::fs::{backup_file, write_atomic};
 
 /// Extensions a new php.ini switches on when their DLL is present: what a Laravel app needs
 /// (and what Laragon enables by default).
-pub const DEFAULT_EXTENSIONS: &[&str] =
-    &["curl", "fileinfo", "gd", "intl", "mbstring", "exif", "mysqli", "openssl", "pdo_mysql", "pdo_sqlite", "sqlite3", "sodium", "xsl", "zip"];
+pub const DEFAULT_EXTENSIONS: &[&str] = &[
+    "curl",
+    "fileinfo",
+    "gd",
+    "intl",
+    "mbstring",
+    "exif",
+    "mysqli",
+    "openssl",
+    "pdo_mysql",
+    "pdo_sqlite",
+    "sqlite3",
+    "sodium",
+    "xsl",
+    "zip",
+];
 
 /// Loaded with `zend_extension=` rather than `extension=`.
 const ZEND: &[&str] = &["opcache", "xdebug"];
@@ -23,10 +37,15 @@ pub fn is_zend(name: &str) -> bool {
 /// `php_curl.dll`, `"curl"`, `curl` -> `curl`. `None` for anything that is not a plain name
 /// (paths in the documentation examples, `.so` files, empty values).
 pub fn normalise(raw: &str) -> Option<String> {
-    let v = raw.trim().trim_matches('"').trim_matches('\'').to_ascii_lowercase();
+    let v = raw
+        .trim()
+        .trim_matches('"')
+        .trim_matches('\'')
+        .to_ascii_lowercase();
     let v = v.strip_suffix(".dll").unwrap_or(&v);
     let v = v.strip_prefix("php_").unwrap_or(v);
-    (!v.is_empty() && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')).then(|| v.to_string())
+    (!v.is_empty() && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+        .then(|| v.to_string())
 }
 
 /// One `extension=` / `zend_extension=` line. `commented` is a `;` directly before the keyword
@@ -44,11 +63,19 @@ fn ext_line(line: &str) -> Option<ExtLine> {
         None => (false, t),
     };
     let lower = body.to_ascii_lowercase();
-    let rest = lower.strip_prefix("zend_extension").or_else(|| lower.strip_prefix("extension"))?;
+    let rest = lower
+        .strip_prefix("zend_extension")
+        .or_else(|| lower.strip_prefix("extension"))?;
     let value = rest.trim_start().strip_prefix('=')?;
     // the value ends at whitespace or an inline `;` comment
-    let value = value.trim_start().split(|c: char| c.is_whitespace() || c == ';').next()?;
-    Some(ExtLine { name: normalise(value)?, commented })
+    let value = value
+        .trim_start()
+        .split(|c: char| c.is_whitespace() || c == ';')
+        .next()?;
+    Some(ExtLine {
+        name: normalise(value)?,
+        commented,
+    })
 }
 
 /// Extension name -> enabled, for every name the ini mentions (first mention wins the order).
@@ -90,9 +117,16 @@ pub fn set_extension(ini: &str, name: &str, enable: bool) -> String {
             return out.concat();
         }
         let eol = eol_of(ini);
-        let keyword = if is_zend(name) { "zend_extension" } else { "extension" };
+        let keyword = if is_zend(name) {
+            "zend_extension"
+        } else {
+            "extension"
+        };
         let new_line = format!("{keyword}={name}{eol}");
-        match (0..lines.len()).rev().find(|&i| ext_line(lines[i]).is_some()) {
+        match (0..lines.len())
+            .rev()
+            .find(|&i| ext_line(lines[i]).is_some())
+        {
             Some(i) => {
                 if !out[i].ends_with('\n') {
                     out[i].push_str(eol);
@@ -131,13 +165,22 @@ pub fn set_extension_dir(ini: &str, ext_dir: &str) -> String {
     let lines: Vec<&str> = ini.split_inclusive('\n').collect();
     let key = |l: &str, commented: bool| {
         let t = l.trim_start();
-        let t = if commented { t.strip_prefix(';').map(str::trim_start) } else { (!t.starts_with(';')).then_some(t) };
-        t.is_some_and(|t| t.to_ascii_lowercase().strip_prefix("extension_dir").is_some_and(|r| r.trim_start().starts_with('=')))
+        let t = if commented {
+            t.strip_prefix(';').map(str::trim_start)
+        } else {
+            (!t.starts_with(';')).then_some(t)
+        };
+        t.is_some_and(|t| {
+            t.to_ascii_lowercase()
+                .strip_prefix("extension_dir")
+                .is_some_and(|r| r.trim_start().starts_with('='))
+        })
     };
-    let pick = lines
-        .iter()
-        .position(|l| key(l, false))
-        .or_else(|| lines.iter().position(|l| key(l, true) && l.contains("\"ext\"")));
+    let pick = lines.iter().position(|l| key(l, false)).or_else(|| {
+        lines
+            .iter()
+            .position(|l| key(l, true) && l.contains("\"ext\""))
+    });
     let eol = eol_of(ini);
     let mut out: Vec<String> = lines.iter().map(|s| s.to_string()).collect();
     match pick {
@@ -163,12 +206,16 @@ pub fn set_extension_dir(ini: &str, ext_dir: &str) -> String {
 
 /// Extension names with a DLL in `ext_dir` (`php_<name>.dll`), sorted.
 pub fn available(ext_dir: &Path) -> Vec<String> {
-    let Ok(rd) = std::fs::read_dir(ext_dir) else { return Vec::new() };
+    let Ok(rd) = std::fs::read_dir(ext_dir) else {
+        return Vec::new();
+    };
     let mut v: Vec<String> = rd
         .flatten()
         .filter_map(|e| {
             let f = e.file_name().to_string_lossy().to_ascii_lowercase();
-            f.strip_prefix("php_").and_then(|r| r.strip_suffix(".dll")).and_then(normalise)
+            f.strip_prefix("php_")
+                .and_then(|r| r.strip_suffix(".dll"))
+                .and_then(normalise)
         })
         .collect();
     v.sort();
@@ -182,7 +229,8 @@ pub fn ini_path(php_dir: &Path) -> PathBuf {
 
 fn read_text(path: &Path) -> Result<String, CmdError> {
     let bytes = std::fs::read(path)?;
-    String::from_utf8(bytes).map_err(|_| CmdError::invalid(format!("{} is not valid UTF-8", path.display())))
+    String::from_utf8(bytes)
+        .map_err(|_| CmdError::invalid(format!("{} is not valid UTF-8", path.display())))
 }
 
 /// php.ini state of one PHP folder: path, whether it exists, templates, and every extension
@@ -209,27 +257,46 @@ pub fn info(php_dir: &Path, folder: &str) -> PhpIniInfo {
     for (n, on) in &mentioned {
         if *on && !have.contains(n) {
             // enabled in the ini but no DLL: PHP will warn at startup, show it so it can be turned off
-            extensions.push(PhpExtension { name: n.clone(), enabled: true, available: false, zend: is_zend(n) });
+            extensions.push(PhpExtension {
+                name: n.clone(),
+                enabled: true,
+                available: false,
+                zend: is_zend(n),
+            });
         }
     }
     extensions.sort_by(|a, b| a.name.cmp(&b.name));
-    PhpIniInfo { folder: folder.to_string(), path: path.to_string_lossy().into_owned(), exists: text.is_some(), templates, extensions }
+    PhpIniInfo {
+        folder: folder.to_string(),
+        path: path.to_string_lossy().into_owned(),
+        exists: text.is_some(),
+        templates,
+        extensions,
+    }
 }
 
 /// Creates php.ini from `php.ini-<template>` with `extension_dir` set to this folder's `ext`
 /// and [`DEFAULT_EXTENSIONS`] switched on. Refuses to overwrite an existing php.ini.
 pub fn create(php_dir: &Path, template: &str) -> Result<(), CmdError> {
     if template != "development" && template != "production" {
-        return Err(CmdError::invalid(format!("unknown php.ini template: {template}")));
+        return Err(CmdError::invalid(format!(
+            "unknown php.ini template: {template}"
+        )));
     }
     let path = ini_path(php_dir);
     if path.exists() {
-        return Err(CmdError::invalid(format!("{} already exists", path.display())));
+        return Err(CmdError::invalid(format!(
+            "{} already exists",
+            path.display()
+        )));
     }
     let mut text = read_text(&php_dir.join(format!("php.ini-{template}")))?;
     text = set_extension_dir(&text, &php_dir.join("ext").to_string_lossy());
     let have = available(&php_dir.join("ext"));
-    for name in DEFAULT_EXTENSIONS.iter().filter(|n| have.iter().any(|h| h == *n)) {
+    for name in DEFAULT_EXTENSIONS
+        .iter()
+        .filter(|n| have.iter().any(|h| h == *n))
+    {
         text = set_extension(&text, name, true);
     }
     write_atomic(&path, text.as_bytes())?;
@@ -238,14 +305,30 @@ pub fn create(php_dir: &Path, template: &str) -> Result<(), CmdError> {
 
 /// Switches one extension on or off in php.ini (backup first). Returns the backup, or `None`
 /// when nothing had to change.
-pub fn toggle(php_dir: &Path, name: &str, enable: bool, backups: &Path) -> Result<Option<PathBuf>, CmdError> {
-    let name = normalise(name).ok_or_else(|| CmdError::invalid(format!("invalid extension name: {name}")))?;
+pub fn toggle(
+    php_dir: &Path,
+    name: &str,
+    enable: bool,
+    backups: &Path,
+) -> Result<Option<PathBuf>, CmdError> {
+    let name = normalise(name)
+        .ok_or_else(|| CmdError::invalid(format!("invalid extension name: {name}")))?;
     let path = ini_path(php_dir);
     if !path.is_file() {
-        return Err(CmdError::not_found(format!("{} does not exist; create it first", path.display())));
+        return Err(CmdError::not_found(format!(
+            "{} does not exist; create it first",
+            path.display()
+        )));
     }
-    if enable && !php_dir.join("ext").join(format!("php_{name}.dll")).is_file() {
-        return Err(CmdError::not_found(format!("ext\\php_{name}.dll is not in this PHP folder")));
+    if enable
+        && !php_dir
+            .join("ext")
+            .join(format!("php_{name}.dll"))
+            .is_file()
+    {
+        return Err(CmdError::not_found(format!(
+            "ext\\php_{name}.dll is not in this PHP folder"
+        )));
     }
     let text = read_text(&path)?;
     let updated = set_extension(&text, &name, enable);
@@ -275,14 +358,22 @@ mod tests {
     fn parses_only_real_extension_lines() {
         assert_eq!(
             parse(SAMPLE),
-            [("bz2".to_string(), false), ("curl".to_string(), true), ("exif".to_string(), false), ("opcache".to_string(), false)]
+            [
+                ("bz2".to_string(), false),
+                ("curl".to_string(), true),
+                ("exif".to_string(), false),
+                ("opcache".to_string(), false)
+            ]
         );
     }
 
     #[test]
     fn enabling_uncomments_in_place_and_keeps_crlf() {
         let out = set_extension(SAMPLE, "exif", true);
-        assert!(out.contains("\r\nextension=exif      ; Must be after mbstring\r\n"), "{out:?}");
+        assert!(
+            out.contains("\r\nextension=exif      ; Must be after mbstring\r\n"),
+            "{out:?}"
+        );
         assert_eq!(out.len(), SAMPLE.len() - 1);
         let z = set_extension(SAMPLE, "opcache", true);
         assert!(z.contains("\r\nzend_extension=opcache\r\n"));
@@ -293,7 +384,10 @@ mod tests {
     #[test]
     fn enabling_an_unknown_one_appends_after_the_last_extension_line() {
         let out = set_extension(SAMPLE, "sodium", true);
-        assert!(out.contains(";zend_extension=opcache\r\nextension=sodium\r\n[Date]"), "{out:?}");
+        assert!(
+            out.contains(";zend_extension=opcache\r\nextension=sodium\r\n[Date]"),
+            "{out:?}"
+        );
         assert_eq!(set_extension("", "zip", true), "extension=zip\r\n");
         assert_eq!(set_extension("a=1\n", "zip", true), "a=1\nextension=zip\n");
         let xd = set_extension("a=1", "xdebug", true);
@@ -306,7 +400,11 @@ mod tests {
         let out = set_extension(twice, "curl", false);
         assert_eq!(out, ";extension=curl\nx=1\n  ;extension=php_curl.dll\n");
         assert_eq!(set_extension(&out, "curl", false), out);
-        assert_eq!(set_extension(SAMPLE, "curl", true), SAMPLE, "already on: unchanged");
+        assert_eq!(
+            set_extension(SAMPLE, "curl", true),
+            SAMPLE,
+            "already on: unchanged"
+        );
     }
 
     #[test]
@@ -316,7 +414,10 @@ mod tests {
         assert_eq!(out, "; On windows:\r\n;extension_dir = \"./\"\r\nextension_dir = \"C:/l/bin/php/p/ext\"\r\n");
         let active = set_extension_dir("extension_dir =  \"C:/old/ext\"\n", "D:\\ext");
         assert_eq!(active, "extension_dir = \"D:/ext\"\n");
-        assert_eq!(set_extension_dir("x=1", "E:\\ext"), "x=1\r\nextension_dir = \"E:/ext\"\r\n");
+        assert_eq!(
+            set_extension_dir("x=1", "E:\\ext"),
+            "x=1\r\nextension_dir = \"E:/ext\"\r\n"
+        );
     }
 
     #[test]
@@ -336,12 +437,22 @@ mod tests {
         let i = info(&php, "p");
         assert!(i.exists);
         assert_eq!(i.templates, ["development"]);
-        let on: Vec<_> = i.extensions.iter().filter(|e| e.enabled).map(|e| e.name.as_str()).collect();
+        let on: Vec<_> = i
+            .extensions
+            .iter()
+            .filter(|e| e.enabled)
+            .map(|e| e.name.as_str())
+            .collect();
         assert_eq!(on, ["curl", "mbstring", "zip"], "defaults that have a DLL");
-        assert!(std::fs::read_to_string(ini_path(&php)).unwrap().contains("extension_dir = \""));
+        assert!(std::fs::read_to_string(ini_path(&php))
+            .unwrap()
+            .contains("extension_dir = \""));
 
         assert!(toggle(&php, "opcache", true, &backups).unwrap().is_some());
-        assert!(toggle(&php, "opcache", true, &backups).unwrap().is_none(), "no-op writes nothing");
+        assert!(
+            toggle(&php, "opcache", true, &backups).unwrap().is_none(),
+            "no-op writes nothing"
+        );
         assert!(toggle(&php, "nope", true, &backups).is_err(), "no DLL");
         assert!(toggle(&php, "../x", true, &backups).is_err());
         toggle(&php, "curl", false, &backups).unwrap();

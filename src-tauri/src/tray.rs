@@ -20,13 +20,30 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 
     let php_menu = Submenu::with_id(app, "php-menu", "Switch PHP", true)?;
     if versions.is_empty() {
-        php_menu.append(&MenuItem::with_id(app, "php-none", "No PHP versions found", false, None::<&str>)?)?;
+        php_menu.append(&MenuItem::with_id(
+            app,
+            "php-none",
+            "No PHP versions found",
+            false,
+            None::<&str>,
+        )?)?;
     }
     for v in &versions {
         let checked = selected.as_deref() == Some(v.folder.as_str());
         let enabled = v.has_cgi;
-        let label = if enabled { format!("PHP {}", v.version) } else { format!("PHP {} (no php-cgi.exe)", v.version) };
-        php_menu.append(&CheckMenuItem::with_id(app, format!("{PHP_PREFIX}{}", v.folder), label, enabled, checked, None::<&str>)?)?;
+        let label = if enabled {
+            format!("PHP {}", v.version)
+        } else {
+            format!("PHP {} (no php-cgi.exe)", v.version)
+        };
+        php_menu.append(&CheckMenuItem::with_id(
+            app,
+            format!("{PHP_PREFIX}{}", v.folder),
+            label,
+            enabled,
+            checked,
+            None::<&str>,
+        )?)?;
     }
 
     let menu = Menu::with_items(
@@ -45,8 +62,19 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         let profile_menu = Submenu::with_id(app, "profile-menu", "Switch profile", true)?;
         for p in &profiles {
             let usable = p.problems.is_empty();
-            let label = if usable { p.profile.name.clone() } else { format!("{} (needs a missing version)", p.profile.name) };
-            profile_menu.append(&CheckMenuItem::with_id(app, format!("{PROFILE_PREFIX}{}", p.profile.id), label, usable, p.active, None::<&str>)?)?;
+            let label = if usable {
+                p.profile.name.clone()
+            } else {
+                format!("{} (needs a missing version)", p.profile.name)
+            };
+            profile_menu.append(&CheckMenuItem::with_id(
+                app,
+                format!("{PROFILE_PREFIX}{}", p.profile.id),
+                label,
+                usable,
+                p.active,
+                None::<&str>,
+            )?)?;
         }
         menu.append(&profile_menu)?;
     }
@@ -110,7 +138,9 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
 }
 
 fn spawn(f: impl FnOnce() + Send + 'static) {
-    let _ = std::thread::Builder::new().name("pilotlight-tray-action".into()).spawn(f);
+    let _ = std::thread::Builder::new()
+        .name("pilotlight-tray-action".into())
+        .spawn(f);
 }
 
 /// Creates the tray icon (uses the window icon from the bundle).
@@ -121,7 +151,12 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(on_menu_event)
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
                 show_main(tray.app_handle());
             }
         });

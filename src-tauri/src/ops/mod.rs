@@ -6,9 +6,9 @@ pub mod lifecycle;
 pub mod mail;
 pub mod monitor_loop;
 pub mod mysql;
-pub mod php_pool;
 pub mod new_site;
 pub mod nuke;
+pub mod php_pool;
 pub mod postgres;
 pub mod profiles;
 pub mod redis;
@@ -24,10 +24,14 @@ use crate::error::CmdError;
 
 /// Edits the user PATH: `(backups_dir, transform)`. Production uses [`real_path_edit`]; tests
 /// inject fakes so nothing ever touches the real registry.
-pub type PathEditFn<'a> = &'a dyn Fn(&Path, &dyn Fn(&str) -> String) -> Result<PathEditOutcome, CmdError>;
+pub type PathEditFn<'a> =
+    &'a dyn Fn(&Path, &dyn Fn(&str) -> String) -> Result<PathEditOutcome, CmdError>;
 
 /// The real HKCU Path edit.
-pub fn real_path_edit(backups: &Path, f: &dyn Fn(&str) -> String) -> Result<PathEditOutcome, CmdError> {
+pub fn real_path_edit(
+    backups: &Path,
+    f: &dyn Fn(&str) -> String,
+) -> Result<PathEditOutcome, CmdError> {
     env::apply_user_path_edit(backups, f)
 }
 

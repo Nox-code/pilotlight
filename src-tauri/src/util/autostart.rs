@@ -6,8 +6,8 @@ use std::path::Path;
 use std::ptr::null_mut;
 
 use windows_sys::Win32::System::Registry::{
-    RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegGetValueW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE,
-    REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_SZ,
+    RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegGetValueW, RegSetValueExW, HKEY,
+    HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_SZ,
 };
 
 use crate::error::CmdError;
@@ -30,7 +30,15 @@ pub fn current() -> Option<String> {
     let mut size = (buf.len() * 2) as u32;
     // SAFETY: `buf` holds `size` bytes; the key/value names are NUL-terminated.
     let rc = unsafe {
-        RegGetValueW(HKEY_CURRENT_USER, sub.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, null_mut(), buf.as_mut_ptr().cast(), &mut size)
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            sub.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_SZ,
+            null_mut(),
+            buf.as_mut_ptr().cast(),
+            &mut size,
+        )
     };
     if rc != 0 {
         return None;
@@ -50,27 +58,51 @@ pub fn set(enabled: bool, exe: &Path, backups: &Path) -> Result<(), CmdError> {
     crate::util::sandbox::guard("changing the Run key")?;
     if let Some(prev) = &previous {
         std::fs::create_dir_all(backups)?;
-        std::fs::write(backups.join(format!("run-pilotlight-{}.txt", crate::util::fs::now_ms())), prev)?;
+        std::fs::write(
+            backups.join(format!("run-pilotlight-{}.txt", crate::util::fs::now_ms())),
+            prev,
+        )?;
     }
     let sub = wide(RUN_KEY);
     let name = wide(VALUE);
     let mut key: HKEY = null_mut();
     // SAFETY: standard create/set/close sequence; every buffer outlives its call.
     unsafe {
-        let rc = RegCreateKeyExW(HKEY_CURRENT_USER, sub.as_ptr(), 0, null_mut(), REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, null_mut(), &mut key, null_mut());
+        let rc = RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            sub.as_ptr(),
+            0,
+            null_mut(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_SET_VALUE,
+            null_mut(),
+            &mut key,
+            null_mut(),
+        );
         if rc != 0 {
-            return Err(CmdError::win32(format!("opening HKCU\\{RUN_KEY} failed (error {rc})")));
+            return Err(CmdError::win32(format!(
+                "opening HKCU\\{RUN_KEY} failed (error {rc})"
+            )));
         }
         let rc = match &wanted {
             Some(cmd) => {
                 let data = wide(cmd);
-                RegSetValueExW(key, name.as_ptr(), 0, REG_SZ, data.as_ptr().cast(), (data.len() * 2) as u32)
+                RegSetValueExW(
+                    key,
+                    name.as_ptr(),
+                    0,
+                    REG_SZ,
+                    data.as_ptr().cast(),
+                    (data.len() * 2) as u32,
+                )
             }
             None => RegDeleteValueW(key, name.as_ptr()),
         };
         RegCloseKey(key);
         if rc != 0 {
-            return Err(CmdError::win32(format!("updating the Pilotlight login entry failed (error {rc})")));
+            return Err(CmdError::win32(format!(
+                "updating the Pilotlight login entry failed (error {rc})"
+            )));
         }
     }
     Ok(())
@@ -82,6 +114,9 @@ mod tests {
 
     #[test]
     fn command_quotes_the_exe_and_asks_for_the_tray() {
-        assert_eq!(command_for(Path::new("C:\\dev\\pilotlight target\\pilotlight.exe")), "\"C:\\dev\\pilotlight target\\pilotlight.exe\" --tray");
+        assert_eq!(
+            command_for(Path::new("C:\\dev\\pilotlight target\\pilotlight.exe")),
+            "\"C:\\dev\\pilotlight target\\pilotlight.exe\" --tray"
+        );
     }
 }

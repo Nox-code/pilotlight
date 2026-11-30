@@ -5,6 +5,7 @@
 ## How it was tested
 
 - [ ] `pnpm check`
+- [ ] `cargo fmt --manifest-path src-tauri/Cargo.toml`
 - [ ] `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`
 - [ ] `cargo test --manifest-path src-tauri/Cargo.toml`
 - [ ] `pnpm e2e` (UI changes, or changes to how services start)

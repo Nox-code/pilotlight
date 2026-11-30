@@ -21,9 +21,15 @@ fn fetch_table(family: u32) -> Option<Vec<u64>> {
     let mut buf: Vec<u64> = Vec::new();
     // Retry: the table can grow between the sizing call and the real call.
     for _ in 0..5 {
-        let ptr = if buf.is_empty() { std::ptr::null_mut() } else { buf.as_mut_ptr() as *mut c_void };
+        let ptr = if buf.is_empty() {
+            std::ptr::null_mut()
+        } else {
+            buf.as_mut_ptr() as *mut c_void
+        };
         // SAFETY: `ptr` is null (sizing) or points to a buffer of at least `size` bytes.
-        let rc = unsafe { GetExtendedTcpTable(ptr, &mut size, 0, family, TCP_TABLE_OWNER_PID_LISTENER, 0) };
+        let rc = unsafe {
+            GetExtendedTcpTable(ptr, &mut size, 0, family, TCP_TABLE_OWNER_PID_LISTENER, 0)
+        };
         match rc {
             0 if buf.is_empty() => return None, // nothing was ever allocated: no table
             0 => return Some(buf),
@@ -48,11 +54,16 @@ pub fn listeners() -> HashMap<u16, u32> {
         // SAFETY: the OS filled `buf` with a MIB_TCPTABLE_OWNER_PID: a u32 count then `count` rows.
         unsafe {
             let base = buf.as_ptr() as *const u8;
-            let n = bounded_rows(*(base as *const u32) as usize, buf.len() * 8, std::mem::size_of::<MIB_TCPROW_OWNER_PID>());
+            let n = bounded_rows(
+                *(base as *const u32) as usize,
+                buf.len() * 8,
+                std::mem::size_of::<MIB_TCPROW_OWNER_PID>(),
+            );
             let rows = base.add(4) as *const MIB_TCPROW_OWNER_PID;
             for i in 0..n {
                 let row = std::ptr::read_unaligned(rows.add(i));
-                out.entry(port_from_dw(row.dwLocalPort)).or_insert(row.dwOwningPid);
+                out.entry(port_from_dw(row.dwLocalPort))
+                    .or_insert(row.dwOwningPid);
             }
         }
     }
@@ -60,11 +71,16 @@ pub fn listeners() -> HashMap<u16, u32> {
         // SAFETY: as above for MIB_TCP6TABLE_OWNER_PID.
         unsafe {
             let base = buf.as_ptr() as *const u8;
-            let n = bounded_rows(*(base as *const u32) as usize, buf.len() * 8, std::mem::size_of::<MIB_TCP6ROW_OWNER_PID>());
+            let n = bounded_rows(
+                *(base as *const u32) as usize,
+                buf.len() * 8,
+                std::mem::size_of::<MIB_TCP6ROW_OWNER_PID>(),
+            );
             let rows = base.add(4) as *const MIB_TCP6ROW_OWNER_PID;
             for i in 0..n {
                 let row = std::ptr::read_unaligned(rows.add(i));
-                out.entry(port_from_dw(row.dwLocalPort)).or_insert(row.dwOwningPid);
+                out.entry(port_from_dw(row.dwLocalPort))
+                    .or_insert(row.dwOwningPid);
             }
         }
     }
