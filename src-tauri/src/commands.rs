@@ -754,10 +754,52 @@ fn open_path_blocking(target: &str) -> CmdResult<()> {
     Ok(())
 }
 
+/// Pilotlight's own pages on GitHub. Unlike [`open_path`], the page never supplies the URL: it can only
+/// pick one of these, so a link in the UI can't be turned into "open any website".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProjectPage {
+    Home,
+    Releases,
+    NewIssue,
+}
+
+/// The URL for a [`ProjectPage`] (pure). The repository comes from Cargo.toml's `repository`.
+pub fn project_page_url(page: ProjectPage) -> String {
+    let repo = env!("CARGO_PKG_REPOSITORY").trim_end_matches('/');
+    match page {
+        ProjectPage::Home => repo.to_string(),
+        ProjectPage::Releases => format!("{repo}/releases"),
+        ProjectPage::NewIssue => format!("{repo}/issues/new/choose"),
+    }
+}
+
+#[tauri::command]
+pub async fn open_project_page(page: ProjectPage) -> CmdResult<()> {
+    let url = project_page_url(page);
+    let sysroot = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from);
+    let mut cmd = std::process::Command::new(sysroot.join("explorer.exe"));
+    cmd.arg(&url);
+    if crate::util::sandbox::intercept(&cmd) {
+        return Ok(());
+    }
+    cmd.spawn().map_err(|e| CmdError::win32(format!("cannot open {url}: {e}")))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::config::{AppPaths, PilotlightJson};
+
+    #[test]
+    fn project_pages_are_fixed_github_urls() {
+        assert_eq!(project_page_url(ProjectPage::Home), "https://github.com/Nox-code/pilotlight");
+        assert_eq!(project_page_url(ProjectPage::Releases), "https://github.com/Nox-code/pilotlight/releases");
+        assert_eq!(project_page_url(ProjectPage::NewIssue), "https://github.com/Nox-code/pilotlight/issues/new/choose");
+        assert!(serde_json::from_str::<ProjectPage>("\"https://evil.example\"").is_err());
+        assert_eq!(serde_json::from_str::<ProjectPage>("\"newIssue\"").unwrap(), ProjectPage::NewIssue);
+    }
 
     fn apache_fixture(laragon: bool) -> (tempfile::TempDir, tempfile::TempDir, AppState) {
         let root = tempfile::tempdir().unwrap();
