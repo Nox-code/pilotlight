@@ -1,6 +1,6 @@
 [package]
 name = "pilotlight"
-version = "0.36.0"
+version = "0.36.1"
 description = "Local PHP dev stack manager"
 license = "GPL-3.0-only"
 repository = "https://github.com/Nox-code/pilotlight"
@@ -28,11 +28,11 @@ ureq = { version = "3.5.2", default-features = false, features = ["rustls", "gzi
 zip = { version = "9.5.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 sha2 = "0.11.1"
 sha1 = "0.11"
-getrandom = "0.3"
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+getrandom = "0.4"
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 
 [dev-dependencies]
-pem = "3"
+pem = "4"
 tempfile = "3"
 x509-parser = { version = "0.18", features = ["verify"] }
 
