@@ -48,7 +48,9 @@
       if (slug) nav.openHelp(slug, anchor ?? null);
     } else if (a.dataset.ext) {
       const url = a.dataset.ext;
-      api.openPath(url).catch((err) => toasts.push('error', `Open ${url}: ${errorMessage(err)}`));
+      // web pages through open_doc_link; local addresses (http://localhost) through open_path
+      const open = url.startsWith('https://') ? api.openDocLink(url) : api.openPath(url);
+      open.catch((err) => toasts.push('error', `Open ${url}: ${errorMessage(err)}`));
     }
   }
 

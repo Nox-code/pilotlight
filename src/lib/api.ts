@@ -213,6 +213,8 @@ export const api = {
   openPath: (target: string) => invoke<null>('open_path', { target }),
   /** Pilotlight's own GitHub pages, in the browser (fixed URLs, see `open_project_page`). */
   openProjectPage: (page: 'home' | 'releases' | 'newIssue') => invoke<null>('open_project_page', { page }),
+  /** A web link from the user guide, in the browser (only the guide's sites, see `open_doc_link`). */
+  openDocLink: (url: string) => invoke<null>('open_doc_link', { url }),
   /** The newer Pilotlight on GitHub, if any (see `updater.rs`). */
   checkUpdate: () => invoke<UpdateInfo | null>('check_update'),
   /** Downloads, verifies and installs `version`; on success Pilotlight closes and reopens. */
