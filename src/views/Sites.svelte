@@ -291,6 +291,31 @@
         {/each}
       </ul>
     {/if}
+
+    {#if st.dirExists && st.broken.length}
+      <section class="space-y-2" aria-labelledby="broken-sites">
+        <h2 id="broken-sites" class="text-sm font-semibold text-muted">
+          Not served: {st.broken.length} broken link{st.broken.length === 1 ? '' : 's'}
+        </h2>
+        <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card">
+          {#each st.broken as b (b.folder)}
+            <li class="flex items-start gap-4 px-4 py-3">
+              <span class="mt-2 size-2.5 shrink-0 rounded-full bg-danger" title="Broken link"></span>
+              <div class="min-w-0 flex-1">
+                <p class="flex items-center gap-2">
+                  <span class="mono text-lg font-semibold">{b.folder}</span>
+                  <span class="rounded-full bg-danger-dim px-2 py-0.5 text-xs text-danger">broken link</span>
+                </p>
+                <p class="text-sm text-muted">{b.reason}</p>
+              </div>
+              <Button size="sm" variant="ghost" icon="folder" onclick={() => attempt('Open folder', () => api.openPath(st.dir))}>
+                Sites folder
+              </Button>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
   </div>
 {/if}
 

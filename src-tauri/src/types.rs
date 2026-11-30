@@ -238,6 +238,21 @@ pub struct SitesState {
     /// The same for Apache, whichever server is active.
     pub has_apache_server: bool,
     pub sites: Vec<Site>,
+    /// Links in the sites folder that lead nowhere (target moved or deleted): not served.
+    pub broken: Vec<BrokenSite>,
+}
+
+/// A junction or symbolic link in the sites folder that Pilotlight can't follow.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrokenSite {
+    /// The link's name in the sites folder.
+    pub folder: String,
+    pub path: String,
+    /// Where it points, when that can be read.
+    pub target: Option<String>,
+    /// What is wrong and what to do about it.
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

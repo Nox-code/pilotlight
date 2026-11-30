@@ -1,13 +1,14 @@
 {
   "name": "pilotlight",
   "private": true,
-  "version": "0.35.0",
+  "version": "0.36.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "e2e": "node e2e/run.mjs",
+    "e2e:setup": "node e2e/setup-template.mjs",
     "docs:shots": "node e2e/docs-shots.mjs",
     "pilotlight": "node e2e/cli.mjs",
     "tauri": "tauri"

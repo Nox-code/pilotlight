@@ -2,6 +2,8 @@
 
 Every folder in the sites folder (`<stack>\www` unless you change it in [Settings](settings.md#sites-and-terminal)) is a site named after the folder: `www\shop` is `http://shop.test`. The document root is the folder's `public` or `web` subfolder when it has an `index.php` there, otherwise the folder itself. Laravel apps are recognised and get extra tools.
 
+A project kept somewhere else can be linked in: a junction (`mklink /J www\shop D:\code\shop`) or a symbolic link is served like a folder. If the folder it points to is moved or deleted, the link is listed under **Not served** with what went wrong; point it at the new place or delete it, then Rescan.
+
 ![The Sites page](images/sites.webp)
 
 ## Apply

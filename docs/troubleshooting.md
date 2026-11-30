@@ -1,5 +1,9 @@
 # Troubleshooting
 
+## Windows protected your PC
+
+The installer isn't code-signed yet, so Windows SmartScreen warns about it on download and the first time it runs. Choose **More info**, then **Run anyway**. Your browser may also ask you to keep the download. Download Pilotlight only from its GitHub releases page.
+
 ## A service won't start
 
 Open its log from the **Logs** link on its card ([Logs](monitor-and-logs.md#logs)). The last lines nearly always say why. The usual causes:
@@ -21,6 +25,7 @@ The Dashboard's **Ports** badge and [Monitor](pilotlight:go/monitor) name the pr
 - **"This site can't be reached":** the name isn't in the hosts file yet. Press **Apply** on the [Sites page](pilotlight:go/sites) and accept the Windows prompt.
 - **The wrong site, or the default page:** the site has no vhost yet. Press **Apply**.
 - **404 for every page except the home page:** for Apache, check the project's `public/.htaccess` is there. For Nginx, Pilotlight's server block already sends unknown paths to `index.php`.
+- **A linked project isn't listed:** it shows under **Not served** on the Sites page when its link leads nowhere. Recreate the link to the project's current folder.
 - **500 error:** read the site's or web server's error log on [Logs](pilotlight:go/logs). For Laravel, check `storage/logs/laravel.log` too.
 
 ## The browser warns about the certificate

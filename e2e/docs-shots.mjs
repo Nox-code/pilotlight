@@ -73,7 +73,7 @@ function demoStack() {
     const text = fs.readFileSync(path.join(tpl, 'etc', 'pilotlight', 'apache-php.conf'), 'utf8');
     fs.writeFileSync(phpConf, text.replaceAll(fwd(tpl), fwd(STACK)).replaceAll(tpl, STACK));
   }
-  // the site scan skips linked folders, so the sites are small stand-in projects (never served)
+  // small stand-in projects named for the screenshots (never served)
   for (const [name, files] of Object.entries(DEMO_SITES)) {
     for (const [file, text] of Object.entries(files)) {
       const f = path.join(STACK, 'www', name, file);
@@ -95,6 +95,8 @@ const SCRUB = [
   [path.join(WORK, 'docs', 'home'), 'C:\\Users\\you\\AppData\\Local\\Pilotlight'],
   [`C:\\Users\\${user}`, 'C:\\Users\\you'],
   [os.hostname(), 'MY-PC'],
+  // other installs on the maintainer's PATH (Setup's "on PATH" lines): a neutral folder, not the stack's
+  ['C:\\laragon', 'C:\\tools'],
   // the template's own databases
   ['kl_wp', 'wordpress'],
   ['uidemo', 'shop'],

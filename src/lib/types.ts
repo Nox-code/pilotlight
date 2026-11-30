@@ -228,6 +228,18 @@ export interface SitesState {
   /** An Apache version is installed. */
   hasApacheServer: boolean;
   sites: Site[];
+  /** Links in the sites folder that lead nowhere (target moved or deleted): not served. */
+  broken: BrokenSite[];
+}
+/** A junction or symbolic link in the sites folder that Pilotlight can't follow. */
+export interface BrokenSite {
+  /** The link's name in the sites folder. */
+  folder: string;
+  path: string;
+  /** Where it points, when that can be read. */
+  target: string | null;
+  /** What is wrong and what to do about it. */
+  reason: string;
 }
 export interface SitesApplyReport {
   written: number;

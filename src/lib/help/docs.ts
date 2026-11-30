@@ -11,7 +11,7 @@ import { Marked, type Tokens } from 'marked';
 import type { View } from '../stores/nav.svelte';
 
 const sources = import.meta.glob('/docs/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-const imageUrls = import.meta.glob('/docs/images/*.{webp,png,gif,svg}', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const imageUrls = import.meta.glob(['/docs/images/*.{webp,png,gif,svg}', '!/docs/images/help.webp'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 
 export interface DocPage {
   /** File name without `.md`: `sites`, `README`, ... */

@@ -3,6 +3,26 @@
 These run the real Pilotlight: the debug build with the live Vite frontend, on a scratch `PILOTLIGHT_HOME`, driven
 over the Chrome DevTools Protocol. They start real services and click real buttons.
 
+## First time: build the scratch stack
+
+The tests copy their homes from a template: a stack of real PHP, Apache, Nginx and MariaDB on spare
+ports (Apache/Nginx 8089, MariaDB 3307), so they never touch a stack you already run. Build it once:
+
+```
+pnpm e2e:setup              PHP, Apache, Nginx, MariaDB, Composer, HeidiSQL, Adminer (about 400 MB)
+pnpm e2e:setup --extras     also PostgreSQL, Redis, Memcached and cloudflared
+```
+
+It drives the sandboxed Pilotlight through Setup's own installers into `C:\dev\pilotlight-live-tpl`
+(`PILOTLIGHT_E2E_TEMPLATE` for another folder; not under OneDrive, AppData or a path containing
+`laragon`), sets the ports, and checks that Apache serves PHP and MariaDB starts. It needs the Visual
+C++ runtime (`winget install Microsoft.VCRedist.2015+.x64`). To rebuild, delete the folder and run it
+again. The ignored live Rust tests (`cargo test <name> -- --ignored`) name the folder they need in
+their doc comment: some want an empty scratch folder, others this template
+(`PILOTLIGHT_LIVE_SERVE=C:\dev\pilotlight-live-tpl`).
+
+## Running
+
 ```
 pnpm e2e                    build, then run every e2e/tests/*.test.mjs (about 20 s)
 pnpm e2e databases views    only the files whose names contain those words

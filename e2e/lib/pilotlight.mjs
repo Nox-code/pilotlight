@@ -14,8 +14,17 @@ import { fileURLToPath } from 'node:url';
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const TEMPLATE = process.env.PILOTLIGHT_E2E_TEMPLATE ?? 'C:\\dev\\pilotlight-live-tpl';
 export const WORK = process.env.PILOTLIGHT_E2E_WORK ?? 'C:\\dev\\pilotlight-e2e';
-const TARGET = process.env.CARGO_TARGET_DIR ?? 'C:\\dev\\pilotlight-target';
-export const EXE = path.join(TARGET, 'debug', 'pilotlight.exe');
+/** Cargo's target folder, wherever this checkout's config (or CARGO_TARGET_DIR) puts it. */
+function targetDir() {
+  const manifest = path.join(REPO, 'src-tauri', 'Cargo.toml');
+  const out = execFileSync('cargo', ['metadata', '--format-version', '1', '--no-deps', '--manifest-path', manifest], {
+    cwd: path.dirname(manifest),
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return JSON.parse(out).target_directory;
+}
+export const EXE = path.join(targetDir(), 'debug', 'pilotlight.exe');
 const VITE = 'http://localhost:1420';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

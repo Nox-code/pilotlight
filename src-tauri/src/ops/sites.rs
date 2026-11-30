@@ -367,6 +367,10 @@ pub fn status(state: &AppState) -> SitesState {
         has_nginx: state.resolved().iter().any(|s| s.name == "nginx"),
         has_apache_server: state.resolved().iter().any(|s| s.name == "apache"),
         sites,
+        broken: sites::scan_broken(&dir)
+            .into_iter()
+            .map(|b| crate::types::BrokenSite { folder: b.folder, path: win_path(&b.path), target: b.target.as_deref().map(win_path), reason: b.reason })
+            .collect(),
     }
 }
 

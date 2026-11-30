@@ -87,11 +87,68 @@ pub fn is_laravel(dir: &Path) -> bool {
         && std::fs::read_to_string(dir.join("composer.json")).is_ok_and(|c| c.contains("\"laravel/framework\""))
 }
 
+/// A link in the sites directory (junction or symbolic link) that Pilotlight can't follow, so it is
+/// not served. Listed on the Sites page with `reason` so the user can fix or remove it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Broken {
+    pub folder: String,
+    pub path: PathBuf,
+    /// Where the link points, as stored in it (made absolute when it is relative).
+    pub target: Option<PathBuf>,
+    pub reason: String,
+}
+
+/// What an entry of the sites directory is, following links: a folder to serve, a link that
+/// leads nowhere usable, or something that is not a site (a file, a link to a file).
+enum Entry {
+    Folder,
+    Broken { target: Option<PathBuf>, reason: String },
+    Skip,
+}
+
+fn classify(e: &std::fs::DirEntry) -> Entry {
+    let Ok(t) = e.file_type() else { return Entry::Skip };
+    if t.is_dir() {
+        return Entry::Folder;
+    }
+    if !t.is_symlink() {
+        return Entry::Skip; // a plain file
+    }
+    let path = e.path();
+    // relative targets are relative to the link's folder
+    let target = std::fs::read_link(&path).ok().map(|t| if t.is_relative() { path.parent().map_or(t.clone(), |p| p.join(&t)) } else { t });
+    let shown = target.as_ref().map(|t| format!(" to {}", win_display(t))).unwrap_or_default();
+    match std::fs::metadata(&path) {
+        Ok(m) if m.is_dir() => Entry::Folder,
+        Ok(_) => Entry::Skip, // a link to a file
+        Err(err) => {
+            let reason = match err.kind() {
+                std::io::ErrorKind::NotFound => format!(
+                    "It's a link (junction or symbolic link){shown}, and that folder doesn't exist. Was it moved, renamed or deleted, or is its drive not connected? Point the link at the new place, or delete the link."
+                ),
+                std::io::ErrorKind::PermissionDenied => {
+                    format!("It's a link (junction or symbolic link){shown}, and Windows refused access to that folder. Check the folder's permissions.")
+                }
+                _ => format!("It's a link (junction or symbolic link){shown}, and Windows can't follow it: {err}."),
+            };
+            Entry::Broken { target, reason }
+        }
+    }
+}
+
+/// A path for messages: backslashes, no `\\?\` prefix.
+fn win_display(p: &Path) -> String {
+    let s = p.to_string_lossy().replace('/', "\\");
+    s.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(s)
+}
+
 /// Every site folder in `dir`, sorted by name. The first folder wins when two map to one name.
+/// Folders linked in (junctions, symbolic links) count; links whose target is missing are left
+/// out here and listed by [`scan_broken`].
 pub fn scan(dir: &Path, tld: &str) -> Vec<Found> {
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut found: Vec<Found> = Vec::new();
-    let mut entries: Vec<_> = rd.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).collect();
+    let mut entries: Vec<_> = rd.flatten().filter(|e| matches!(classify(e), Entry::Folder)).collect();
     entries.sort_by_key(|e| e.file_name());
     for e in entries {
         let folder = e.file_name().to_string_lossy().into_owned();
@@ -110,6 +167,25 @@ pub fn scan(dir: &Path, tld: &str) -> Vec<Found> {
         found.push(Found { domain: format!("{name}.{tld}"), laravel: is_laravel(&path), name, path, doc_root });
     }
     found
+}
+
+/// Links in `dir` that would be sites if they led to a folder, sorted by name. Hidden names and
+/// names with no usable hostname are left out, like in [`scan`].
+pub fn scan_broken(dir: &Path) -> Vec<Broken> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut out: Vec<Broken> = rd
+        .flatten()
+        .filter_map(|e| {
+            let folder = e.file_name().to_string_lossy().into_owned();
+            site_name(&folder)?;
+            match classify(&e) {
+                Entry::Broken { target, reason } => Some(Broken { folder, path: e.path(), target, reason }),
+                _ => None,
+            }
+        })
+        .collect();
+    out.sort_by(|a, b| a.folder.cmp(&b.folder));
+    out
 }
 
 /// `storage\logs\*.log` of a Laravel site, newest first, as log viewer sources.
@@ -374,6 +450,40 @@ mod tests {
         let logs = laravel_logs(&found[0]);
         assert_eq!(logs.len(), 1);
         assert_eq!((logs[0].id.as_str(), logs[0].label.as_str()), ("site:ally:laravel.log", "laravel.log"));
+    }
+
+    /// `mklink /J` (junctions need no admin or developer mode, unlike symbolic links).
+    fn junction(link: &Path, target: &Path) {
+        let out = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(target).output().unwrap();
+        assert!(out.status.success(), "mklink: {}", String::from_utf8_lossy(&out.stderr));
+    }
+
+    #[test]
+    fn linked_folders_are_sites_and_dangling_links_are_listed_as_broken() {
+        let www = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let shop = elsewhere.path().join("shop");
+        std::fs::create_dir_all(shop.join("public")).unwrap();
+        std::fs::write(shop.join("public/index.php"), "").unwrap();
+        let gone = elsewhere.path().join("gone");
+        std::fs::create_dir_all(&gone).unwrap();
+        junction(&www.path().join("shop"), &shop);
+        junction(&www.path().join("Old_Blog"), &gone);
+        junction(&www.path().join(".hidden"), &gone);
+        std::fs::remove_dir(&gone).unwrap();
+        std::fs::create_dir_all(www.path().join("plain")).unwrap();
+
+        let found = scan(www.path(), "test");
+        assert_eq!(found.iter().map(|f| f.domain.as_str()).collect::<Vec<_>>(), ["plain.test", "shop.test"]);
+        assert_eq!(found[1].path, www.path().join("shop"), "served through the link");
+        assert!(found[1].doc_root.ends_with("public"));
+
+        let broken = scan_broken(www.path());
+        assert_eq!(broken.len(), 1, "{broken:?}");
+        assert_eq!(broken[0].folder, "Old_Blog");
+        assert!(broken[0].target.as_deref().is_some_and(|t| t.ends_with("gone")), "{:?}", broken[0].target);
+        assert!(broken[0].reason.contains("junction or symbolic link") && broken[0].reason.contains("doesn't exist"), "{}", broken[0].reason);
+        assert!(!broken[0].reason.contains(r"\\?\"), "{}", broken[0].reason);
     }
 
     #[test]

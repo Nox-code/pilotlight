@@ -7,3 +7,5 @@ src-tauri/gen/
 .pilotlight-home/
 notes/
 e2e/out/
+# local cargo settings, e.g. a target-dir outside a synced folder
+**/.cargo/config.toml

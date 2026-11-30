@@ -168,7 +168,8 @@ pub fn check_name(state: &AppState, name: &str) -> NewSiteCheck {
         return check("name", "Name", "fail", e, &["all"]);
     }
     let dir = site_ops::sites_dir(state);
-    if dir.join(name).exists() {
+    // symlink_metadata: a link whose target is gone still takes the name
+    if std::fs::symlink_metadata(dir.join(name)).is_ok() {
         return check("name", "Name", "fail", format!("{} already exists", win_path(&dir.join(name))), &["all"]);
     }
     if let Some(f) = site_ops::found(state).into_iter().find(|f| f.name == name) {
