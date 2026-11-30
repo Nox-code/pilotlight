@@ -43,26 +43,54 @@
       api.openPath(url).catch((err) => toasts.push('error', `Open ${url}: ${errorMessage(err)}`));
     }
   }
+
+  const projectLinks = [
+    { page: 'home', label: 'Pilotlight on GitHub' },
+    { page: 'releases', label: 'Releases and changes' },
+    { page: 'newIssue', label: 'Report a problem' },
+  ] as const;
+
+  function openProject(page: (typeof projectLinks)[number]['page']) {
+    api.openProjectPage(page).catch((err) => toasts.push('error', `Open GitHub: ${errorMessage(err)}`));
+  }
 </script>
 
 <div class="mx-auto grid max-w-6xl grid-cols-[12rem_1fr] gap-8">
-  <nav class="sticky top-0 self-start" aria-label="Guides">
-    {#each ORDER as group (group.group)}
-      <p class="mt-4 mb-1 px-2 text-xs font-semibold tracking-wide text-faint uppercase first:mt-0">{group.group}</p>
-      {#each pages.filter((p) => p.group === group.group) as p (p.slug)}
+  <div class="sticky top-0 self-start">
+    <nav aria-label="Guides">
+      {#each ORDER as group (group.group)}
+        <p class="mt-4 mb-1 px-2 text-xs font-semibold tracking-wide text-faint uppercase first:mt-0">{group.group}</p>
+        {#each pages.filter((p) => p.group === group.group) as p (p.slug)}
+          <button
+            type="button"
+            class="block w-full rounded-ctl px-2 py-1.5 text-left text-sm transition-colors duration-150 {p.slug === current.slug
+              ? 'bg-card text-fg'
+              : 'text-muted hover:bg-card/60 hover:text-fg'}"
+            aria-current={p.slug === current.slug ? 'page' : undefined}
+            onclick={() => nav.openHelp(p.slug)}
+          >
+            {p.slug === 'README' ? 'Overview' : p.title}
+          </button>
+        {/each}
+      {/each}
+    </nav>
+
+    <nav aria-label="Project" class="mt-6 border-t border-line pt-4">
+      <p class="mb-1 px-2 text-xs font-semibold tracking-wide text-faint uppercase">Project</p>
+      {#each projectLinks as link (link.page)}
         <button
           type="button"
-          class="block w-full rounded-ctl px-2 py-1.5 text-left text-sm transition-colors duration-150 {p.slug === current.slug
-            ? 'bg-card text-fg'
-            : 'text-muted hover:bg-card/60 hover:text-fg'}"
-          aria-current={p.slug === current.slug ? 'page' : undefined}
-          onclick={() => nav.openHelp(p.slug)}
+          class="flex w-full items-center gap-1.5 rounded-ctl px-2 py-1.5 text-left text-sm text-muted transition-colors duration-150 hover:bg-card/60 hover:text-fg"
+          onclick={() => openProject(link.page)}
         >
-          {p.slug === 'README' ? 'Overview' : p.title}
+          {link.label}
+          <svg class="size-3 text-faint" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M4 2h6v6M10 2 3 9" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
         </button>
       {/each}
-    {/each}
-  </nav>
+    </nav>
+  </div>
 
   <div class="min-w-0 pb-10">
     {#if current.slug === 'README' || current.slug === 'getting-started'}

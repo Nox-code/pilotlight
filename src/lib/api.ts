@@ -209,6 +209,8 @@ export const api = {
   listScripts: () => invoke<ScriptInfo[]>('list_scripts'),
   runScript: (name: string) => invoke<ScriptResult>('run_script', { name }),
   openPath: (target: string) => invoke<null>('open_path', { target }),
+  /** Pilotlight's own GitHub pages, in the browser (fixed URLs, see `open_project_page`). */
+  openProjectPage: (page: 'home' | 'releases' | 'newIssue') => invoke<null>('open_project_page', { page }),
   stopOsService: (name: string) => invoke<null>('stop_os_service', { name }),
   setupState: () => invoke<SetupState>('setup_state'),
   createRoot: (root: string) => invoke<AppConfig>('create_root', { root }),

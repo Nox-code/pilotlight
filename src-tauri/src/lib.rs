@@ -286,6 +286,7 @@ pub fn run() {
             commands::list_scripts,
             commands::run_script,
             commands::open_path,
+            commands::open_project_page,
             commands::stop_os_service,
             commands::list_sites,
             commands::apply_sites,
