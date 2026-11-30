@@ -2680,7 +2680,7 @@ dependencies = [
 
 [[package]]
 name = "pilotlight"
-version = "0.36.1"
+version = "0.36.2"
 dependencies = [
  "getrandom 0.4.3",
  "pem",

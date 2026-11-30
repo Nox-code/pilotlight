@@ -1,6 +1,6 @@
 [package]
 name = "pilotlight"
-version = "0.36.1"
+version = "0.36.2"
 description = "Local PHP dev stack manager"
 license = "GPL-3.0-only"
 repository = "https://github.com/Nox-code/pilotlight"
