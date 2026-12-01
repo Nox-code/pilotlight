@@ -21,6 +21,8 @@
     label: string;
     sources: LogSource[];
   }
+  /** Pilotlight's own log; `pilotlight.log.1` joins once the log has rotated. */
+  let appLogs = $state<LogSource[]>([]);
   const groups = $derived<Group[]>([
     ...services.list.filter((s) => s.logs.length > 0).map((s) => ({ name: s.name, label: s.label, sources: s.logs })),
     ...(sites.state?.sites ?? [])
@@ -28,10 +30,20 @@
       .map((s) => ({ name: `site:${s.name}`, label: s.laravel ? `${s.domain} (Laravel)` : s.domain, sources: s.logs })),
     ...(schedules.state?.schedules.length ? [{ name: 'schedules', label: 'Schedules', sources: schedules.state.schedules.map((s) => s.log) }] : []),
     ...(shares.state?.shares.length ? [{ name: 'share', label: 'Sharing', sources: shares.state.shares.map((s) => s.log) }] : []),
+    ...(appLogs.length ? [{ name: 'pilotlight', label: 'Pilotlight', sources: appLogs }] : []),
   ]);
+
+  async function refreshAppLogs() {
+    try {
+      appLogs = await api.appLogSources();
+    } catch {
+      // Not fatal: the other logs still show.
+    }
+  }
 
   onMount(() => {
     void sites.refresh(); // Laravel logs appear and rotate (daily files) while Pilotlight runs
+    void refreshAppLogs();
   });
   const all = $derived(groups.flatMap((g) => g.sources));
 
@@ -120,6 +132,7 @@
           tail = '';
         }
         if (chunk.reset) {
+          if (id === 'pilotlight:log') void refreshAppLogs(); // it rotated: the previous one is now there
           base += lines.length;
           lines = [];
           carry = '';

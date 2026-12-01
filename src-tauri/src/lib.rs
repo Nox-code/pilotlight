@@ -345,6 +345,7 @@ pub fn run() {
             commands::preview_nuke,
             commands::nuke,
             commands::read_log,
+            commands::app_log_sources,
             commands::list_scripts,
             commands::run_script,
             commands::open_path,

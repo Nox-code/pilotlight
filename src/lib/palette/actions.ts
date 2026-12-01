@@ -163,6 +163,8 @@ export function buildActions(ctx: ActionContext = { config: null, scripts: [] })
     }
   }
 
+  out.push({ id: 'app-log', label: "Open Pilotlight's own log", group: 'Pilotlight', hint: 'pilotlight.log', run: () => nav.showLogs('pilotlight') });
+
   out.push({ id: 'reload', label: 'Reload service manifests', group: 'Pilotlight', run: async () => {
     await services.refresh();
   } });

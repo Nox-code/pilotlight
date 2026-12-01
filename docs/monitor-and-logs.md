@@ -14,7 +14,7 @@ Each port is shown as:
 
 ## Logs
 
-Logs puts every log in one place: each service's error log, access log and console output, and the output of each site's processes (Vite, queue workers…). Pick a source on the left.
+Logs puts every log in one place: each service's error log, access log and console output, the output of each site's processes (Vite, queue workers…), schedules and shares, and Pilotlight's own log (under **Pilotlight**, with the previous file once the log has rotated). Pick a source on the left.
 
 ![The Logs page](images/logs.webp)
 

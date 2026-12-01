@@ -70,6 +70,26 @@ impl Sink {
     }
 }
 
+/// The Logs page's sources for Pilotlight's own log in `home`: `pilotlight:log` always, and the
+/// rotated copy `pilotlight:log.1` once it exists.
+pub fn log_sources(home: &Path) -> Vec<crate::types::LogSource> {
+    let path = home.join(FILE_NAME);
+    let old = rotated(&path);
+    let mut out = vec![crate::types::LogSource {
+        id: "pilotlight:log".into(),
+        label: FILE_NAME.into(),
+        path: path.to_string_lossy().into_owned(),
+    }];
+    if old.is_file() {
+        out.push(crate::types::LogSource {
+            id: "pilotlight:log.1".into(),
+            label: format!("{FILE_NAME}.1 (previous)"),
+            path: old.to_string_lossy().into_owned(),
+        });
+    }
+    out
+}
+
 /// `pilotlight.log` → `pilotlight.log.1`.
 fn rotated(path: &Path) -> PathBuf {
     let mut s = path.as_os_str().to_owned();
@@ -169,6 +189,19 @@ mod tests {
         assert_eq!(
             format_line("2026-12-01 14:03:22", log::Level::Error, "a\nb"),
             "2026-12-01 14:03:22 ERROR a\n                          b\n"
+        );
+    }
+
+    #[test]
+    fn sources_list_the_previous_log_only_once_it_exists() {
+        let d = tempfile::tempdir().unwrap();
+        let ids = |h: &Path| log_sources(h).into_iter().map(|s| s.id).collect::<Vec<_>>();
+        assert_eq!(ids(d.path()), ["pilotlight:log"]);
+        std::fs::write(d.path().join("pilotlight.log.1"), "old\n").unwrap();
+        assert_eq!(ids(d.path()), ["pilotlight:log", "pilotlight:log.1"]);
+        assert_eq!(
+            log_sources(d.path())[0].path,
+            d.path().join(FILE_NAME).to_string_lossy()
         );
     }
 

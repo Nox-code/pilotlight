@@ -66,7 +66,10 @@
 </script>
 
 <div class="mx-auto grid max-w-6xl grid-cols-[12rem_1fr] gap-8">
-  <div class="sticky top-0 self-start">
+  <!-- Stuck to the top while the guide scrolls, so it scrolls on its own when taller than the window
+       (header 3.5rem + main's padding). -->
+  <div class="sticky top-0 max-h-[calc(100dvh-6.5rem)] self-start overflow-y-auto">
+
     <nav aria-label="Guides">
       {#each ORDER as group (group.group)}
         <p class="mt-4 mb-1 px-2 text-xs font-semibold tracking-wide text-faint uppercase first:mt-0">{group.group}</p>
@@ -99,6 +102,13 @@
           </svg>
         </button>
       {/each}
+      <button
+        type="button"
+        class="flex w-full items-center gap-1.5 rounded-ctl px-2 py-1.5 text-left text-sm text-muted transition-colors duration-150 hover:bg-card/60 hover:text-fg"
+        onclick={() => nav.showLogs('pilotlight')}
+      >
+        Pilotlight's own log
+      </button>
     </nav>
   </div>
 
