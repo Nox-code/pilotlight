@@ -58,19 +58,30 @@ pub async fn open_path(target: String) -> CmdResult<()> {
         .map_err(|e| CmdError::Io(format!("background task failed: {e}")))?
 }
 
+/// What explorer is given for `target` (pure). Folders and files get backslashes: explorer doesn't
+/// understand `C:/stack/logs` (paths read from Apache's, Nginx's or MySQL's own config use forward
+/// slashes) and opens its default folder, Documents, instead.
+pub fn explorer_target(kind: &OpenKind, target: &str) -> String {
+    let t = target.trim();
+    match kind {
+        OpenKind::Url => t.to_string(),
+        OpenKind::Dir | OpenKind::File => crate::ops::win_path(Path::new(t)),
+    }
+}
+
 fn open_path_blocking(target: &str) -> CmdResult<()> {
     let kind = classify_target(target, &|p| {
         let p = Path::new(p);
         (p.is_dir(), p.is_file())
     })?;
-    let t = target.trim();
+    let t = explorer_target(&kind, target);
     let sysroot =
         std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from);
     let mut cmd = std::process::Command::new(sysroot.join("explorer.exe"));
     match kind {
         // explorer parses its own command line: the quotes must reach it verbatim
         OpenKind::File => cmd.raw_arg(format!("/select,\"{t}\"")),
-        OpenKind::Dir | OpenKind::Url => cmd.arg(t),
+        OpenKind::Dir | OpenKind::Url => cmd.arg(&t),
     };
     if crate::util::sandbox::intercept(&cmd) {
         return Ok(());
@@ -245,6 +256,26 @@ mod tests {
             "C:\\dir\\a.log" => (false, true),
             _ => (false, false),
         }
+    }
+
+    #[test]
+    fn explorer_gets_backslashes_for_folders_and_files() {
+        assert_eq!(
+            explorer_target(&OpenKind::Dir, " C:/stack/bin/nginx/nginx-1.30.6/logs "),
+            r"C:\stack\bin\nginx\nginx-1.30.6\logs"
+        );
+        assert_eq!(
+            explorer_target(&OpenKind::File, r"C:/stack/data/mysql-8\PC.err"),
+            r"C:\stack\data\mysql-8\PC.err"
+        );
+        assert_eq!(
+            explorer_target(&OpenKind::Dir, r"C:\Users\me\Pilotlight\logs"),
+            r"C:\Users\me\Pilotlight\logs"
+        );
+        assert_eq!(
+            explorer_target(&OpenKind::Url, "http://127.0.0.1:8025/"),
+            "http://127.0.0.1:8025/"
+        );
     }
 
     #[test]
