@@ -19,11 +19,11 @@ use windows_sys::Win32::System::JobObjects::{
     TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows_sys::Win32::System::Threading::{
-    OpenProcess, OpenThread, ResumeThread, CREATE_NO_WINDOW, CREATE_SUSPENDED, PROCESS_SET_QUOTA,
-    PROCESS_TERMINATE, THREAD_SUSPEND_RESUME,
+    OpenProcess, OpenThread, ResumeThread, CREATE_SUSPENDED, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
+    THREAD_SUSPEND_RESUME,
 };
 
-use crate::util::win::OwnedHandle;
+use crate::util::win::{OwnedHandle, CREATE_NO_WINDOW};
 
 pub struct Job {
     handle: OwnedHandle,

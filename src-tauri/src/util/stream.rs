@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+use crate::util::win::CREATE_NO_WINDOW;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Outcome {

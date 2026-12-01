@@ -403,6 +403,11 @@
                     <span class="flex-1">
                       {v.label}
                       {#if v.recommended}<span class="ml-1.5 rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">Recommended</span>{/if}
+                      {#if !v.verified && !v.installed}<span
+                          class="ml-1.5 rounded-full border border-line px-2 py-0.5 text-xs text-muted"
+                          title="The project publishes no checksum for this download, so Pilotlight can only rely on HTTPS. It's still downloaded from the project's official site."
+                          >Unverified</span
+                        >{/if}
                       {#if v.installed}<span class="ml-1.5 text-xs">installed</span>{/if}
                     </span>
                     <span class="text-xs text-faint">{[v.note, v.size ? bytes(v.size) : null].filter(Boolean).join(', ')}</span>

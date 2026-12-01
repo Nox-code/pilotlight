@@ -1,6 +1,6 @@
 # Setup
 
-Setup checks everything the stack needs, and installs what's missing into the stack folder. Downloads come from each project's official source, and their checksums are verified when the source publishes them.
+Setup checks everything the stack needs, and installs what's missing into the stack folder. Downloads come from each project's official source, and their checksums are verified when the source publishes them. A version whose source publishes no checksum is marked **Unverified** in the version list: it still comes from the official site over HTTPS, but Pilotlight can't check the file itself.
 
 ![The Setup page](images/setup.webp)
 

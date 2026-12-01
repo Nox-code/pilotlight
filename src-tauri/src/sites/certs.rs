@@ -16,8 +16,7 @@ use rcgen::{
 };
 
 use crate::error::CmdError;
-
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+use crate::util::win::CREATE_NO_WINDOW;
 
 pub struct Ca {
     pub crt: PathBuf,

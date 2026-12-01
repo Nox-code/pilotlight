@@ -17,11 +17,9 @@ use std::time::{Duration, Instant};
 use std::os::windows::io::AsRawHandle;
 
 use windows_sys::Win32::Foundation::{DuplicateHandle, HANDLE};
-use windows_sys::Win32::System::Threading::{
-    GetCurrentProcess, WaitForMultipleObjects, CREATE_NO_WINDOW,
-};
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, WaitForMultipleObjects};
 
-use crate::util::win::OwnedHandle;
+use crate::util::win::{OwnedHandle, CREATE_NO_WINDOW};
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::health;

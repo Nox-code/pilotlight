@@ -26,9 +26,9 @@ use crate::types::{
     NewSiteRequest,
 };
 use crate::util::stream;
+use crate::util::win::CREATE_NO_WINDOW;
 use crate::{php, sites};
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Composer or npm on a slow connection.
 const STEP_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 /// Laravel 12 and the starter kits need PHP 8.2.
