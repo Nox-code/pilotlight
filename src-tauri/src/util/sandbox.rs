@@ -55,7 +55,7 @@ pub fn intercept(cmd: &Command) -> bool {
             let _ = writeln!(f, "{line}");
         }
     }
-    eprintln!("[sandbox] not started: {line}");
+    log::info!("[sandbox] not started: {line}");
     true
 }
 

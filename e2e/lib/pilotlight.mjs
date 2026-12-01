@@ -135,7 +135,9 @@ export class Pilotlight {
     assertScratch(home, 'home');
     const port = await freePort();
     const launches = path.join(home, 'sandbox-launches.jsonl');
-    const log = fs.openSync(path.join(home, 'pilotlight.log'), 'a');
+    // Pilotlight writes its own pilotlight.log in the home; stdout and stderr (a debug build echoes
+    // the log there, plus anything a crash prints) go to a file of their own.
+    const log = fs.openSync(path.join(home, 'stderr.log'), 'a');
     const child = spawn(EXE, [], {
       cwd: home,
       detached: true,

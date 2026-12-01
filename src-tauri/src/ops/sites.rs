@@ -204,7 +204,7 @@ pub fn https_ca(state: &AppState) -> Option<sites::certs::Ca> {
         return None;
     }
     sites::certs::ensure_ca(&state.paths.home, &tld(state))
-        .map_err(|e| eprintln!("pilotlight: {e}"))
+        .map_err(|e| log::error!("cannot make the HTTPS CA: {e}"))
         .ok()
 }
 
@@ -219,7 +219,7 @@ fn desired(state: &AppState, list: &[Found]) -> (PathBuf, Vec<(String, String)>)
     );
     let ssl_of = |f: &Found| match &ca {
         Some(ca) => sites::certs::site_cert(ca, &f.domain)
-            .map_err(|e| eprintln!("pilotlight: {e}"))
+            .map_err(|e| log::error!("cannot make the certificate for {}: {e}", f.domain))
             .ok(),
         None => (mode == Mode::Laragon && laragon_ssl.0.is_file() && laragon_ssl.1.is_file())
             .then(|| laragon_ssl.clone()),
@@ -229,7 +229,7 @@ fn desired(state: &AppState, list: &[Found]) -> (PathBuf, Vec<(String, String)>)
         let ssl_nginx = |f: &Found| {
             ca.as_ref().and_then(|ca| {
                 sites::certs::site_cert(ca, &f.domain)
-                    .map_err(|e| eprintln!("pilotlight: {e}"))
+                    .map_err(|e| log::error!("cannot make the certificate for {}: {e}", f.domain))
                     .ok()
             })
         };

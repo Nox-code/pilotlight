@@ -20,6 +20,7 @@ Pilotlight keeps two folders apart: its **home** (settings and things you make) 
 | In home | What |
 |---|---|
 | `pilotlight.json` | Settings, version choices, schedules, profiles |
+| `pilotlight.log` | Pilotlight's own log: warnings and errors from the app itself. Capped at 1 MB; the previous one is kept as `pilotlight.log.1` |
 | `services\` | Service manifests |
 | `actions\`, `scripts\` | Your actions (TOML) and PowerShell scripts |
 | `templates\`, `themes\` | Config templates and themes |

@@ -90,7 +90,7 @@ pub fn adopt_running(state: &AppState) -> Vec<String> {
         if let Some((root, pids)) = find_unmanaged(&svc) {
             match state.supervisor.adopt(&svc, root, &pids) {
                 Ok(_) => adopted.push(svc.name.clone()),
-                Err(e) => eprintln!("pilotlight: {e}"),
+                Err(e) => log::warn!("cannot adopt {}: {e}", svc.name),
             }
         }
     }

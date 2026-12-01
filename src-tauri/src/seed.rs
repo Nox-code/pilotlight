@@ -188,17 +188,14 @@ pub fn seed_defaults(paths: &AppPaths) -> io::Result<()> {
     ] {
         if !seed_dir(dir, files)? {
             for name in upgrade_untouched(dir, files, SUPERSEDED, &paths.backups) {
-                eprintln!(
-                    "pilotlight: upgraded {} to the current default (it was unedited)",
+                log::info!(
+                    "upgraded {} to the current default (it was unedited)",
                     dir.join(name).display()
                 );
             }
         }
         for name in seed_new(dir, files)? {
-            eprintln!(
-                "pilotlight: added the new default {}",
-                dir.join(name).display()
-            );
+            log::info!("added the new default {}", dir.join(name).display());
         }
     }
     Ok(())

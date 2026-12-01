@@ -319,7 +319,7 @@ impl Scheduler {
                 if let Err(e) =
                     crate::util::fs::write_atomic(&history_path(dir, &id), text.as_bytes())
                 {
-                    eprintln!("pilotlight: cannot save the history of schedule {id}: {e}");
+                    log::error!("cannot save the history of schedule {id}: {e}");
                 }
             }
         }
@@ -717,7 +717,7 @@ pub fn launch(app: &AppHandle, start: Start) {
             }
         });
     if let Err(e) = spawned {
-        eprintln!("pilotlight: cannot start a schedule run: {e}");
+        log::error!("cannot start a schedule run: {e}");
     }
 }
 
@@ -755,7 +755,7 @@ pub fn spawn(app: AppHandle) {
             }
         });
     if let Err(e) = spawned {
-        eprintln!("pilotlight: cannot start the scheduler thread: {e}");
+        log::error!("cannot start the scheduler thread: {e}");
     }
 }
 
