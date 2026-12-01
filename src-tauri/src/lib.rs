@@ -1,6 +1,7 @@
 //! Pilotlight's backend: the Tauri commands, service control and the operations behind each page.
 
 pub mod actions;
+pub mod bindings;
 pub mod commands;
 pub mod compat;
 pub mod config;

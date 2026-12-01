@@ -18,6 +18,7 @@ pub mod runner;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use ts_rs::TS;
 
 use serde::{Deserialize, Serialize};
 
@@ -33,7 +34,7 @@ pub const MIN_DEFAULT_TIMEOUT_SECS: u32 = 60;
 /// Longest "every N seconds" interval: a week.
 pub const MAX_EVERY_SECS: u32 = 7 * 86_400;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ScheduleDef {
     /// Empty when the editor sends a new one.
@@ -57,7 +58,7 @@ pub struct ScheduleDef {
     pub catch_up: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum RunWhat {
     Command {
@@ -76,7 +77,7 @@ pub enum RunWhat {
 /// The id of the automatic database backups schedule.
 pub const DB_BACKUPS_ID: &str = "db-backups";
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum When {
     Every { seconds: u32 },

@@ -1,9 +1,10 @@
-//! Command error type. Serialises as `{ "kind": "<camelCase>", "message": "..." }`,
-//! mirroring `CmdError` / `CmdErrorKind` in src/lib/types.ts.
+//! Command error type. Serialises as `{ "kind": "<camelCase>", "message": "..." }`; its TypeScript
+//! (`CmdError` in src/lib/bindings) is generated from it.
 
 use serde::Serialize;
+use ts_rs::TS;
 
-#[derive(Debug, Clone, Serialize, thiserror::Error)]
+#[derive(Debug, Clone, Serialize, thiserror::Error, TS)]
 #[serde(tag = "kind", content = "message", rename_all = "camelCase")]
 pub enum CmdError {
     #[error("{0}")]

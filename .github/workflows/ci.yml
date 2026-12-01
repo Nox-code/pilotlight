@@ -57,3 +57,13 @@ jobs:
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
       # Live tests that start real services are #[ignore]d and do not run here.
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+      # cargo test regenerates src/lib/bindings (the TypeScript for the Rust types); what's committed must match.
+      - name: TypeScript bindings are up to date
+        shell: bash
+        run: |
+          changes=$(git status --porcelain -- src/lib/bindings)
+          if [ -n "$changes" ]; then
+            echo "$changes"
+            echo "::error::src/lib/bindings doesn't match the Rust types. Run cargo test and commit src/lib/bindings."
+            exit 1
+          fi

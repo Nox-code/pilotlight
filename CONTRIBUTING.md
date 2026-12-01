@@ -38,6 +38,11 @@ cargo test --manifest-path src-tauri/Cargo.toml
 For changes to the UI or to how services start, also run the end-to-end suite, `pnpm e2e`. It runs the real app
 against a scratch stack. Build that stack once with `pnpm e2e:setup` (see [`e2e/README.md`](e2e/README.md)).
 
+**Types the frontend and backend share** are written once, in Rust (`src-tauri/src/types.rs` and the types they
+use). `cargo test` generates their TypeScript into `src/lib/bindings/`, which `src/lib/types.ts` re-exports. After
+changing one, run `cargo test` and commit the regenerated files with it: CI fails when they don't match. A field
+that is a `String` in Rust but has a fixed set of values gets `#[ts(type = "...")]` with the union.
+
 Frontend unit tests sit next to the code they test (`src/lib/format.test.ts` beside `format.ts`). They are for
 pure logic; anything that needs the app goes in the e2e suite.
 

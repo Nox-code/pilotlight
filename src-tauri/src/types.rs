@@ -1,12 +1,14 @@
-//! DTOs shared with the frontend. Mirrors src/lib/types.ts exactly (camelCase on the wire).
+//! DTOs shared with the frontend (camelCase on the wire). Their TypeScript is generated from here
+//! into src/lib/bindings by `cargo test` (see `bindings`): change a type, run the tests, commit both.
 
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::error::CmdError;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum ServiceState {
     Stopped,
@@ -17,7 +19,7 @@ pub enum ServiceState {
     External,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum HealthKind {
     Tcp,
@@ -25,14 +27,14 @@ pub enum HealthKind {
     Process,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     Laragon,
     Standalone,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
     pub root: String,
@@ -49,7 +51,7 @@ pub struct AppConfig {
     pub prefs: crate::config::Prefs,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LogSource {
     pub id: String,
@@ -57,7 +59,7 @@ pub struct LogSource {
     pub path: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ServiceInfo {
     pub name: String,
@@ -79,7 +81,7 @@ pub struct ServiceInfo {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ServiceStatus {
     pub name: String,
@@ -90,7 +92,7 @@ pub struct ServiceStatus {
     pub last_error: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ProcessRef {
     pub pid: u32,
@@ -100,7 +102,7 @@ pub struct ProcessRef {
     pub service: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
@@ -112,7 +114,7 @@ pub enum PortStatus {
     Conflict { port: u16, owner: ProcessRef },
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ServiceSample {
     pub name: String,
@@ -125,7 +127,7 @@ pub struct ServiceSample {
     pub ports: Vec<PortStatus>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct MonitorTick {
     pub ts: u64,
@@ -136,7 +138,7 @@ pub struct MonitorTick {
     pub total_mem_bytes: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ActionResult {
     pub name: String,
@@ -144,13 +146,13 @@ pub struct ActionResult {
     pub error: Option<CmdError>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ActionReport {
     pub results: Vec<ActionResult>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PhpVersion {
     pub folder: String,
@@ -162,7 +164,7 @@ pub struct PhpVersion {
 }
 
 /// Payload of `services://crashed`: a running service exited on its own.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CrashNotice {
     pub name: String,
@@ -170,7 +172,7 @@ pub struct CrashNotice {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Site {
     pub name: String,
@@ -195,7 +197,7 @@ pub struct Site {
     pub app_url_ok: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ArtisanResult {
     pub command: String,
@@ -205,7 +207,7 @@ pub struct ArtisanResult {
     pub millis: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SiteProc {
     pub id: String,
@@ -217,7 +219,7 @@ pub struct SiteProc {
     pub log: LogSource,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SitesState {
     /// Sites also answer on https:// (Pilotlight's local CA).
@@ -236,6 +238,7 @@ pub struct SitesState {
     /// The active web server (see `web_server`) has a manifest. Named for history.
     pub has_apache: bool,
     /// `apache` or `nginx`.
+    #[ts(type = "\"apache\" | \"nginx\"")]
     pub web_server: String,
     /// An Nginx manifest resolved (an Nginx version is installed).
     pub has_nginx: bool,
@@ -247,7 +250,7 @@ pub struct SitesState {
 }
 
 /// A junction or symbolic link in the sites folder that Pilotlight can't follow.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct BrokenSite {
     /// The link's name in the sites folder.
@@ -259,7 +262,7 @@ pub struct BrokenSite {
     pub reason: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SitesApplyReport {
     pub written: usize,
@@ -270,7 +273,7 @@ pub struct SitesApplyReport {
     pub state: SitesState,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PhpExtension {
     pub name: String,
@@ -281,7 +284,7 @@ pub struct PhpExtension {
     pub zend: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PhpIniInfo {
     pub folder: String,
@@ -292,14 +295,14 @@ pub struct PhpIniInfo {
     pub extensions: Vec<PhpExtension>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct HookVersion {
     pub file: String,
     pub version: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PhpState {
     pub versions: Vec<PhpVersion>,
@@ -309,7 +312,7 @@ pub struct PhpState {
     pub path_versions: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PhpSwitchReport {
     pub from: Option<String>,
@@ -323,7 +326,7 @@ pub struct PhpSwitchReport {
     pub warnings: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum PhpStep {
     Stopping,
@@ -335,14 +338,14 @@ pub enum PhpStep {
     Done,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PhpProgress {
     pub step: PhpStep,
     pub detail: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PhpDone {
     pub ok: bool,
@@ -350,7 +353,7 @@ pub struct PhpDone {
     pub error: Option<CmdError>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct NukePreview {
     pub targets: Vec<ProcessRef>,
@@ -358,14 +361,14 @@ pub struct NukePreview {
     pub path_entries: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct NukeFailure {
     pub process: ProcessRef,
     pub error: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct NukeReport {
     /// Services Pilotlight was running and stopped first.
@@ -377,7 +380,7 @@ pub struct NukeReport {
     pub path_backup: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LogChunk {
     pub path: String,
@@ -388,7 +391,7 @@ pub struct LogChunk {
     pub reset: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ScriptInfo {
     pub name: String,
@@ -396,7 +399,7 @@ pub struct ScriptInfo {
     pub description: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ScriptResult {
     pub name: String,
@@ -407,7 +410,7 @@ pub struct ScriptResult {
     pub log_path: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ApacheIncludeStatus {
     pub main_config: Option<String>,
@@ -418,12 +421,13 @@ pub struct ApacheIncludeStatus {
 // ---- new site -----------------------------------------------------------------------------
 
 /// One thing the new site wizard checked before offering its options.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct NewSiteCheck {
     pub id: String,
     pub label: String,
     /// "ok", "warn" or "fail".
+    #[ts(type = "\"ok\" | \"warn\" | \"fail\"")]
     pub level: String,
     pub detail: String,
     /// What it gates: "all", "php", "php82", "composer", "kit" (starter kits), "assets" (npm
@@ -433,7 +437,7 @@ pub struct NewSiteCheck {
     pub fix: Option<NewSiteFix>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum NewSiteFix {
     EnableExtension {
@@ -454,7 +458,7 @@ pub enum NewSiteFix {
 }
 
 /// Whether Pilotlight can talk to the MySQL/MariaDB server.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum DbServerState {
     /// No MySQL service with a mysql.exe client is configured.
@@ -468,7 +472,7 @@ pub enum DbServerState {
     Ok,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DbServer {
     pub state: DbServerState,
@@ -485,7 +489,7 @@ pub struct DbServer {
     pub can_dump: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DbInfo {
     pub name: String,
@@ -499,7 +503,7 @@ pub struct DbInfo {
 }
 
 /// A site whose .env uses a MySQL/MariaDB database.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SiteDb {
     pub site: String,
@@ -511,7 +515,7 @@ pub struct SiteDb {
 }
 
 /// Which database server a Databases page request is about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum DbEngine {
     /// MySQL or MariaDB (they share `bin\mysql` and the `mysql` service).
@@ -520,7 +524,7 @@ pub enum DbEngine {
     Postgresql,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DatabasesState {
     /// The server this state describes.
@@ -540,7 +544,7 @@ pub struct DatabasesState {
 }
 
 /// The database tools on this PC (Setup installs them).
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DbTools {
     /// Adminer is installed and served at this address (`http://adminer.test/`).
@@ -549,6 +553,7 @@ pub struct DbTools {
     pub adminer_problem: Option<String>,
     /// What fixes `adminer_problem`: `apply` (Sites page Apply: vhost and hosts line) or
     /// `start` (start the web server).
+    #[ts(type = "\"apply\" | \"start\" | null")]
     pub adminer_fix: Option<String>,
     /// The service that serves the sites (`apache` or `nginx`), for the `start` fix.
     pub web_server: String,
@@ -556,20 +561,22 @@ pub struct DbTools {
 }
 
 /// One thing checked before a site is shared.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ShareCheck {
     pub id: String,
     /// "ok", "warn" or "fail" (fail blocks sharing).
+    #[ts(type = "\"ok\" | \"warn\" | \"fail\"")]
     pub level: String,
     pub label: String,
     pub detail: String,
     /// A one-click fix: "trustProxies".
+    #[ts(type = "\"trustProxies\" | null")]
     pub fix: Option<String>,
 }
 
 /// A site shared through a tunnel.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ShareInfo {
     pub site: String,
@@ -587,7 +594,7 @@ pub struct ShareInfo {
     pub log: LogSource,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SharesState {
     /// Where cloudflared.exe is, if anywhere.
@@ -600,7 +607,7 @@ pub struct SharesState {
 }
 
 /// One theme (see `themes`): every colour role filled in.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemeInfo {
     pub id: String,
@@ -618,14 +625,14 @@ pub struct ThemeInfo {
     pub replaces_builtin: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemeError {
     pub file: String,
     pub error: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemesState {
     pub themes: Vec<ThemeInfo>,
@@ -636,7 +643,7 @@ pub struct ThemesState {
 }
 
 /// What a Laravel site's .env says about Redis, and whether it can use Pilotlight's.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SiteRedis {
     /// Pilotlight's Redis is installed (in the stack's bin folder).
@@ -658,7 +665,7 @@ pub struct SiteRedis {
     pub points_here: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SiteRedisFix {
     pub state: SiteRedis,
@@ -666,7 +673,7 @@ pub struct SiteRedisFix {
 }
 
 /// A service's version was switched.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ServiceVersionReport {
     pub service: ServiceInfo,
@@ -675,7 +682,7 @@ pub struct ServiceVersionReport {
 }
 
 /// Pilotlight's Node version was switched.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct NodeVersionReport {
     pub setup: SetupState,
@@ -683,7 +690,7 @@ pub struct NodeVersionReport {
 }
 
 /// One thing a profile switch changes (or would change).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileChange {
     /// `php`, `node`, `webServer` or a service name.
@@ -694,7 +701,7 @@ pub struct ProfileChange {
 }
 
 /// A saved profile with what switching to it would do now.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileInfo {
     pub profile: crate::config::Profile,
@@ -708,7 +715,7 @@ pub struct ProfileInfo {
 }
 
 /// Something a profile can start: a service or a site process.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileStartable {
     pub key: String,
@@ -716,7 +723,7 @@ pub struct ProfileStartable {
     pub running: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfilesState {
     pub profiles: Vec<ProfileInfo>,
@@ -728,7 +735,7 @@ pub struct ProfilesState {
     pub startable: Vec<ProfileStartable>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileReport {
     pub id: String,
@@ -743,7 +750,7 @@ pub struct ProfileReport {
 }
 
 /// `profiles://switched`: a switch finished (from the UI or the tray).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileDone {
     pub ok: bool,
@@ -753,7 +760,7 @@ pub struct ProfileDone {
 }
 
 /// One dump in the backups folder.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DbBackupFile {
     pub file: String,
@@ -763,13 +770,14 @@ pub struct DbBackupFile {
     /// The database it creates.
     pub database: String,
     /// `manual`, `auto`, `beforeRestore` or `beforeDrop`.
+    #[ts(type = "\"manual\" | \"auto\" | \"beforeRestore\" | \"beforeDrop\"")]
     pub kind: String,
     /// `YYYY-MM-DD HH:MM:SS` local, from the file name.
     pub taken: String,
     pub bytes: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct RestoreResult {
     pub database: String,
@@ -778,7 +786,7 @@ pub struct RestoreResult {
 }
 
 /// The Mail page: Mailpit, where each PHP's mail() goes, and each site's MAIL_* settings.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct MailState {
     pub mailpit: MailpitInfo,
@@ -786,7 +794,7 @@ pub struct MailState {
     pub sites: Vec<SiteMail>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct MailpitInfo {
     /// bin\mailpit\mailpit.exe exists and the service is configured.
@@ -800,7 +808,7 @@ pub struct MailpitInfo {
     pub recent: Vec<MailMessage>,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct MailMessage {
     pub id: String,
@@ -812,7 +820,7 @@ pub struct MailMessage {
     pub read: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PhpMail {
     pub folder: String,
@@ -825,7 +833,7 @@ pub struct PhpMail {
     pub ok: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SiteMail {
     pub site: String,
@@ -836,21 +844,21 @@ pub struct SiteMail {
     pub ok: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct MailFixReport {
     pub state: MailState,
     pub notes: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DbBackup {
     pub path: String,
     pub bytes: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct NewSiteEnv {
     pub checks: Vec<NewSiteCheck>,
@@ -861,13 +869,17 @@ pub struct NewSiteEnv {
     pub scheme: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct NewSiteRequest {
     pub name: String,
     /// "blank", "laravel", "react", "vue", "livewire", "wordpress", "symfony" or "composer".
+    #[ts(
+        type = "\"blank\" | \"laravel\" | \"react\" | \"vue\" | \"livewire\" | \"wordpress\" | \"symfony\" | \"composer\""
+    )]
     pub template: String,
     /// "sqlite" or "mysql" (Laravel only).
+    #[ts(type = "\"sqlite\" | \"mysql\" | \"pgsql\"")]
     pub database: String,
     /// npm install + build for plain Laravel (the starter kits always build).
     pub build_assets: bool,
@@ -876,14 +888,14 @@ pub struct NewSiteRequest {
     pub package: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct NewSiteProgress {
     pub step: Option<String>,
     pub line: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct NewSiteReport {
     pub name: String,
@@ -897,13 +909,14 @@ pub struct NewSiteReport {
 // ---- actions ------------------------------------------------------------------------------
 
 /// One action for the Actions page. `def` keeps the TOML (snake_case) field names.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ActionInfo {
     pub id: String,
     /// `None` when the file does not parse (see `error`).
     pub def: Option<crate::actions::ActionDef>,
     /// "builtin", "user", or "override" (a user file replacing a built-in).
+    #[ts(type = "\"builtin\" | \"user\" | \"override\"")]
     pub source: String,
     pub path: Option<String>,
     pub hidden: bool,
@@ -913,7 +926,7 @@ pub struct ActionInfo {
 }
 
 /// An action as offered for one site / service / globally.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ActionOffer {
     pub id: String,
@@ -931,28 +944,30 @@ pub struct ActionOffer {
     pub reason: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ActionProgress {
     pub run_id: String,
     pub step: Option<usize>,
     /// "running", "ok", "failed" or "skipped".
+    #[ts(type = "\"pending\" | \"running\" | \"ok\" | \"failed\" | \"skipped\" | null")]
     pub status: Option<String>,
     pub line: Option<String>,
     pub reason: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct StepReport {
     pub title: String,
     /// "ok", "failed", "skipped" or "pending".
+    #[ts(type = "\"pending\" | \"running\" | \"ok\" | \"failed\" | \"skipped\"")]
     pub status: String,
     pub reason: Option<String>,
     pub millis: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ActionRunReport {
     pub run_id: String,
@@ -967,7 +982,7 @@ pub struct ActionRunReport {
 // ---- setup / installs -------------------------------------------------------------------------
 
 /// Everything the Setup page can check for and install.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum Tool {
     Php,
@@ -991,7 +1006,7 @@ pub enum Tool {
 }
 
 /// Where a tool found on PATH comes from.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PathTool {
     pub path: String,
@@ -1001,7 +1016,7 @@ pub struct PathTool {
     pub source: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum ToolHealth {
     /// Present and usable.
@@ -1014,7 +1029,7 @@ pub enum ToolHealth {
     Warn,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolStatus {
     pub tool: Tool,
@@ -1031,12 +1046,13 @@ pub struct ToolStatus {
     /// A hint or problem, shown under the row.
     pub note: Option<String>,
     /// `download` (into the stack root), `winget`, or `none`.
+    #[ts(type = "\"download\" | \"winget\" | \"none\"")]
     pub install: String,
     /// "Add to PATH" makes sense: Pilotlight's copy is installed and a new terminal would not find it.
     pub can_add_to_path: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SetupState {
     pub root: String,
@@ -1046,13 +1062,14 @@ pub struct SetupState {
     pub suggested_root: String,
     pub tools: Vec<ToolStatus>,
     /// `auto`, `system` or `pilotlight`.
+    #[ts(type = "\"auto\" | \"system\" | \"pilotlight\"")]
     pub node_source: String,
     /// The Node folder Pilotlight-started processes use, if any (`None` = whatever PATH has).
     pub node_effective: Option<String>,
     pub winget: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AvailableVersion {
     pub tool: Tool,
@@ -1070,7 +1087,7 @@ pub struct AvailableVersion {
 }
 
 /// A newer release of something the stack has (Setup's "available" badge).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolUpdate {
     /// `mariadb` for a MariaDB release shown on the MySQL row.
@@ -1084,7 +1101,7 @@ pub struct ToolUpdate {
 }
 
 /// The CA bundle check (`etc\ssl\cacert.pem`).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CacertStatus {
     pub path: String,
@@ -1097,18 +1114,19 @@ pub struct CacertStatus {
     pub backup: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct InstallProgress {
     pub tool: Tool,
     /// `download`, `verify`, `extract`, `setup` or `run`.
+    #[ts(type = "\"download\" | \"verify\" | \"extract\" | \"setup\" | \"run\"")]
     pub phase: String,
     pub done: u64,
     pub total: Option<u64>,
     pub line: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct InstallReport {
     pub tool: Tool,
@@ -1119,7 +1137,7 @@ pub struct InstallReport {
     pub warnings: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct WebServerReport {
     pub state: SitesState,
@@ -1129,18 +1147,20 @@ pub struct WebServerReport {
 // ---- schedules --------------------------------------------------------------------------------
 
 /// One finished run of a schedule (kept, the last 50, in `logs\schedules\<id>.runs.json`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct RunRecord {
     /// Unix ms.
     pub started: i64,
     pub millis: u64,
     /// `ok`, `failed`, `timeout` or `cancelled`.
+    #[ts(type = "\"ok\" | \"failed\" | \"timeout\" | \"cancelled\"")]
     pub outcome: String,
     pub code: Option<i32>,
     /// The first error line of the output (or why it could not run).
     pub error: Option<String>,
     /// `schedule`, `manual` or `catch-up`.
+    #[ts(type = "\"schedule\" | \"manual\" | \"catch-up\"")]
     pub trigger: String,
 }
 
@@ -1150,7 +1170,7 @@ impl RunRecord {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ScheduleInfo {
     pub def: crate::schedule::ScheduleDef,
@@ -1177,7 +1197,7 @@ pub struct ScheduleInfo {
 }
 
 /// A job line of Laragon's `cronical.dat`.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CronicalJob {
     pub line: u32,
@@ -1190,7 +1210,7 @@ pub struct CronicalJob {
     pub imported: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CronicalState {
     pub path: String,
@@ -1201,7 +1221,7 @@ pub struct CronicalState {
     pub service: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SchedulesState {
     pub schedules: Vec<ScheduleInfo>,
@@ -1210,7 +1230,7 @@ pub struct SchedulesState {
 }
 
 /// What a `when` means, for the editor.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct WhenPreview {
     pub description: String,
@@ -1220,7 +1240,7 @@ pub struct WhenPreview {
 }
 
 /// A schedule offered for a site (Laravel scheduler), with its preflight.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SchedulePreset {
     pub id: String,
@@ -1232,7 +1252,7 @@ pub struct SchedulePreset {
 }
 
 /// A schedule started or stopped failing (`schedules://alert`).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ScheduleAlert {
     pub id: String,
@@ -1244,7 +1264,7 @@ pub struct ScheduleAlert {
 // ---- PHP pool (Nginx) -------------------------------------------------------------------------
 
 /// One PHP version in the pool: an Nginx upstream and the php-cgi ports behind it.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PhpPoolGroup {
     pub upstream: String,
@@ -1258,7 +1278,7 @@ pub struct PhpPoolGroup {
     pub sites: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PhpPoolState {
     pub processes: u32,
@@ -1277,7 +1297,7 @@ pub struct PhpPoolState {
 // ---- config files ---------------------------------------------------------------------------
 
 /// A config file Pilotlight can edit, with the check it runs before a restart.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigFile {
     pub id: String,
@@ -1294,7 +1314,7 @@ pub struct ConfigFile {
     pub modules: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigText {
     pub file: ConfigFile,
@@ -1303,7 +1323,7 @@ pub struct ConfigText {
     pub modified: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigSaveReport {
     pub file: ConfigFile,
@@ -1318,7 +1338,7 @@ pub struct ConfigSaveReport {
 }
 
 /// One `LoadModule` line of httpd.conf.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ApacheModule {
     pub name: String,
@@ -1329,7 +1349,7 @@ pub struct ApacheModule {
     pub exists: Option<bool>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ApacheModules {
     pub file: ConfigFile,
