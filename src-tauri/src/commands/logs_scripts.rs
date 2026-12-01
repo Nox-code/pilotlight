@@ -37,6 +37,9 @@ pub async fn read_log(
         if source_id.starts_with("share:") {
             sources.extend(crate::ops::share::log_sources(state));
         }
+        if source_id.starts_with("pilotlight:") {
+            sources.extend(crate::util::applog::log_sources(&state.paths.home));
+        }
         let src = logs::resolve_source(&sources, &source_id)?;
         logs::read_chunk(
             Path::new(&src.path),
@@ -45,6 +48,12 @@ pub async fn read_log(
         )
     })
     .await
+}
+
+/// Pilotlight's own log (and its rotated copy, when there is one), for the Logs page.
+#[tauri::command]
+pub fn app_log_sources(state: State<'_, AppState>) -> CmdResult<Vec<LogSource>> {
+    Ok(crate::util::applog::log_sources(&state.paths.home))
 }
 
 #[tauri::command]

@@ -51,7 +51,7 @@ Check Mailpit is running, then use the [Mail page](pilotlight:go/mail): it shows
 
 ## Something went wrong in Pilotlight itself
 
-Pilotlight writes its own warnings and errors to `pilotlight.log` in its home folder (see [Reference](reference.md#folders)). Include the relevant lines when you report a bug, after checking them for anything private.
+Pilotlight writes its own warnings and errors to `pilotlight.log` in its home folder (see [Reference](reference.md#folders)). Read it on the [Logs page](pilotlight:go/logs) under **Pilotlight**, or with **Open Pilotlight's own log** in the command palette. Include the relevant lines when you report a bug, after checking them for anything private.
 
 ## Starting over
 

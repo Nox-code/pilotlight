@@ -46,6 +46,7 @@ import type {
   CmdError,
   CmdErrorKind,
   LogChunk,
+  LogSource,
   NewSiteCheck,
   NewSiteEnv,
   NewSiteProgress,
@@ -208,6 +209,8 @@ export const api = {
   nuke: (cleanPath: boolean) => invoke<NukeReport>('nuke', { cleanPath }),
   readLog: (sourceId: string, offset: number | null, maxBytes: number | null) =>
     invoke<LogChunk>('read_log', { sourceId, offset, maxBytes }),
+  /** `pilotlight.log`, plus `pilotlight.log.1` once the log has rotated. */
+  appLogSources: () => invoke<LogSource[]>('app_log_sources'),
   listScripts: () => invoke<ScriptInfo[]>('list_scripts'),
   runScript: (name: string) => invoke<ScriptResult>('run_script', { name }),
   openPath: (target: string) => invoke<null>('open_path', { target }),

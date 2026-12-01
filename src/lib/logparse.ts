@@ -2,7 +2,8 @@
  * Splits log lines into entries with a severity, so the viewer can colour, filter and fold them.
  * Understands Laravel (`[date] env.LEVEL: message` followed by a multi-line stack trace), Apache
  * (`[date] [module:level] ...`), MySQL (`date 0 [Level] ...`) and PHP error logs
- * (`PHP Fatal error: ...`). Anything else is one plain entry per line.
+ * (`PHP Fatal error: ...`) and Pilotlight's own log (`date time LEVEL message`). Anything else is one
+ * plain entry per line.
  */
 
 export type Level = 'error' | 'warning' | 'info' | 'debug';
@@ -22,6 +23,8 @@ const LARAVEL = /^\[\d{4}-\d{2}-\d{2}[ T][^\]]*\] [\w-]+\.(EMERGENCY|ALERT|CRITI
 const APACHE = /^\[[^\]]+\] \[(?:[\w-]+:)?(emerg|alert|crit|error|warn|notice|info|debug|trace\d)\]/;
 const MYSQL = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z? \d+ \[(ERROR|Warning|System|Note)\]/;
 const PHP = /^(?:\[[^\]]+\] )?PHP (Fatal error|Parse error|Warning|Notice|Deprecated|Stack trace)/;
+/** Pilotlight's own `pilotlight.log`: `2026-12-01 14:03:22 WARN  message` (continuations are indented). */
+const PILOTLIGHT = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (ERROR|WARN|INFO|DEBUG|TRACE) /;
 
 function laravelLevel(l: string): Level {
   if (l === 'WARNING') return 'warning';
@@ -50,6 +53,11 @@ export function classify(line: string): { level: Level | null; laravel: boolean 
     const k = m[1]!;
     if (k === 'Stack trace') return null; // belongs to the error above it
     return { level: k.endsWith('error') ? 'error' : k === 'Warning' ? 'warning' : 'info', laravel: false };
+  }
+  m = PILOTLIGHT.exec(line);
+  if (m) {
+    const k = m[1]!;
+    return { level: k === 'ERROR' ? 'error' : k === 'WARN' ? 'warning' : k === 'INFO' ? 'info' : 'debug', laravel: false };
   }
   return null;
 }

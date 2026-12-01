@@ -30,6 +30,14 @@ describe('classify', () => {
     expect(classify('PHP Stack trace:')).toBeNull();
   });
 
+  it("recognises Pilotlight's own log lines", () => {
+    expect(classify('2026-12-01 14:03:22 ERROR panic on thread main')).toEqual({ level: 'error', laravel: false });
+    expect(classify('2026-12-01 14:03:22 WARN  cannot save')).toEqual({ level: 'warning', laravel: false });
+    expect(classify('2026-12-01 14:03:22 INFO  started')).toEqual({ level: 'info', laravel: false });
+    expect(classify('2026-12-01 14:03:22 DEBUG detail')).toEqual({ level: 'debug', laravel: false });
+    expect(classify('2026-12-01 14:03:22 started')).toBeNull();
+  });
+
   it('leaves anything else alone', () => {
     expect(classify('just a line')).toBeNull();
     expect(classify('')).toBeNull();
@@ -54,6 +62,16 @@ describe('parseEntries', () => {
     const e = parseEntries(['PHP Fatal error:  Uncaught', 'PHP Stack trace:', 'PHP   1. {main}() x.php:0', '  thrown in x.php']);
     expect(e).toHaveLength(1);
     expect(e[0]!.body).toHaveLength(3);
+  });
+
+  it("folds the indented lines of a multi-line Pilotlight message into its entry", () => {
+    const e = parseEntries([
+      '2026-12-01 14:03:22 ERROR a',
+      '                          b',
+      '2026-12-01 14:03:23 INFO  next',
+    ]);
+    expect(e).toHaveLength(2);
+    expect(e[0]).toMatchObject({ level: 'error', body: ['                          b'] });
   });
 
   it('keeps unknown lines as their own plain entries', () => {
