@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use ts_rs::TS;
 
 use serde::{Deserialize, Serialize};
 
@@ -113,7 +114,7 @@ pub struct PilotlightJson {
 }
 
 /// A saved stack setup: versions, web server, and what to start after switching to it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
     pub id: String,
@@ -122,6 +123,7 @@ pub struct Profile {
     #[serde(default)]
     pub versions: BTreeMap<String, String>,
     /// `apache` or `nginx`.
+    #[ts(type = "\"apache\" | \"nginx\"")]
     pub web_server: String,
     /// Services and site processes (`site:<site>:<id>`) started after the switch.
     #[serde(default)]
@@ -142,7 +144,7 @@ pub struct SiteProcDef {
 }
 
 /// User preferences persisted under `prefs` in pilotlight.json. Missing fields take the defaults.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Prefs {
     /// The window close button hides Pilotlight to the tray (true) or quits it (false).
@@ -160,6 +162,7 @@ pub struct Prefs {
     /// Folder whose subfolders are sites; empty = `{root}\www`.
     pub sites_dir: String,
     /// "Open terminal" program: one of `ops::sites::TERMINALS`.
+    #[ts(type = "\"powershell\" | \"pwsh\" | \"cmd\"")]
     pub terminal: String,
     /// Windows notification when a running service crashes while Pilotlight is hidden.
     pub notify_crash: bool,
@@ -177,10 +180,12 @@ pub struct Prefs {
     pub mysql_password: String,
     /// Which Node Pilotlight's terminals and site processes use: `auto` (PATH/nvm when there is one,
     /// else Pilotlight's own in `bin\nodejs`), `system` (always PATH) or `pilotlight` (always Pilotlight's own).
+    #[ts(type = "\"auto\" | \"system\" | \"pilotlight\"")]
     pub node_source: String,
     /// `apache` or `nginx`: which web server serves the sites. Nginx brings the `php-fcgi`
     /// service with it. Changed only through `set_web_server` (it stops, rewrites and restarts);
     /// `set_prefs` keeps the stored value.
+    #[ts(type = "\"apache\" | \"nginx\"")]
     pub web_server: String,
     /// How many past notifications (toasts) the UI keeps for its history panel; 0 = none.
     /// The history itself lives in the webview's storage.

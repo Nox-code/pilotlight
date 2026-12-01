@@ -11,6 +11,7 @@
 //! that version, and installing it is recorded as a launch of `pilotlight-update <version>`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use ts_rs::TS;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -24,7 +25,7 @@ const SANDBOX_VAR: &str = "PILOTLIGHT_SANDBOX_UPDATE";
 pub const PROGRESS_EVENT: &str = "update://progress";
 
 /// A newer version than the running one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateInfo {
     pub version: String,
@@ -33,7 +34,7 @@ pub struct UpdateInfo {
     pub notes: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateProgress {
     pub downloaded: u64,

@@ -1,6 +1,6 @@
 [package]
 name = "pilotlight"
-version = "0.39.2"
+version = "0.39.3"
 description = "Local PHP dev stack manager"
 license = "GPL-3.0-only"
 repository = "https://github.com/Nox-code/pilotlight"
@@ -32,6 +32,7 @@ getrandom = "0.4"
 qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 tauri-plugin-updater = "2"
 log = { version = "0.4", features = ["std"] }
+ts-rs = "12"
 
 [dev-dependencies]
 pem = "4"
