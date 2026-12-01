@@ -90,7 +90,7 @@ pub fn spawn(app: AppHandle) {
             let mut sampler = match Sampler::new() {
                 Ok(s) => s,
                 Err(e) => {
-                    eprintln!("pilotlight: monitor disabled: {e}");
+                    log::error!("monitor disabled: {e}");
                     return;
                 }
             };
@@ -118,7 +118,7 @@ pub fn spawn(app: AppHandle) {
             }
         });
     if let Err(e) = spawned {
-        eprintln!("pilotlight: cannot start monitor thread: {e}");
+        log::error!("cannot start the monitor thread: {e}");
     }
 }
 

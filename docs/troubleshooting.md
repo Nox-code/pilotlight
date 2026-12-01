@@ -49,6 +49,10 @@ Terminals opened before a switch keep the old PATH. Open a new terminal, and res
 
 Check Mailpit is running, then use the [Mail page](pilotlight:go/mail): it shows whether PHP's `mail()` and each Laravel site point at Mailpit, and fixes them in one click. Laravel caches config: run **Clear caches** from the site's Tools after changing `.env`.
 
+## Something went wrong in Pilotlight itself
+
+Pilotlight writes its own warnings and errors to `pilotlight.log` in its home folder (see [Reference](reference.md#folders)). Include the relevant lines when you report a bug, after checking them for anything private.
+
 ## Starting over
 
 [Nuke](dashboard.md#nuke) stops and kills everything from the stack. Pilotlight's own settings are in `pilotlight.json` in its home folder (see [Reference](reference.md#folders)). Rename that file to start the first run again, without losing the stack or your sites.

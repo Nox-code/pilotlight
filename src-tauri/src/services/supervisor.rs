@@ -360,7 +360,7 @@ impl Supervisor {
         for e in lock(&self.inner.entries).values() {
             if let Some(j) = &e.job {
                 if let Err(err) = j.set_kill_on_close(on) {
-                    eprintln!("pilotlight: cannot update a service job: {err}");
+                    log::error!("cannot update a service job: {err}");
                 }
             }
         }

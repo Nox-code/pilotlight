@@ -78,7 +78,7 @@ pub(crate) fn prepare_exit(state: &AppState) {
     if !prefs.keep_services_on_exit {
         if prefs.kill_stack_on_quit {
             if let Err(e) = ops::nuke::run(state, false) {
-                eprintln!("pilotlight: kill stack on quit: {e}");
+                log::error!("kill stack on quit: {e}");
             }
         } else {
             let listeners = crate::ports::listeners();
@@ -104,13 +104,13 @@ fn tray_hint_once(app: &tauri::AppHandle) {
         .body("Pilotlight is still running in the tray. Change this in Settings.")
         .show();
     if let Err(e) = shown {
-        eprintln!("pilotlight: cannot show tray hint: {e}");
+        log::warn!("cannot show the tray hint: {e}");
         return;
     }
     let mut cfg = state.cfg_mut();
     cfg.prefs.tray_hint_shown = true;
     if let Err(e) = config::save(&state.paths, &cfg) {
-        eprintln!("pilotlight: cannot save pilotlight.json: {e}");
+        log::error!("cannot save pilotlight.json: {e}");
     }
 }
 
@@ -125,7 +125,7 @@ fn startup_tasks(app: &tauri::AppHandle) {
         let state = app.state::<AppState>();
         if let Ok(exe) = std::env::current_exe() {
             if let Err(e) = util::autostart::set(true, &exe, &state.paths.backups) {
-                eprintln!("pilotlight: cannot refresh the login entry: {e}");
+                log::warn!("cannot refresh the login entry: {e}");
             }
         }
     }
@@ -158,7 +158,7 @@ fn startup_tasks(app: &tauri::AppHandle) {
                         let _ = handle.emit("setup://cacert", st);
                     }
                     Ok(_) => {}
-                    Err(e) => eprintln!("pilotlight: CA bundle check failed: {e}"),
+                    Err(e) => log::warn!("CA bundle check failed: {e}"),
                 }
             });
     }
@@ -226,6 +226,16 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let paths = AppPaths::resolve();
+            util::applog::init(&paths.home);
+            log::info!(
+                "Pilotlight {} started{}",
+                app.package_info().version,
+                if util::sandbox::active() {
+                    " (sandbox)"
+                } else {
+                    ""
+                }
+            );
             // a sandboxed first run must not pick up the machine's real Laragon
             let first_run = if util::sandbox::active() {
                 paths.home.join("no-stack")
@@ -234,7 +244,7 @@ pub fn run() {
             };
             let cfg = config::load_or_quarantine(&paths.config_file, &first_run);
             if let Err(e) = seed::seed_defaults(&paths) {
-                eprintln!("pilotlight: cannot seed defaults: {e}");
+                log::error!("cannot seed defaults: {e}");
             }
             let webview_dir = paths.webview.clone();
             let (light, (r, g, b)) = themes::look(&paths.themes, &cfg.prefs.theme);

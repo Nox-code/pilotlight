@@ -283,8 +283,13 @@ pub fn load_or_quarantine(config_file: &Path, first_run: &Path) -> PilotlightJso
             let mut aside = config_file.as_os_str().to_owned();
             aside.push(format!(".corrupt-{}", crate::util::fs::now_ms()));
             match std::fs::rename(config_file, &aside) {
-                Ok(()) => eprintln!("pilotlight: {e}; moved it to {}; starting with an empty configuration", Path::new(&aside).display()),
-                Err(re) => eprintln!("pilotlight: {e}; could not move it aside ({re}); starting with an empty configuration"),
+                Ok(()) => log::warn!(
+                    "{e}; moved it to {}; starting with an empty configuration",
+                    Path::new(&aside).display()
+                ),
+                Err(re) => log::error!(
+                    "{e}; could not move it aside ({re}); starting with an empty configuration"
+                ),
             }
             PilotlightJson::default()
         }
