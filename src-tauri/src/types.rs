@@ -415,53 +415,6 @@ pub struct ApacheIncludeStatus {
     pub included: bool,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn port_status_is_internally_tagged() {
-        let owner = ProcessRef {
-            pid: 7,
-            name: "mysqld.exe".into(),
-            exe: None,
-            service: Some("MySQL80".into()),
-        };
-        let v = serde_json::to_value(PortStatus::Conflict { port: 3306, owner }).unwrap();
-        assert_eq!(
-            v,
-            json!({ "kind": "conflict", "port": 3306, "owner": { "pid": 7, "name": "mysqld.exe", "exe": null, "service": "MySQL80" } })
-        );
-        assert_eq!(
-            serde_json::to_value(PortStatus::Free { port: 80 }).unwrap(),
-            json!({ "kind": "free", "port": 80 })
-        );
-    }
-
-    #[test]
-    fn camel_case_and_lowercase_enums() {
-        let s = ServiceStatus {
-            name: "a".into(),
-            state: ServiceState::Running,
-            pid: Some(1),
-            started_at: Some(2),
-            last_error: None,
-        };
-        let v = serde_json::to_value(s).unwrap();
-        assert_eq!(v["startedAt"], 2);
-        assert_eq!(v["state"], "running");
-        assert_eq!(
-            serde_json::to_value(PhpStep::Hooks).unwrap(),
-            json!("hooks")
-        );
-        assert_eq!(
-            serde_json::to_value(Mode::Standalone).unwrap(),
-            json!("standalone")
-        );
-    }
-}
-
 // ---- new site -----------------------------------------------------------------------------
 
 /// One thing the new site wizard checked before offering its options.
@@ -1378,4 +1331,51 @@ pub struct ApacheModule {
 pub struct ApacheModules {
     pub file: ConfigFile,
     pub modules: Vec<ApacheModule>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn port_status_is_internally_tagged() {
+        let owner = ProcessRef {
+            pid: 7,
+            name: "mysqld.exe".into(),
+            exe: None,
+            service: Some("MySQL80".into()),
+        };
+        let v = serde_json::to_value(PortStatus::Conflict { port: 3306, owner }).unwrap();
+        assert_eq!(
+            v,
+            json!({ "kind": "conflict", "port": 3306, "owner": { "pid": 7, "name": "mysqld.exe", "exe": null, "service": "MySQL80" } })
+        );
+        assert_eq!(
+            serde_json::to_value(PortStatus::Free { port: 80 }).unwrap(),
+            json!({ "kind": "free", "port": 80 })
+        );
+    }
+
+    #[test]
+    fn camel_case_and_lowercase_enums() {
+        let s = ServiceStatus {
+            name: "a".into(),
+            state: ServiceState::Running,
+            pid: Some(1),
+            started_at: Some(2),
+            last_error: None,
+        };
+        let v = serde_json::to_value(s).unwrap();
+        assert_eq!(v["startedAt"], 2);
+        assert_eq!(v["state"], "running");
+        assert_eq!(
+            serde_json::to_value(PhpStep::Hooks).unwrap(),
+            json!("hooks")
+        );
+        assert_eq!(
+            serde_json::to_value(Mode::Standalone).unwrap(),
+            json!("standalone")
+        );
+    }
 }
