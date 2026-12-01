@@ -841,6 +841,8 @@ export interface AvailableVersion {
   recommended: boolean;
   installed: boolean;
   note: string | null;
+  /** The download's checksum is published and will be checked; without one only HTTPS vouches for it. */
+  verified: boolean;
 }
 
 /** A newer release of something the stack has (Setup's "available" badge). */

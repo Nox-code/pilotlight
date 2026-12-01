@@ -220,20 +220,8 @@ pub fn list_available(
             folder: p.folder.clone(),
             size: p.size,
             recommended: p.recommended,
-            note: match (&p.note, &p.checksum) {
-                (n, Checksum::None) => Some(
-                    [
-                        n.clone().unwrap_or_default(),
-                        "no published checksum".into(),
-                    ]
-                    .iter()
-                    .filter(|s| !s.is_empty())
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                ),
-                (n, _) => n.clone(),
-            },
+            note: p.note.clone(),
+            verified: p.checksum != Checksum::None,
         })
         .collect())
 }

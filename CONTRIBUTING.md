@@ -29,6 +29,7 @@ CI runs these on every pull request. Run them before you push:
 
 ```sh
 pnpm check                                                        # Svelte and TypeScript
+pnpm test                                                         # frontend unit tests (Vitest)
 cargo fmt --manifest-path src-tauri/Cargo.toml                    # Rust style (CI runs it with --check)
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml
@@ -36,6 +37,9 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 For changes to the UI or to how services start, also run the end-to-end suite, `pnpm e2e`. It runs the real app
 against a scratch stack. Build that stack once with `pnpm e2e:setup` (see [`e2e/README.md`](e2e/README.md)).
+
+Frontend unit tests sit next to the code they test (`src/lib/format.test.ts` beside `format.ts`). They are for
+pure logic; anything that needs the app goes in the e2e suite.
 
 The Rust code was reformatted in one go by #12. To have `git blame` skip that commit locally, run
 `git config blame.ignoreRevsFile .git-blame-ignore-revs` once. GitHub's blame view already skips it.

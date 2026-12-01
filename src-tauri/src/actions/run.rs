@@ -390,7 +390,7 @@ fn url_status(url: &str) -> Option<u16> {
         "--ssl-no-revoke",
         url,
     ])
-    .creation_flags(0x0800_0000);
+    .creation_flags(crate::util::win::CREATE_NO_WINDOW);
     let out = c.output().ok()?;
     String::from_utf8_lossy(&out.stdout)
         .trim()

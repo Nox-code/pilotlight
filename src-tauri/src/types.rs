@@ -1064,6 +1064,9 @@ pub struct AvailableVersion {
     pub recommended: bool,
     pub installed: bool,
     pub note: Option<String>,
+    /// The download's checksum is published and will be checked. Without one Pilotlight can only rely
+    /// on HTTPS, and Setup marks the version as unverified.
+    pub verified: bool,
 }
 
 /// A newer release of something the stack has (Setup's "available" badge).

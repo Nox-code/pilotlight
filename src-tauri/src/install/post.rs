@@ -8,8 +8,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use crate::util::fs::{backup_file, write_atomic};
-
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+use crate::util::win::CREATE_NO_WINDOW;
 
 /// What a setup step produced.
 #[derive(Debug, Default)]
