@@ -33,7 +33,7 @@ Then follow [Getting started](docs/getting-started.md). The same guides are buil
 
 ## Documentation
 
-The user guide is in [`docs/`](docs/README.md): [Getting started](docs/getting-started.md) · [Sites](docs/sites.md) · [Databases](docs/databases.md) · [PHP](docs/php.md) · [Actions](docs/actions.md) · [Troubleshooting](docs/troubleshooting.md) · [Reference](docs/reference.md)
+The user guide is in [`docs/`](docs/README.md): [Getting started](docs/getting-started.md) · [Sites](docs/sites.md) · [Databases](docs/databases.md) · [PHP](docs/php.md) · [Actions](docs/actions.md) · [Themes](docs/themes.md) · [Troubleshooting](docs/troubleshooting.md) · [Reference](docs/reference.md)
 
 ## Building from source
 
