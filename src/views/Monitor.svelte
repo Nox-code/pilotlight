@@ -1,16 +1,20 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Button from '../lib/components/Button.svelte';
   import EmptyState from '../lib/components/EmptyState.svelte';
   import Icon from '../lib/components/Icon.svelte';
   import Sparkline from '../lib/components/Sparkline.svelte';
   import StatusDot from '../lib/components/StatusDot.svelte';
   import { bytes, pct, uptime } from '../lib/format';
+  import { splitSamples } from '../lib/monitorSplit';
   import { monitor } from '../lib/stores/monitor.svelte';
   import { services } from '../lib/stores/services.svelte';
+  import { stack } from '../lib/stores/stack.svelte';
   import type { PortStatus } from '../lib/types';
 
   let expanded = $state<Record<string, boolean>>({});
   const tick = $derived(monitor.latest);
+  const split = $derived(splitSamples(tick?.services ?? []));
 
   onMount(() => {
     void monitor.init(); // app-lifetime listener, intentionally not torn down so history persists
@@ -18,6 +22,9 @@
 
   function labelOf(name: string): string {
     return services.list.find((s) => s.name === name)?.label ?? name;
+  }
+  function enabledOf(name: string): boolean {
+    return services.list.find((s) => s.name === name)?.enabled ?? true;
   }
   function portText(p: PortStatus): string {
     if (p.kind === 'free') return `:${p.port} free`;
@@ -40,6 +47,14 @@
       <span class="mono text-fg">{bytes(tick.totalMemBytes)}</span> RAM across
       <span class="mono text-fg">{tick.cpuCount}</span> cores.
     </p>
+    {#if split.active.length === 0}
+      <div class="flex flex-col items-center gap-3 rounded-panel border border-dashed border-line bg-sidebar/60 px-8 py-8 text-center">
+        <p class="text-muted">Nothing is running. Start the stack to see CPU, memory and ports here.</p>
+        <Button variant="primary" icon="play" disabled={stack.busy} onclick={() => services.startAll()}>
+          Start all
+        </Button>
+      </div>
+    {:else}
     <div class="overflow-x-auto rounded-panel border border-line bg-card">
       <table class="w-full border-collapse text-left">
         <caption class="sr-only">Live service resource usage</caption>
@@ -55,7 +70,7 @@
           </tr>
         </thead>
         <tbody>
-          {#each tick.services as s (s.name)}
+          {#each split.active as s (s.name)}
             {@const root = s.pids[0]}
             {@const children = s.pids.slice(1)}
             {@const open = expanded[s.name] ?? false}
@@ -118,5 +133,39 @@
         </tbody>
       </table>
     </div>
+    {/if}
+
+    {#if split.idle.length > 0}
+      <section aria-labelledby="idle-h" class="flex flex-col gap-2">
+        <h2 id="idle-h" class="text-base">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 text-muted hover:text-fg"
+            aria-expanded={monitor.showIdle}
+            aria-controls="idle-list"
+            onclick={() => (monitor.showIdle = !monitor.showIdle)}
+          >
+            <Icon name="chevron" size={12} class={monitor.showIdle ? 'rotate-90' : ''} />
+            Not running ({split.idle.length})
+          </button>
+        </h2>
+        {#if monitor.showIdle}
+          <ul id="idle-list" class="divide-y divide-line rounded-panel border border-line bg-card">
+            {#each split.idle as s (s.name)}
+              <li class="flex items-center gap-3 px-4 py-2 text-sm">
+                <StatusDot state={s.state} />
+                <span class="w-36 shrink-0 font-medium">{labelOf(s.name)}</span>
+                <span class="w-24 shrink-0 text-muted">{enabledOf(s.name) ? 'stopped' : 'disabled'}</span>
+                {#if s.ports.length > 0}
+                  <span class="mono flex flex-wrap gap-x-3">
+                    {#each s.ports as p, i (i)}<span class={portTone(p)}>{portText(p)}</span>{/each}
+                  </span>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+    {/if}
   </div>
 {/if}

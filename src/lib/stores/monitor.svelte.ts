@@ -13,6 +13,8 @@ class MonitorStore {
   tick = $state.raw<MonitorTick | null>(null);
   cpu = $state.raw<Record<string, number[]>>({});
   mem = $state.raw<Record<string, number[]>>({});
+  /** The Monitor's "Not running" list is open; kept here so it survives switching views. */
+  showIdle = $state(false);
   #starting: Promise<UnlistenFn> | null = null;
 
   /** Latest tick, or null before the first one arrives. */
