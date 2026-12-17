@@ -1041,6 +1041,8 @@ pub struct ToolStatus {
     pub installed: Vec<String>,
     /// The folder Pilotlight uses, when it picks one.
     pub selected: Option<String>,
+    /// Version folders Setup offers to delete: every installed one but the one in use.
+    pub removable: Vec<String>,
     /// The copy a new terminal would run.
     pub on_path: Option<PathTool>,
     /// A hint or problem, shown under the row.

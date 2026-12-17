@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api, errorMessage, on } from '../lib/api';
   import Button from '../lib/components/Button.svelte';
+  import Dialog from '../lib/components/Dialog.svelte';
   import Icon from '../lib/components/Icon.svelte';
   import { bytes, relTime } from '../lib/format';
   import { nav } from '../lib/stores/nav.svelte';
@@ -32,6 +33,12 @@
   let updates = $state<ToolUpdate[]>([]);
   let cacert = $state<CacertStatus | null>(null);
   let checkingCacert = $state(false);
+  /** The row whose installed versions are listed with Delete buttons. */
+  let managing = $state<Tool | null>(null);
+  /** The version waiting for the delete confirmation. */
+  let deleting = $state<{ tool: Tool; label: string; folder: string } | null>(null);
+  let deleteBusy = $state(false);
+  let deleteError = $state<string | null>(null);
 
   const STACK: Tool[] = ['php', 'apache', 'nginx', 'mysql', 'postgresql', 'mailpit', 'redis', 'memcached', 'composer', 'node', 'cloudflared'];
   const SYSTEM: Tool[] = ['vcredist', 'git', 'nvm'];
@@ -224,6 +231,28 @@
     }
   }
 
+  /** The version the stack uses: the selected one, else the newest (what services fall back to). */
+  const inUse = (t: ToolStatus) => (t.selected && t.installed.includes(t.selected) ? t.selected : (t.installed[0] ?? null));
+
+  async function confirmDelete() {
+    if (!deleting) return;
+    const d = deleting;
+    deleteBusy = true;
+    deleteError = null;
+    try {
+      st = await api.deleteToolVersion(d.tool, d.folder);
+      toasts.push('success', `Moved ${d.label} ${d.folder} to the Recycle Bin.`);
+      deleting = null;
+      if (!st.tools.find((t) => t.tool === d.tool)?.removable.length) managing = null;
+      void services.refresh();
+      if (d.tool === 'php') void php.refresh();
+    } catch (e) {
+      deleteError = errorMessage(e);
+    } finally {
+      deleteBusy = false;
+    }
+  }
+
   async function setNodeVersion(folder: string) {
     try {
       const r = await api.setNodeVersion(folder);
@@ -273,9 +302,45 @@
           <span class="text-sm text-muted">{t.purpose}</span>
         </p>
         {#if t.installed.length}
-          <p class="mono mt-0.5 truncate text-xs text-faint" title={t.installed.join(', ')}>
-            {t.installed.length > 1 ? `${t.installed.length} versions: ` : ''}{t.installed.join(', ')}
+          <p class="mt-0.5 flex min-w-0 items-baseline gap-2 text-xs text-faint">
+            <span class="mono truncate" title={t.installed.join(', ')}
+              >{t.installed.length > 1 ? `${t.installed.length} versions: ` : ''}{t.installed.join(', ')}</span
+            >
+            {#if t.removable.length}
+              <button
+                type="button"
+                class="shrink-0 text-accent underline-offset-2 hover:underline"
+                aria-expanded={managing === t.tool}
+                aria-controls="versions-{t.tool}"
+                onclick={() => (managing = managing === t.tool ? null : t.tool)}>{managing === t.tool ? 'Done' : 'Manage versions'}</button
+              >
+            {/if}
           </p>
+        {/if}
+        {#if managing === t.tool}
+          {@const keep = inUse(t)}
+          <ul id="versions-{t.tool}" class="mt-2 flex flex-col divide-y divide-line rounded-ctl border border-line bg-surface/40" aria-label="{t.label} versions">
+            {#each t.installed as f (f)}
+              <li class="flex items-center gap-3 px-3 py-1.5 text-sm">
+                <span class="mono min-w-0 flex-1 truncate">{f}</span>
+                {#if f === keep}
+                  <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">In use</span>
+                {:else if t.removable.includes(f)}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="trash"
+                    disabled={installing !== null || deleteBusy}
+                    aria-label="Delete {t.label} {f}"
+                    onclick={() => {
+                      deleteError = null;
+                      deleting = { tool: t.tool, label: t.label, folder: f };
+                    }}>Delete</Button
+                  >
+                {/if}
+              </li>
+            {/each}
+          </ul>
         {/if}
         {#each updatesFor(t.tool) as u (u.tool + u.version)}
           <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
@@ -563,6 +628,21 @@
     </section>
   </div>
 {/if}
+
+<Dialog open={deleting !== null} title="Delete {deleting?.label ?? ''} {deleting?.folder ?? ''}" onclose={() => !deleteBusy && (deleting = null)} dismissable={!deleteBusy}>
+  {#if deleting}
+    <p class="text-sm text-muted">
+      Moves the <span class="mono text-fg">{deleting.folder}</span> folder to the Recycle Bin, so you can restore it from there. Its config files (php.ini,
+      my.ini and so on) go with it.
+    </p>
+    <p class="mt-2 text-sm text-muted">Pilotlight won't delete it while it's running, in use, pinned by a site or saved in a profile.</p>
+    {#if deleteError}<p class="mt-3 text-sm text-danger" role="alert">{deleteError}</p>{/if}
+  {/if}
+  {#snippet footer()}
+    <Button variant="ghost" disabled={deleteBusy} onclick={() => (deleting = null)}>Cancel</Button>
+    <Button variant="danger" disabled={deleteBusy} onclick={confirmDelete}>{deleteBusy ? 'Deleting...' : 'Move to Recycle Bin'}</Button>
+  {/snippet}
+</Dialog>
 
 <style>
   .indeterminate {

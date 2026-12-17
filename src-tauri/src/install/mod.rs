@@ -10,6 +10,7 @@ pub mod detect;
 pub mod download;
 pub mod extract;
 pub mod post;
+pub mod remove;
 pub mod updates;
 
 use std::collections::HashMap;
