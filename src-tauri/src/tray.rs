@@ -68,7 +68,7 @@ static SHOWN: Mutex<Option<Summary>> = Mutex::new(None);
 /// "off" on both light and dark taskbars.
 pub fn grey_rgba(rgba: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(rgba.len());
-    for px in rgba.chunks_exact(4) {
+    for px in rgba.as_chunks::<4>().0 {
         let (r, g, b, a) = (px[0] as u32, px[1] as u32, px[2] as u32, px[3] as u32);
         let luma = (r * 299 + g * 587 + b * 114) / 1000;
         let v = (luma + (255 - luma) / 3) as u8;

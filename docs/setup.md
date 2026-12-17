@@ -22,6 +22,10 @@ Setup checks everything the stack needs, and installs what's missing into the st
 
 When a newer release comes out on a version line you have (PHP 8.4.x, say), the row shows **X available**. Updating installs the new version alongside the old one, so switching back is one click. Composer, Mailpit, cloudflared and Adminer update in place instead, after a verified download and with a backup.
 
+### Deleting old versions
+
+When a tool has more than one version, **Manage versions** lists them. The one in use is marked **In use**; the others have **Delete**, which moves the version's folder (with its config files) to the Recycle Bin, so you can restore it from there. Pilotlight refuses while that version is running, is the one in use, is pinned by a site (PHP), or is saved in a [profile](dashboard.md#profiles). Switch or change those first.
+
 ### Node.js
 
 **Which Node Pilotlight uses** picks between **Auto** (your PATH or nvm when there is one, otherwise Pilotlight's own), **PATH / nvm**, and **Pilotlight's own** (installed into the stack). This decides which Node runs in Pilotlight's terminals, site processes and actions.
@@ -36,4 +40,4 @@ System-wide tools installed through `winget`, so Windows may ask for permission:
 
 ## The CA bundle
 
-PHP needs a list of trusted certificate authorities for HTTPS calls (Composer, Guzzle, `file_get_contents('https://…')`). Pilotlight keeps a `cacert.pem` in the stack, checks it against curl.se once a month, and replaces it (keeping a backup) when it changed. **Check now** runs the check straight away.
+PHP needs a list of trusted certificate authorities for HTTPS calls (Composer, Guzzle, `file_get_contents('https://…')`). Installing PHP fetches curl.se's bundle into the stack, and Pilotlight checks it against curl.se once a month. The [Certificates page](certificates.md) shows it, checks it on demand, and adds your own certificates, which updates keep.

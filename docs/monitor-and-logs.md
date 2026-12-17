@@ -2,7 +2,9 @@
 
 ## Monitor
 
-Monitor shows every service live: state, process IDs, CPU, memory, ports and uptime, with a short history for CPU and memory. It's where the Dashboard's **Ports** badge leads when there's a conflict.
+Monitor shows the services that are running live: state, process IDs, CPU, memory, ports and uptime, with a short history for CPU and memory. It's where the Dashboard's **Ports** badge leads when there's a conflict.
+
+Services that are stopped or turned off are folded into **Not running** under the table, with their ports. Open it to check whether something else holds a port before you start a service; it stays open or closed as you left it.
 
 ![The Monitor page](images/monitor.webp)
 
