@@ -1,4 +1,4 @@
-export const VIEWS = ['setup', 'dashboard', 'sites', 'databases', 'mail', 'actions', 'schedules', 'monitor', 'logs', 'php', 'config', 'settings', 'help'] as const;
+export const VIEWS = ['setup', 'dashboard', 'sites', 'databases', 'mail', 'actions', 'schedules', 'monitor', 'logs', 'php', 'config', 'certificates', 'settings', 'help'] as const;
 export type View = (typeof VIEWS)[number];
 
 class NavStore {

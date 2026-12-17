@@ -17,6 +17,10 @@ installed: Array<string>,
  */
 selected: string | null, 
 /**
+ * Version folders Setup offers to delete: every installed one but the one in use.
+ */
+removable: Array<string>, 
+/**
  * The copy a new terminal would run.
  */
 onPath: PathTool | null, 

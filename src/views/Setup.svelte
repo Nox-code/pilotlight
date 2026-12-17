@@ -32,7 +32,6 @@
   /** Newer releases of what is installed (fetched after the page shows; none when offline). */
   let updates = $state<ToolUpdate[]>([]);
   let cacert = $state<CacertStatus | null>(null);
-  let checkingCacert = $state(false);
   /** The row whose installed versions are listed with Delete buttons. */
   let managing = $state<Tool | null>(null);
   /** The version waiting for the delete confirmation. */
@@ -80,18 +79,6 @@
 
   async function loadCacert() {
     cacert = await api.checkCacert(false).catch(() => null);
-  }
-
-  async function checkCacertNow() {
-    checkingCacert = true;
-    try {
-      cacert = await api.checkCacert(true);
-      toasts.push(cacert.backup ? 'success' : 'info', cacert.backup ? `${cacert.message} The old one is backed up at ${cacert.backup}.` : (cacert.message ?? 'Checked.'));
-    } catch (e) {
-      toasts.push('error', `CA bundle: ${errorMessage(e)}`);
-    } finally {
-      checkingCacert = false;
-    }
   }
 
   /** The MySQL row also shows MariaDB releases (they share bin\mysql). */
@@ -566,9 +553,7 @@
           {#if cacert?.exists}
             <p class="mt-0.5 text-sm text-muted" title={cacert.path}>
               CA bundle for PHP’s HTTPS: {cacert.checkedAt ? `checked against curl.se ${relTime(cacert.checkedAt * 1000)}` : 'not checked yet'}, monthly.
-              <button type="button" class="text-accent underline-offset-2 hover:underline disabled:text-faint" disabled={checkingCacert} onclick={checkCacertNow}
-                >{checkingCacert ? 'Checking...' : 'Check now'}</button
-              >
+              <button type="button" class="text-accent underline-offset-2 hover:underline" onclick={() => nav.go('certificates')}>Certificates</button>
             </p>
           {/if}
         </div>

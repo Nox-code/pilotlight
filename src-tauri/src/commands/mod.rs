@@ -8,6 +8,7 @@ use crate::error::{CmdError, CmdResult};
 use crate::state::AppState;
 
 mod actions;
+mod certificates;
 mod config;
 mod databases;
 mod logs_scripts;
@@ -26,6 +27,7 @@ mod sites;
 mod themes;
 
 pub use actions::*;
+pub use certificates::*;
 pub use config::*;
 pub use databases::*;
 pub use logs_scripts::*;

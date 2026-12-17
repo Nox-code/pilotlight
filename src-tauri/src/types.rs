@@ -1116,6 +1116,58 @@ pub struct CacertStatus {
     pub backup: Option<String>,
 }
 
+/// A certificate the user added to PHP's CA bundle (`etc\ssl\custom\*.pem`).
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomCert {
+    /// File name in the custom folder.
+    pub file: String,
+    pub subject: String,
+    pub issuer: String,
+    /// Unix seconds; `None` when the file would not parse.
+    pub not_after: Option<i64>,
+    /// SHA-256 of the DER, upper-case hex with colons.
+    pub sha256: String,
+    pub expired: bool,
+}
+
+/// The Certificates page: PHP's CA bundle, curl.se's part of it and the certificates added here.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CertificatesState {
+    pub root_valid: bool,
+    /// `etc\ssl\cacert.pem`, the file php.ini points at.
+    pub path: String,
+    pub exists: bool,
+    /// Certificates in the bundle, curl.se's and yours.
+    pub total: u32,
+    /// curl.se's copy (`etc\ssl\cacert-upstream.pem`).
+    pub upstream_path: String,
+    pub upstream_count: u32,
+    /// "Certificate data from Mozilla as of" in curl.se's header.
+    pub upstream_date: Option<String>,
+    /// Unix seconds of the last check against curl.se.
+    pub checked_at: Option<u64>,
+    /// `etc\ssl\custom`.
+    pub custom_dir: String,
+    pub custom: Vec<CustomCert>,
+    /// Subject of Pilotlight's local site CA, when one exists.
+    pub site_ca: Option<String>,
+    /// That CA is in the bundle, so PHP trusts `https://<site>.<tld>`.
+    pub site_ca_included: bool,
+}
+
+/// What adding certificates did.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CertAddReport {
+    /// Subjects of the certificates added.
+    pub added: Vec<String>,
+    /// Why others were not (already there, not a CA...).
+    pub skipped: Vec<String>,
+    pub state: CertificatesState,
+}
+
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct InstallProgress {

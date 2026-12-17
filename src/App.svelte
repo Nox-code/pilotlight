@@ -29,6 +29,7 @@
   import Monitor from './views/Monitor.svelte';
   import Php from './views/Php.svelte';
   import Config from './views/Config.svelte';
+  import Certificates from './views/Certificates.svelte';
   import Schedules from './views/Schedules.svelte';
   import Settings from './views/Settings.svelte';
   import Setup from './views/Setup.svelte';
@@ -50,6 +51,7 @@
     { view: 'php', label: 'PHP', icon: 'php' },
     { view: 'config', label: 'Config', icon: 'file' },
     { view: 'setup', label: 'Setup', icon: 'download' },
+    { view: 'certificates', label: 'Certificates', icon: 'shield' },
     { view: 'settings', label: 'Settings', icon: 'settings' },
     { view: 'help', label: 'Help', icon: 'help' },
   ];
@@ -216,6 +218,8 @@
         <Config />
       {:else if nav.view === 'setup'}
         <Setup />
+      {:else if nav.view === 'certificates'}
+        <Certificates />
       {:else if nav.view === 'help'}
         <Help />
       {:else}

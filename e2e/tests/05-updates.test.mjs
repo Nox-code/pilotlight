@@ -76,11 +76,18 @@ step('The CA bundle checks against curl.se', async (k) => {
   assert.equal(before.checkedAt, null); // the sandbox skips the startup check
   await k.go('Setup');
   await k.waitFor('not checked yet');
-  await k.click('Check now');
-  await k.waitFor('checked against curl.se');
+  await k.click('Certificates', { within: 'main' });
+  await k.waitFor('Not checked yet');
+  await k.click('Check curl.se now');
+  await k.waitFor('then monthly', { timeout: 60000 });
   const st = await k.invoke('check_cacert', {});
   assert.ok(st.checkedAt > 0);
   assert.ok(fs.readFileSync(st.path, 'utf8').includes('-----BEGIN CERTIFICATE-----'));
-  await noPageErrors(k, 'Setup after the CA check');
+  // the bundle is built from curl.se's copy
+  const certs = await k.invoke('certificates_state');
+  assert.ok(certs.upstreamCount > 100 && certs.total >= certs.upstreamCount);
+  await k.go('Setup');
+  await k.waitFor('checked against curl.se');
+  await noPageErrors(k, 'the CA check');
 });
 
