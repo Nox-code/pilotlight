@@ -43,4 +43,4 @@ Switch profiles from the stack bar, the [command palette](pilotlight:palette), o
 
 ## The tray
 
-Pilotlight keeps an icon in the notification area: **Open Pilotlight**, **Start all**, **Stop all**, **Switch PHP**, **Switch profile** and **Quit**. Whether closing the window hides Pilotlight in the tray or quits it is set in [Settings](settings.md#closing-pilotlight).
+Pilotlight keeps an icon in the notification area. It's in colour while any service is running and greyed out when none is, and its tooltip says how many are running. Its menu has **Open Pilotlight**, then **Start all** when something is stopped and **Stop all** when something is running (both when only some are), **Switch PHP**, **Switch profile** and **Quit**. Whether closing the window hides Pilotlight in the tray or quits it is set in [Settings](settings.md#closing-pilotlight).

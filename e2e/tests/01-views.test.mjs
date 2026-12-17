@@ -4,7 +4,7 @@ import { noPageErrors, usePilotlight } from '../lib/test.mjs';
 
 const { step } = usePilotlight('views');
 
-const VIEWS = ['Dashboard', 'Sites', 'Databases', 'Mail', 'Actions', 'Schedules', 'Monitor', 'Logs', 'PHP', 'Setup', 'Settings'];
+const VIEWS = ['Dashboard', 'Sites', 'Databases', 'Mail', 'Actions', 'Schedules', 'Monitor', 'Logs', 'PHP', 'Setup', 'Certificates', 'Settings'];
 
 for (const v of VIEWS) {
   step(`${v} renders`, async (k) => {
@@ -16,6 +16,20 @@ for (const v of VIEWS) {
     await noPageErrors(k, v);
   });
 }
+
+step('Monitor folds services that are not running', async (k) => {
+  await k.go('Monitor');
+  await k.waitFor(/Not running \(\d+\)/, { timeout: 20000 });
+  const before = await k.eval(`!!document.getElementById('idle-list')`);
+  await k.click(/^Not running \(\d+\)$/);
+  await k.waitFor(() => `${before ? '!' : '!!'}document.getElementById('idle-list')`);
+  // stays as left across a page change
+  await k.go('Dashboard');
+  await k.go('Monitor');
+  await k.waitFor(() => `${before ? '!' : '!!'}document.getElementById('idle-list')`);
+  await k.click(/^Not running \(\d+\)$/);
+  await noPageErrors(k, 'Monitor');
+});
 
 step('command palette opens and closes', async (k) => {
   await k.click('Commands');

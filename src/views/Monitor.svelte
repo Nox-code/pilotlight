@@ -55,84 +55,84 @@
         </Button>
       </div>
     {:else}
-    <div class="overflow-x-auto rounded-panel border border-line bg-card">
-      <table class="w-full border-collapse text-left">
-        <caption class="sr-only">Live service resource usage</caption>
-        <thead class="border-b border-line text-sm text-muted">
-          <tr>
-            <th scope="col" class="px-4 py-2.5 font-medium">Service</th>
-            <th scope="col" class="px-4 py-2.5 font-medium">State</th>
-            <th scope="col" class="px-4 py-2.5 font-medium">PIDs</th>
-            <th scope="col" class="px-4 py-2.5 font-medium">CPU</th>
-            <th scope="col" class="px-4 py-2.5 font-medium">RAM</th>
-            <th scope="col" class="px-4 py-2.5 font-medium">Ports</th>
-            <th scope="col" class="px-4 py-2.5 font-medium">Uptime</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each split.active as s (s.name)}
-            {@const root = s.pids[0]}
-            {@const children = s.pids.slice(1)}
-            {@const open = expanded[s.name] ?? false}
-            {@const cpuHistory = monitor.cpuOf(s.name)}
-            <tr class="border-b border-line/60 align-top last:border-0">
-              <th scope="row" class="px-4 py-3 font-medium">{labelOf(s.name)}</th>
-              <td class="px-4 py-3">
-                <span class="inline-flex items-center gap-2"><StatusDot state={s.state} />{s.state}</span>
-              </td>
-              <td class="px-4 py-3">
-                {#if root === undefined}
-                  <span class="text-faint">-</span>
-                {:else}
-                  <div class="mono">{root}</div>
-                  {#if children.length > 0}
-                    <button
-                      type="button"
-                      class="mt-0.5 inline-flex items-center gap-1 text-sm text-muted hover:text-fg"
-                      aria-expanded={open}
-                      aria-label="{open ? 'Hide' : 'Show'} {children.length} child processes of {labelOf(s.name)}"
-                      onclick={() => (expanded[s.name] = !open)}
-                    >
-                      <Icon name="chevron" size={12} class={open ? 'rotate-90' : ''} />
-                      +{children.length} children
-                    </button>
-                    {#if open}
-                      <ul class="mono mt-1 text-sm text-muted">
-                        {#each children as pid (pid)}<li>{pid}</li>{/each}
-                      </ul>
+      <div class="overflow-x-auto rounded-panel border border-line bg-card">
+        <table class="w-full border-collapse text-left">
+          <caption class="sr-only">Live service resource usage</caption>
+          <thead class="border-b border-line text-sm text-muted">
+            <tr>
+              <th scope="col" class="px-4 py-2.5 font-medium">Service</th>
+              <th scope="col" class="px-4 py-2.5 font-medium">State</th>
+              <th scope="col" class="px-4 py-2.5 font-medium">PIDs</th>
+              <th scope="col" class="px-4 py-2.5 font-medium">CPU</th>
+              <th scope="col" class="px-4 py-2.5 font-medium">RAM</th>
+              <th scope="col" class="px-4 py-2.5 font-medium">Ports</th>
+              <th scope="col" class="px-4 py-2.5 font-medium">Uptime</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each split.active as s (s.name)}
+              {@const root = s.pids[0]}
+              {@const children = s.pids.slice(1)}
+              {@const open = expanded[s.name] ?? false}
+              {@const cpuHistory = monitor.cpuOf(s.name)}
+              <tr class="border-b border-line/60 align-top last:border-0">
+                <th scope="row" class="px-4 py-3 font-medium">{labelOf(s.name)}</th>
+                <td class="px-4 py-3">
+                  <span class="inline-flex items-center gap-2"><StatusDot state={s.state} />{s.state}</span>
+                </td>
+                <td class="px-4 py-3">
+                  {#if root === undefined}
+                    <span class="text-faint">-</span>
+                  {:else}
+                    <div class="mono">{root}</div>
+                    {#if children.length > 0}
+                      <button
+                        type="button"
+                        class="mt-0.5 inline-flex items-center gap-1 text-sm text-muted hover:text-fg"
+                        aria-expanded={open}
+                        aria-label="{open ? 'Hide' : 'Show'} {children.length} child processes of {labelOf(s.name)}"
+                        onclick={() => (expanded[s.name] = !open)}
+                      >
+                        <Icon name="chevron" size={12} class={open ? 'rotate-90' : ''} />
+                        +{children.length} children
+                      </button>
+                      {#if open}
+                        <ul class="mono mt-1 text-sm text-muted">
+                          {#each children as pid (pid)}<li>{pid}</li>{/each}
+                        </ul>
+                      {/if}
                     {/if}
                   {/if}
-                {/if}
-              </td>
-              <td class="px-4 py-3">
-                <div class="mono">{pct(s.cpu)}</div>
-                <Sparkline
-                  values={cpuHistory}
-                  max={Math.max(10, ...cpuHistory)}
-                  width={96}
-                  height={24}
-                  label="{labelOf(s.name)} CPU history"
-                />
-              </td>
-              <td class="px-4 py-3">
-                <div class="mono">{bytes(s.memBytes)}</div>
-                <Sparkline values={monitor.memOf(s.name)} width={96} height={24} label="{labelOf(s.name)} memory history" />
-              </td>
-              <td class="px-4 py-3">
-                {#if s.ports.length === 0}
-                  <span class="text-faint">-</span>
-                {:else}
-                  <ul class="mono text-sm">
-                    {#each s.ports as p, i (i)}<li class={portTone(p)}>{portText(p)}</li>{/each}
-                  </ul>
-                {/if}
-              </td>
-              <td class="mono px-4 py-3">{uptime(s.uptimeSecs)}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
+                </td>
+                <td class="px-4 py-3">
+                  <div class="mono">{pct(s.cpu)}</div>
+                  <Sparkline
+                    values={cpuHistory}
+                    max={Math.max(10, ...cpuHistory)}
+                    width={96}
+                    height={24}
+                    label="{labelOf(s.name)} CPU history"
+                  />
+                </td>
+                <td class="px-4 py-3">
+                  <div class="mono">{bytes(s.memBytes)}</div>
+                  <Sparkline values={monitor.memOf(s.name)} width={96} height={24} label="{labelOf(s.name)} memory history" />
+                </td>
+                <td class="px-4 py-3">
+                  {#if s.ports.length === 0}
+                    <span class="text-faint">-</span>
+                  {:else}
+                    <ul class="mono text-sm">
+                      {#each s.ports as p, i (i)}<li class={portTone(p)}>{portText(p)}</li>{/each}
+                    </ul>
+                  {/if}
+                </td>
+                <td class="mono px-4 py-3">{uptime(s.uptimeSecs)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
     {/if}
 
     {#if split.idle.length > 0}

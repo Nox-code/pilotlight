@@ -181,8 +181,8 @@ pub fn pick_file(title: &str, filter_name: &str, pattern: &str) -> Option<std::p
 /// such as a running exe, and then leaves it where it was.
 pub fn recycle(path: &std::path::Path) -> Result<(), crate::error::CmdError> {
     use windows_sys::Win32::UI::Shell::{
-        SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT,
-        FO_DELETE, SHFILEOPSTRUCTW,
+        SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE,
+        SHFILEOPSTRUCTW,
     };
     if !path.is_absolute() || !path.exists() {
         return Err(crate::error::CmdError::NotFound(format!(
@@ -190,6 +190,8 @@ pub fn recycle(path: &std::path::Path) -> Result<(), crate::error::CmdError> {
             path.display()
         )));
     }
+    // the e2e stacks share the template's folders: the sandbox never deletes
+    crate::util::sandbox::guard("moving files to the Recycle Bin")?;
     // pFrom is a list of paths, each NUL-terminated, ending with an extra NUL
     let mut from: Vec<u16> = path.as_os_str().to_string_lossy().encode_utf16().collect();
     from.extend([0, 0]);

@@ -86,7 +86,11 @@ pub fn check(tool: Tool, folder: &str, c: &Check) -> CmdResult<PathBuf> {
     let users: Vec<&str> = c
         .profiles
         .iter()
-        .filter(|p| p.versions.get(key).is_some_and(|v| v.eq_ignore_ascii_case(folder)))
+        .filter(|p| {
+            p.versions
+                .get(key)
+                .is_some_and(|v| v.eq_ignore_ascii_case(folder))
+        })
         .map(|p| p.name.as_str())
         .collect();
     if !users.is_empty() {
@@ -107,18 +111,18 @@ pub fn check(tool: Tool, folder: &str, c: &Check) -> CmdResult<PathBuf> {
         if !sites.is_empty() {
             return Err(CmdError::invalid(format!(
                 "{folder} is pinned by {} {}. Move {} to another PHP on the Sites page first.",
-                if sites.len() == 1 { "the site" } else { "the sites" },
+                if sites.len() == 1 {
+                    "the site"
+                } else {
+                    "the sites"
+                },
                 sites.join(", "),
                 if sites.len() == 1 { "it" } else { "them" },
             )));
         }
     }
     let dir_s = path.to_string_lossy();
-    if let Some(exe) = c
-        .running_exes
-        .iter()
-        .find(|e| is_under_or_same(e, &dir_s))
-    {
+    if let Some(exe) = c.running_exes.iter().find(|e| is_under_or_same(e, &dir_s)) {
         return Err(CmdError::invalid(format!(
             "{folder} is running ({exe}). Stop it first."
         )));
@@ -187,7 +191,12 @@ mod tests {
         }
     }
 
-    fn run(folder: &str, selected: Option<&str>, profiles: &[Profile], exes: &[String]) -> CmdResult<PathBuf> {
+    fn run(
+        folder: &str,
+        selected: Option<&str>,
+        profiles: &[Profile],
+        exes: &[String],
+    ) -> CmdResult<PathBuf> {
         let inst = installed();
         check(
             Tool::Php,
@@ -211,8 +220,14 @@ mod tests {
             vec!["php-8.4.1".to_string(), "php-8.2.20".to_string()]
         );
         // nothing (or a missing folder) selected: the newest is what services use
-        assert_eq!(removable(None, &inst), vec!["php-8.3.9".to_string(), "php-8.2.20".to_string()]);
-        assert_eq!(removable(Some("gone"), &inst), vec!["php-8.3.9".to_string(), "php-8.2.20".to_string()]);
+        assert_eq!(
+            removable(None, &inst),
+            vec!["php-8.3.9".to_string(), "php-8.2.20".to_string()]
+        );
+        assert_eq!(
+            removable(Some("gone"), &inst),
+            vec!["php-8.3.9".to_string(), "php-8.2.20".to_string()]
+        );
         assert!(removable(None, &inst[..1]).is_empty());
     }
 
@@ -232,7 +247,10 @@ mod tests {
 
     #[test]
     fn a_profile_keeps_its_version() {
-        let ps = [profile("Legacy", "php-8.2.20"), profile("Old", "PHP-8.2.20")];
+        let ps = [
+            profile("Legacy", "php-8.2.20"),
+            profile("Old", "PHP-8.2.20"),
+        ];
         let e = run("php-8.2.20", Some("php-8.4.1"), &ps, &[]).unwrap_err();
         assert!(e.to_string().contains("profiles Legacy, Old"), "{e}");
     }
@@ -255,7 +273,15 @@ mod tests {
 
     #[test]
     fn names_that_leave_the_folder_are_refused() {
-        for bad in ["", "..", ".hidden", "..\\..\\Windows", "a/b", "C:x", " php-8.2.20"] {
+        for bad in [
+            "",
+            "..",
+            ".hidden",
+            "..\\..\\Windows",
+            "a/b",
+            "C:x",
+            " php-8.2.20",
+        ] {
             assert!(run(bad, Some("php-8.4.1"), &[], &[]).is_err(), "{bad:?}");
         }
         assert!(matches!(
