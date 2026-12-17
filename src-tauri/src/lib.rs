@@ -319,6 +319,7 @@ pub fn run() {
             commands::check_updates,
             commands::update_tool,
             commands::check_cacert,
+            commands::delete_tool_version,
             commands::install_tool,
             commands::cancel_install,
             commands::pick_zip,

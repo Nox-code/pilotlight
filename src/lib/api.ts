@@ -233,6 +233,8 @@ export const api = {
   checkCacert: (force = false) => invoke<CacertStatus>('check_cacert', { force }),
   pickZip: (title: string) => invoke<string | null>('pick_zip', { title }),
   installFromZip: (tool: Tool, path: string) => invoke<InstallReport>('install_from_zip', { tool, path }),
+  /** Moves an unused version folder to the Recycle Bin; refused while it is in use, running, pinned or in a profile. */
+  deleteToolVersion: (tool: Tool, folder: string) => invoke<SetupState>('delete_tool_version', { tool, folder }),
   addToolToPath: (tool: Tool) => invoke<SetupState>('add_tool_to_path', { tool }),
   setNodeVersion: (folder: string) => invoke<NodeVersionReport>('set_node_version', { folder }),
   listSchedules: () => invoke<SchedulesState>('list_schedules'),

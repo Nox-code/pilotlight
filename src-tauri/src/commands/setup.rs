@@ -128,6 +128,26 @@ pub fn cancel_install() {
     crate::install::cancel();
 }
 
+/// Moves an unused version folder of a tool to the Recycle Bin (see `install::remove`) and returns
+/// the refreshed Setup state.
+#[tauri::command]
+pub async fn delete_tool_version(
+    app: AppHandle,
+    tool: Tool,
+    folder: String,
+) -> CmdResult<SetupState> {
+    let handle = app.clone();
+    let st = blocking(app, move |s| {
+        crate::install::remove::delete_version(s, tool, &folder)?;
+        Ok(crate::install::setup_state(s))
+    })
+    .await?;
+    if tool == Tool::Php {
+        crate::tray::refresh(&handle);
+    }
+    Ok(st)
+}
+
 /// Puts Pilotlight's copy of a tool on the user PATH (backup first).
 #[tauri::command]
 pub async fn add_tool_to_path(app: AppHandle, tool: Tool) -> CmdResult<SetupState> {

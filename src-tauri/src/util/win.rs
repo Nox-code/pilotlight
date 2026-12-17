@@ -177,6 +177,38 @@ pub fn pick_file(title: &str, filter_name: &str, pattern: &str) -> Option<std::p
     )))
 }
 
+/// Moves a file or folder to the Recycle Bin (no dialogs). Fails when something in it is open,
+/// such as a running exe, and then leaves it where it was.
+pub fn recycle(path: &std::path::Path) -> Result<(), crate::error::CmdError> {
+    use windows_sys::Win32::UI::Shell::{
+        SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT,
+        FO_DELETE, SHFILEOPSTRUCTW,
+    };
+    if !path.is_absolute() || !path.exists() {
+        return Err(crate::error::CmdError::NotFound(format!(
+            "{} does not exist",
+            path.display()
+        )));
+    }
+    // pFrom is a list of paths, each NUL-terminated, ending with an extra NUL
+    let mut from: Vec<u16> = path.as_os_str().to_string_lossy().encode_utf16().collect();
+    from.extend([0, 0]);
+    // SAFETY: all-zero is a valid SHFILEOPSTRUCTW; pFrom points at a live double-NUL buffer.
+    let mut op: SHFILEOPSTRUCTW = unsafe { std::mem::zeroed() };
+    op.wFunc = FO_DELETE;
+    op.pFrom = from.as_ptr();
+    op.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT) as u16;
+    // SAFETY: `op` is fully initialised and `from` outlives the call.
+    let rc = unsafe { SHFileOperationW(&mut op) };
+    if rc != 0 || op.fAnyOperationsAborted != 0 || path.exists() {
+        return Err(crate::error::CmdError::win32(format!(
+            "cannot move {} to the Recycle Bin (error {rc:#x}); something in it may be open",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

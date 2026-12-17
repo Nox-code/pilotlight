@@ -125,6 +125,7 @@ fn status(tool: Tool, label: &str, purpose: &str, install: &str) -> ToolStatus {
         health: ToolHealth::Missing,
         installed: Vec::new(),
         selected: None,
+        removable: Vec::new(),
         on_path: None,
         note: None,
         install: install.into(),
@@ -547,6 +548,11 @@ pub fn tools(c: &Ctx) -> Vec<ToolStatus> {
         None => s.note = Some("Not found: PHP and Apache will not start without it.".into()),
     }
     out.push(s);
+    for s in &mut out {
+        if super::remove::layout(s.tool).is_some() {
+            s.removable = super::remove::removable(s.selected.as_deref(), &s.installed);
+        }
+    }
     out
 }
 
