@@ -26,7 +26,7 @@ export const ORDER: { group: string; slugs: string[] }[] = [
   { group: 'Start here', slugs: ['README', 'getting-started'] },
   {
     group: 'Guides',
-    slugs: ['dashboard', 'sites', 'databases', 'php', 'mail', 'sharing', 'actions', 'schedules', 'monitor-and-logs', 'config', 'setup', 'settings'],
+    slugs: ['dashboard', 'sites', 'databases', 'php', 'mail', 'sharing', 'actions', 'schedules', 'monitor-and-logs', 'config', 'setup', 'certificates', 'settings', 'themes'],
   },
   { group: 'Help', slugs: ['troubleshooting', 'reference'] },
 ];
@@ -44,6 +44,7 @@ export const VIEW_DOC: Record<View, string> = {
   php: 'php',
   config: 'config',
   setup: 'setup',
+  certificates: 'certificates',
   settings: 'settings',
   help: 'README',
 };

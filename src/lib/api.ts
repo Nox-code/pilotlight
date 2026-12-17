@@ -10,6 +10,8 @@ import type {
   ActionTarget,
   AvailableVersion,
   CacertStatus,
+  CertAddReport,
+  CertificatesState,
   InstallProgress,
   ToolUpdate,
   InstallReport,
@@ -231,6 +233,12 @@ export const api = {
   checkUpdates: (refresh = false) => invoke<ToolUpdate[]>('check_updates', { refresh }),
   updateTool: (tool: Tool) => invoke<InstallReport>('update_tool', { tool }),
   checkCacert: (force = false) => invoke<CacertStatus>('check_cacert', { force }),
+  certificatesState: () => invoke<CertificatesState>('certificates_state'),
+  addCertificateText: (pem: string) => invoke<CertAddReport>('add_certificate_text', { pem }),
+  /** Opens the file picker; null when cancelled. */
+  addCertificateFile: () => invoke<CertAddReport | null>('add_certificate_file'),
+  removeCertificate: (file: string) => invoke<CertificatesState>('remove_certificate', { file }),
+  addSiteCaToBundle: () => invoke<CertificatesState>('add_site_ca_to_bundle'),
   pickZip: (title: string) => invoke<string | null>('pick_zip', { title }),
   installFromZip: (tool: Tool, path: string) => invoke<InstallReport>('install_from_zip', { tool, path }),
   /** Moves an unused version folder to the Recycle Bin; refused while it is in use, running, pinned or in a profile. */

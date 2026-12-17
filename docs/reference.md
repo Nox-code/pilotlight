@@ -35,6 +35,7 @@ Pilotlight keeps two folders apart: its **home** (settings and things you make) 
 | `bin\<tool>\<version>\` | Each installed tool, versions side by side |
 | `data\` | Database data folders |
 | `etc\pilotlight\` | Generated config: site vhosts, Nginx server blocks, Apache's PHP wiring |
+| `etc\ssl\` | PHP's CA bundle: `cacert.pem` (built), curl.se's `cacert-upstream.pem` and your certificates in `custom\` |
 | `www\` | Your sites |
 
 ## Variables for scripts and actions

@@ -5,6 +5,7 @@
 //! One install at a time; it takes no operation lock (downloads take minutes), like the new
 //! site wizard.
 
+pub mod cabundle;
 pub mod catalog;
 pub mod detect;
 pub mod download;
@@ -550,11 +551,23 @@ fn configure(
     let o = match tool {
         Tool::Php => {
             let cacert = post::cacert_path(&root);
-            if !cacert.exists() {
-                if let Err(e) = fetch_cacert(run, &cacert) {
+            let ca = cabundle::files(&root);
+            let ca_lock = cabundle::lock();
+            if let Err(e) = cabundle::ensure_split(&root) {
+                warnings.push(format!("Could not read the CA bundle: {e}"));
+            }
+            if !ca.upstream.is_file() {
+                if let Some(dir) = ca.upstream.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                if let Err(e) = fetch_cacert(run, &ca.upstream) {
                     warnings.push(format!("Could not fetch the CA bundle, so PHP's HTTPS requests may fail certificate checks: {e}"));
                 }
             }
+            if let Err(e) = cabundle::rebuild(&root) {
+                warnings.push(format!("Could not write the CA bundle: {e}"));
+            }
+            drop(ca_lock);
             let mut o = post::setup_php(dest, cacert.exists().then_some(cacert.as_path()));
             if select_if_unset(state, "php", folder) {
                 o.notes.push("Selected as the stack's PHP. Use Add to PATH for new terminals.".into());
@@ -892,9 +905,10 @@ pub enum CacertCheck {
     Now,
 }
 
-/// Checks the stack's CA bundle against curl.se's published SHA-256 (see [`CacertCheck`]), and
-/// replaces it (backup first) when curl.se has a newer one. A stack without a bundle is left
-/// alone: installing PHP fetches it.
+/// Checks the stack's copy of curl.se's CA bundle against curl.se's published SHA-256 (see
+/// [`CacertCheck`]), and replaces it when curl.se has a newer one; `cacert.pem` is then rebuilt
+/// (backup first) with the certificates added on the Certificates page kept (see [`cabundle`]).
+/// A stack without a bundle is left alone: installing PHP fetches it.
 pub fn check_cacert(state: &AppState, when: CacertCheck) -> CmdResult<CacertStatus> {
     let root = state.root();
     let path = post::cacert_path(&root);
@@ -917,12 +931,16 @@ pub fn check_cacert(state: &AppState, when: CacertCheck) -> CmdResult<CacertStat
     if !go || !config::validate_root(&root) || !st.exists {
         return Ok(st);
     }
+    let _ca_lock = cabundle::lock();
+    cabundle::ensure_split(&root)?;
+    let upstream = cabundle::files(&root).upstream;
     let sums = download::get_text(post::CACERT_SHA_URL)?;
     let sha = catalog::checksum_from_list(&sums, Some("cacert.pem"))
         .or_else(|| catalog::checksum_from_list(&sums, None))
         .ok_or_else(|| CmdError::invalid("no SHA-256 in cacert.pem.sha256"))?;
-    if download::sha256_hex(&std::fs::read(&path)?).eq_ignore_ascii_case(&sha) {
+    if download::sha256_hex(&std::fs::read(&upstream)?).eq_ignore_ascii_case(&sha) {
         st.message = Some("The CA bundle is up to date.".into());
+        cabundle::rebuild(&root)?;
     } else {
         let tmp = path.with_file_name("cacert.pem.download");
         let never = AtomicBool::new(false);
@@ -934,9 +952,15 @@ pub fn check_cacert(state: &AppState, when: CacertCheck) -> CmdResult<CacertStat
             &mut |_, _| {},
         )?;
         let backup = crate::util::fs::backup_file(&path, &state.paths.backups)?;
-        std::fs::rename(&tmp, &path)
-            .map_err(|e| CmdError::Io(format!("cannot replace {}: {e}", path.display())))?;
-        st.message = Some("Updated the CA bundle (cacert.pem) from curl.se.".into());
+        std::fs::rename(&tmp, &upstream)
+            .map_err(|e| CmdError::Io(format!("cannot replace {}: {e}", upstream.display())))?;
+        cabundle::rebuild(&root)?;
+        let kept = cabundle::custom_files(&cabundle::files(&root).custom).len();
+        st.message = Some(if kept == 0 {
+            "Updated the CA bundle (cacert.pem) from curl.se.".into()
+        } else {
+            format!("Updated the CA bundle (cacert.pem) from curl.se, keeping the {kept} certificate{} you added.", if kept == 1 { "" } else { "s" })
+        });
         st.backup = Some(backup.to_string_lossy().into_owned());
     }
     let now = now_secs();

@@ -122,6 +122,9 @@ mod tests {
         export::<AvailableVersion>(&cfg);
         export::<ToolUpdate>(&cfg);
         export::<CacertStatus>(&cfg);
+        export::<CustomCert>(&cfg);
+        export::<CertificatesState>(&cfg);
+        export::<CertAddReport>(&cfg);
         export::<InstallProgress>(&cfg);
         export::<InstallReport>(&cfg);
         export::<WebServerReport>(&cfg);

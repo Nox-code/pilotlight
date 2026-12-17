@@ -29,6 +29,11 @@ fn certs_dir(home: &Path) -> PathBuf {
     home.join("certs")
 }
 
+/// Pilotlight's site CA certificate, whether or not it exists yet.
+pub fn ca_crt_path(home: &Path) -> PathBuf {
+    certs_dir(home).join("pilotlight-ca.crt")
+}
+
 fn err(e: impl std::fmt::Display) -> CmdError {
     CmdError::Io(format!("certificate: {e}"))
 }
