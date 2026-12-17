@@ -4,6 +4,8 @@
 
 Download `Pilotlight_<version>_x64-setup.exe` from the Releases page and run it. It installs for your user only, so it doesn't need administrator rights. Pilotlight needs Windows 10 or 11 (64-bit) and the WebView2 runtime, which Windows already includes.
 
+You can also install it from a terminal with `winget install NoxCode.Pilotlight`.
+
 ## The first run
 
 Pilotlight opens on the Dashboard with a short checklist. Each step ticks itself off when it's done, so you can follow it in any order.

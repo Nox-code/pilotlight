@@ -27,6 +27,14 @@ Pilotlight runs PHP, Apache or Nginx, MariaDB, MySQL or PostgreSQL, Mailpit, Red
 
 Download the latest `Pilotlight_<version>_x64-setup.exe` from [Releases](../../releases) and run it. It installs for your user, without administrator rights. Pilotlight needs Windows 10 or 11, 64-bit.
 
+Or install it with WinGet:
+
+```
+winget install NoxCode.Pilotlight
+```
+
+WinGet updates it along with your other apps (`winget upgrade --all`), and Pilotlight's own updater keeps working too.
+
 Then follow [Getting started](docs/getting-started.md). The same guides are built into the app under **Help**, with buttons that take you straight to each step.
 
 ![The Help page inside Pilotlight](docs/images/help.webp)
