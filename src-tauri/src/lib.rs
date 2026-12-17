@@ -253,6 +253,7 @@ pub fn run() {
             let handle = app.handle().clone();
             state.supervisor.set_on_change(move |statuses| {
                 let _ = handle.emit("services://changed", statuses);
+                tray::services_changed(&handle);
             });
             app.manage(state);
 
