@@ -28,8 +28,10 @@ The [Getting started](getting-started.md) guide walks through it with pictures.
 | [Schedules](schedules.md) | Commands and actions on a timer |
 | [Monitor and logs](monitor-and-logs.md) | CPU, memory, ports, and every log in one place |
 | [Config files](config.md) | Editing server config safely |
-| [Setup](setup.md) | Installing and updating tools |
+| [Setup](setup.md) | Installing, updating and deleting tools |
+| [Certificates](certificates.md) | PHP's CA bundle and your own certificates |
 | [Settings](settings.md) | Folders, startup, closing, themes |
+| [Themes](themes.md) | The built-in themes, and making your own |
 | [Troubleshooting](troubleshooting.md) | Ports, certificates, sites that don't load |
 | [Reference](reference.md) | Shortcuts, folders, variables, file formats |
 

@@ -40,7 +40,7 @@ The folder that holds the stack. **Save root** checks the folder and says which 
 
 ## Theme
 
-Thirteen themes are built in, dark and light. Themes are JSON files: **Make an editable copy** writes the current theme to the themes folder with every colour spelled out, ready to tweak. **Import theme…** adds one someone shared, and **Reload** picks up edits. A file named like a built-in theme replaces it.
+Thirteen themes are built in, dark and light: see them all in [Themes](themes.md). Themes are JSON files: **Make an editable copy** writes the current theme to the themes folder with every colour spelled out, ready to tweak. **Import theme…** adds one someone shared, and **Reload** picks up edits. A file named like a built-in theme replaces it.
 
 ## Folders and service manifests
 
