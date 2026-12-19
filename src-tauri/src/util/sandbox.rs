@@ -1,8 +1,9 @@
 //! Sandbox mode, for driving the real app from the e2e harness (`e2e/`) and for test builds.
 //!
 //! `PILOTLIGHT_SANDBOX=<file>` (any non-empty value) turns it on. Pilotlight then changes nothing on the
-//! machine outside PILOTLIGHT_HOME and its stack: the hosts file, the user Path, the Run key, the
-//! certificate store, winget and Windows services are refused with an error, and programs Pilotlight
+//! machine outside PILOTLIGHT_HOME and its stack: the hosts file, the Run key, the certificate
+//! store, winget and Windows services are refused with an error, the user Path is kept in
+//! `<home>\sandbox-user-path.txt` instead of the registry, and programs Pilotlight
 //! would open (browser, Explorer, HeidiSQL, DBeaver, terminals) are written as one JSON line each
 //! to `<file>` instead of started, so a test can check what would have opened.
 
@@ -27,6 +28,18 @@ pub fn guard(what: &str) -> Result<(), CmdError> {
         )));
     }
     Ok(())
+}
+
+/// In a sandboxed app run with `PILOTLIGHT_HOME` set, the file that stands in for the user Path
+/// (`<home>\sandbox-user-path.txt`), so a PHP switch can run end to end without touching the
+/// registry. `None` otherwise (and in unit tests, which pass their own fake editors).
+pub fn fake_user_path_file() -> Option<std::path::PathBuf> {
+    if cfg!(test) || !std::env::var_os(VAR).is_some_and(|v| !v.is_empty()) {
+        return None;
+    }
+    std::env::var_os("PILOTLIGHT_HOME")
+        .filter(|h| !h.is_empty())
+        .map(|h| std::path::PathBuf::from(h).join("sandbox-user-path.txt"))
 }
 
 /// The JSON line recorded for a launch (pure).

@@ -344,6 +344,7 @@ pub fn run() {
             commands::set_service_version,
             commands::list_php_versions,
             commands::switch_php,
+            commands::apache_use_fcgid,
             commands::php_ini_info,
             commands::create_php_ini,
             commands::set_php_extension,

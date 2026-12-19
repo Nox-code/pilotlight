@@ -14,7 +14,7 @@ pub fn include_path(root: &Path) -> PathBuf {
 }
 
 /// The argument of an `Include`/`IncludeOptional` directive on this line, if it is one.
-fn include_arg(line: &str) -> Option<String> {
+pub(crate) fn include_arg(line: &str) -> Option<String> {
     let t = line.trim_start();
     if t.starts_with('#') {
         return None;

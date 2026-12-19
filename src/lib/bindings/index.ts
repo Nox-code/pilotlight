@@ -8,6 +8,7 @@ export type { ActionReport } from './ActionReport';
 export type { ActionResult } from './ActionResult';
 export type { ActionRunReport } from './ActionRunReport';
 export type { ApacheIncludeStatus } from './ApacheIncludeStatus';
+export type { ApacheModPhp } from './ApacheModPhp';
 export type { ApacheModule } from './ApacheModule';
 export type { ApacheModules } from './ApacheModules';
 export type { AppConfig } from './AppConfig';

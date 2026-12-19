@@ -60,4 +60,4 @@ Each row also has **Terminal** (opened in the site folder, with the stack on PAT
 
 ## PHP per site
 
-A site can use a different PHP version from the rest of the stack. Once more than one PHP version is installed, each site's row has a PHP menu: **(stack)** follows the stack's version, and any other choice pins the site. With Apache, the site's vhost runs that PHP through mod_fcgid. With Nginx, it gets its own pool of PHP processes. Artisan, Composer, actions and processes for that site use the same version.
+A site can use a different PHP version from the rest of the stack. Once more than one PHP version is installed, each site's row has a PHP menu: **(stack)** follows the stack's version, and any other choice pins the site. With Apache, the site's vhost runs that PHP through mod_fcgid. Apache has to load mod_fcgid before it reads the site files, so Pilotlight keeps that include above the site files in `httpd.conf`. Pinning doesn't work while Apache runs PHP through [mod_php](php.md#laragons-apache-and-mod_php). With Nginx, it gets its own pool of PHP processes. Artisan, Composer, actions and processes for that site use the same version.
