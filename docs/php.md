@@ -28,6 +28,14 @@ Each version has its own `php.ini`. Versions installed from Setup get one made f
 
 This table shows which PHP each part of the system will run: Pilotlight's selection, Apache's PHP config, and your PATH. If they disagree (say, another tool put its own PHP earlier on PATH), the page shows **PHP sources disagree** with the details. Switching to a version again brings them back in step.
 
+### Laragon's Apache and mod_php
+
+Laragon's own Apache can load PHP through `etc\apache2\mod_php.conf` (mod_php) rather than mod_fcgid. mod_php loads one PHP for the whole server, needs a thread-safe PHP build (one with `php8apache2_4.dll`), and isn't changed by a switch here. The PHP versions Setup installs are non-thread-safe. So when Apache uses mod_php, the PHP page says so, and a switch warns that Apache will keep serving the old version.
+
+**Use mod_fcgid** moves Apache to Laragon's `fcgid.conf`, pointed at the PHP selected here. Nothing changes until you click it. Pilotlight checks the result with `httpd -t` and puts both files back if Apache rejects it, and keeps backups either way. Switching PHP from Laragon's own menu may move Apache back to mod_php.
+
+While Apache loads a version through mod_php, Setup won't delete that version, because Apache couldn't start without it.
+
 ## PHP per site
 
 Any site can pin its own version from the [Sites page](sites.md#php-per-site). Pinned sites keep their version when you switch the stack's.

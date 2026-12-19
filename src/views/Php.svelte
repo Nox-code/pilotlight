@@ -18,6 +18,8 @@
   let include = $state<ApacheIncludeStatus | null>(null);
   let addingInclude = $state(false);
   let includeAsk = $state(false);
+  let fcgidAsk = $state(false);
+  let usingFcgid = $state(false);
   let openIni = $state<string | null>(null);
   const laragonRunning = $derived(monitor.latest?.laragonRunning ?? false);
 
@@ -55,6 +57,19 @@
       includeAsk = false;
     }
   }
+
+  async function useFcgid() {
+    usingFcgid = true;
+    try {
+      php.state = await api.apacheUseFcgid();
+      toasts.push('success', 'Apache now runs PHP through mod_fcgid.');
+    } catch (e) {
+      toasts.push('error', `Use mod_fcgid: ${errorMessage(e)}`);
+    } finally {
+      usingFcgid = false;
+      fcgidAsk = false;
+    }
+  }
 </script>
 
 {#if php.state === null && php.loadError}
@@ -74,6 +89,39 @@
           <span class="mono break-all select-text">{include.mainConfig ?? 'the Apache config'}</span>.
         </p>
         <Button variant="primary" disabled={addingInclude || !include.mainConfig} onclick={() => (includeAsk = true)}>Add Include line</Button>
+      </div>
+    {/if}
+
+    {#if st.apacheModPhp}
+      {@const m = st.apacheModPhp}
+      <div
+        class="rounded-panel border px-4 py-3 {m.loadable ? 'border-accent/40 bg-accent-dim' : 'border-danger/50 bg-danger-dim'}"
+        role="alert"
+      >
+        <p class="flex items-center gap-2 font-semibold {m.loadable ? 'text-accent' : 'text-danger'}">
+          <Icon name="alert" size={16} /> Apache runs PHP through mod_php
+        </p>
+        <p class="mt-1.5 text-fg">
+          Laragon's Apache loads <span class="mono">{m.folder ?? 'PHP'}</span> through
+          <span class="mono">mod_php.conf</span>. Switching PHP here doesn't change what Apache serves, and sites pinned
+          to another PHP get that one too. mod_php also needs a thread-safe PHP build, and Setup installs the
+          non-thread-safe ones.
+        </p>
+        {#if !m.loadable}
+          <p class="mt-1.5 text-danger">
+            {m.folder ?? 'The PHP it names'} is missing or has no <span class="mono">php8apache2_4.dll</span>, so Apache
+            can't start.
+          </p>
+        {/if}
+        <div class="mt-2 flex items-center justify-between gap-4">
+          <p class="text-muted">mod_fcgid follows the PHP you pick here, and each site's own PHP.</p>
+          <Button
+            variant="primary"
+            disabled={!m.fcgidConf || usingFcgid || stack.busy}
+            title={m.fcgidConf ? undefined : "Laragon's fcgid.conf is missing"}
+            onclick={() => (fcgidAsk = true)}>Use mod_fcgid</Button
+          >
+        </div>
       </div>
     {/if}
 
@@ -226,6 +274,28 @@
     </section>
   </div>
 {/if}
+
+<Dialog open={fcgidAsk} title="Use mod_fcgid" onclose={() => (fcgidAsk = false)} width="36rem">
+  <p>Pilotlight will:</p>
+  <ul class="mt-3 list-disc space-y-1.5 pl-6 text-fg">
+    <li>
+      Point <span class="mono break-all">{php.state?.apacheModPhp?.fcgidConf}</span> at
+      <span class="mono">{php.state?.selected}</span>.
+    </li>
+    <li>
+      Replace the Include of <span class="mono">mod_php.conf</span> in
+      <span class="mono break-all">{php.state?.apacheModPhp?.mainConfig}</span> with one of
+      <span class="mono">fcgid.conf</span>.
+    </li>
+    <li>Check the result with <span class="mono">httpd -t</span>. If Apache rejects it, both files are put back.</li>
+    <li>Restart Apache if it is running.</li>
+  </ul>
+  <p class="mt-3 text-muted">Backups of both files are kept. Switching PHP from Laragon's own menu may move it back to mod_php.</p>
+  {#snippet footer()}
+    <Button variant="ghost" onclick={() => (fcgidAsk = false)}>Cancel</Button>
+    <Button variant="primary" disabled={usingFcgid} onclick={useFcgid}>Use mod_fcgid</Button>
+  {/snippet}
+</Dialog>
 
 <Dialog open={includeAsk} title="Add Include line" onclose={() => (includeAsk = false)}>
   <p>

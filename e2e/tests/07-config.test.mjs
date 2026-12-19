@@ -1,6 +1,6 @@
-// The Config page (edit with a syntax check and rollback, Apache modules) and the PHP pool
+// The Config page (edit with a syntax check and rollback, Apache modules), the PHP pool
 // behind Nginx (several php-cgi processes, replaced after their request count, a second PHP
-// version for a pinned site). Everything it changes in the shared scratch stack is put back.
+// version for a pinned site) and a pinned site's PHP under Apache. Everything it changes in the shared scratch stack is put back.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -140,4 +140,48 @@ step('A site pinned to another PHP gets its own processes under Nginx', async (k
   for (const n of ['nginx', 'php-fcgi']) await k.invoke('stop_service', { name: n });
   await k.invoke('set_web_server', { server: 'apache' });
   await noPageErrors(k, 'PHP pool');
+});
+
+step('A site pinned to another PHP gets it under Apache, even with the includes out of order', async (k) => {
+  const cfg = await k.invoke('get_config');
+  const phpRoot = path.join(cfg.root, 'bin', 'php');
+  const alt = path.join(phpRoot, 'php-alt-e2e');
+  if (!fs.existsSync(alt)) {
+    const main = fs.readdirSync(phpRoot).find((f) => f !== 'php-alt-e2e');
+    execFileSync('cmd', ['/c', 'mklink', '/J', alt, path.join(phpRoot, main)]);
+    undo.push(() => fs.rmdirSync(alt)); // removes the junction only
+  }
+  const probe = path.join(cfg.root, 'www', 'kl-slim', 'public', 'which.php');
+  fs.writeFileSync(probe, '<?php echo PHP_BINARY;');
+  undo.push(() => fs.rmSync(probe));
+
+  // The include that loads mod_fcgid after the site files, as an older Pilotlight could leave it:
+  // Apache then skipped the pinned site's <IfModule fcgid_module> lines without a word.
+  const httpd = path.join(cfg.root, 'bin', 'apache', cfg.versions.apache, 'conf', 'httpd.conf');
+  const text = keep(httpd);
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
+  const at = lines.findIndex((l) => /^IncludeOptional ".*\/etc\/pilotlight\/apache-php\.conf"$/.test(l));
+  assert.ok(at >= 0, 'httpd.conf includes apache-php.conf');
+  const [phpLine] = lines.splice(at, 1);
+  fs.writeFileSync(httpd, [...lines.filter((l) => l !== ''), phpLine, ''].join(eol));
+  const order = () => {
+    const t = fs.readFileSync(httpd, 'utf8');
+    return t.indexOf('etc/pilotlight/apache-php.conf') < t.indexOf('etc/pilotlight/sites/');
+  };
+  assert.ok(!order(), 'the test starts from the bad order');
+
+  await up(k, 'apache');
+  await k.invoke('set_site_php', { name: 'kl-slim', folder: 'php-alt-e2e' });
+  assert.ok(order(), 'apache-php.conf is included before the site files again');
+  await k.waitService('apache');
+  const pinned = await k.waitHttp('kl-slim.test', '/which.php');
+  assert.match(pinned.body, /php-alt-e2e/, `kl-slim ran ${pinned.body}`);
+  const other = await k.http('localhost', '/index.php');
+  assert.match(other.body, /pilotlight-ok/);
+
+  await k.invoke('set_site_php', { name: 'kl-slim', folder: null });
+  await k.invoke('stop_service', { name: 'apache' });
+  await k.waitService('apache', 'stopped');
+  await noPageErrors(k, 'Apache pinned PHP');
 });

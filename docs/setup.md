@@ -24,7 +24,7 @@ When a newer release comes out on a version line you have (PHP 8.4.x, say), the 
 
 ### Deleting old versions
 
-When a tool has more than one version, **Manage versions** lists them. The one in use is marked **In use**; the others have **Delete**, which moves the version's folder (with its config files) to the Recycle Bin, so you can restore it from there. Pilotlight refuses while that version is running, is the one in use, is pinned by a site (PHP), or is saved in a [profile](dashboard.md#profiles). Switch or change those first.
+When a tool has more than one version, **Manage versions** lists them. The one in use is marked **In use**; the others have **Delete**, which moves the version's folder (with its config files) to the Recycle Bin, so you can restore it from there. Pilotlight refuses while that version is running, is the one in use, is pinned by a site or loaded by Apache through [mod_php](php.md#laragons-apache-and-mod_php) (PHP), or is saved in a [profile](dashboard.md#profiles). Switch or change those first.
 
 ### Node.js
 

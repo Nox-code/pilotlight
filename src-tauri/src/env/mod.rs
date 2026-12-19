@@ -70,6 +70,20 @@ pub fn apply_user_path_edit<F: FnOnce(&str) -> String>(
     backups_dir: &Path,
     f: F,
 ) -> Result<PathEditOutcome, CmdError> {
+    if let Some(file) = crate::util::sandbox::fake_user_path_file() {
+        return apply_with(
+            backups_dir,
+            || {
+                Ok((
+                    std::fs::read_to_string(&file).unwrap_or_default(),
+                    registry::RegKind::ExpandSz,
+                ))
+            },
+            |v, _| std::fs::write(&file, v).map_err(CmdError::from),
+            || {},
+            f,
+        );
+    }
     apply_with(
         backups_dir,
         registry::read_user_path,
@@ -81,6 +95,9 @@ pub fn apply_user_path_edit<F: FnOnce(&str) -> String>(
 
 /// Read-only: the current user PATH value.
 pub fn read_user_path_value() -> Result<String, CmdError> {
+    if let Some(file) = crate::util::sandbox::fake_user_path_file() {
+        return Ok(std::fs::read_to_string(file).unwrap_or_default());
+    }
     registry::read_user_path().map(|(v, _)| v)
 }
 

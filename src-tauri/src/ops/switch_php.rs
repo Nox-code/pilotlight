@@ -253,6 +253,9 @@ pub fn run_with(
     if let Some(w) = sync_nginx_upstreams(state) {
         report.warnings.push(w);
     }
+    if let Some(w) = mod_php_warning(state, mode, &root, folder) {
+        report.warnings.push(w);
+    }
 
     // 9. restart what was running
     p.begin(PhpStep::Restarting, running_detail);
@@ -267,6 +270,27 @@ pub fn run_with(
     p.begin(PhpStep::Done, None);
     report.backups = p.backups;
     Ok(report)
+}
+
+/// A warning when Laragon's Apache loads PHP through mod_php.conf, which the switch does not
+/// change: Apache keeps serving the PHP that file names.
+fn mod_php_warning(state: &AppState, mode: Mode, root: &Path, folder: &str) -> Option<String> {
+    if mode != Mode::Laragon {
+        return None;
+    }
+    let main = state
+        .resolved()
+        .into_iter()
+        .find(|s| s.name == "apache")?
+        .main_config?;
+    let m = php::apache_mode::detect(root, &main)?;
+    let serves = m.folder.as_deref().unwrap_or("the PHP mod_php.conf names");
+    if m.folder.as_deref() == Some(folder) {
+        return None;
+    }
+    Some(format!(
+        "Apache loads PHP through mod_php.conf, so it still serves {serves}, not {folder}. Use mod_fcgid on the PHP page to have Apache follow the switch."
+    ))
 }
 
 /// Rewrites Pilotlight's Nginx files when Nginx serves the sites; a warning when that failed.

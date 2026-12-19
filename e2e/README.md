@@ -49,8 +49,8 @@ pnpm pilotlight down               stop the stack, close Pilotlight, delete the 
 ## Safety
 
 - **Sandbox mode.** Pilotlight runs with `PILOTLIGHT_SANDBOX` set (`src-tauri/src/util/sandbox.rs`). It refuses to
-  change the hosts file, the user Path, the Run key, the certificate store, winget installs and Windows
-  services. Programs it would open (browser, Explorer, HeidiSQL, DBeaver, terminals) are written to
+  change the hosts file, the Run key, the certificate store, winget installs and Windows services.
+  The user Path is kept in `<home>\sandbox-user-path.txt` instead of the registry, so a PHP switch runs end to end. Programs it would open (browser, Explorer, HeidiSQL, DBeaver, terminals) are written to
   `<home>\sandbox-launches.jsonl` instead of started. A sandboxed Pilotlight also runs alongside your own
   copy, which normally allows only one instance. Its window is titled "Pilotlight (sandbox)".
 - **Scratch only.** Each home is a copy of `C:\dev\pilotlight-live-tpl\home` (set `PILOTLIGHT_E2E_TEMPLATE` to use

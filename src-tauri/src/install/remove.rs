@@ -54,6 +54,8 @@ pub struct Check<'a> {
     pub site_pins: &'a [(String, String)],
     /// Exe paths of the processes running now.
     pub running_exes: &'a [String],
+    /// The PHP folder Laragon's Apache loads through mod_php.conf, which no PHP switch changes.
+    pub mod_php: Option<&'a str>,
 }
 
 /// Every reason `folder` of `tool` cannot be deleted, or its full path when it can.
@@ -108,6 +110,11 @@ pub fn check(tool: Tool, folder: &str, c: &Check) -> CmdResult<PathBuf> {
             .filter(|(_, v)| v.eq_ignore_ascii_case(folder))
             .map(|(site, _)| site.as_str())
             .collect();
+        if c.mod_php.is_some_and(|m| m.eq_ignore_ascii_case(folder)) {
+            return Err(CmdError::invalid(format!(
+                "Apache loads {folder} through mod_php.conf, so it would not start without it. Use mod_fcgid on the PHP page first."
+            )));
+        }
         if !sites.is_empty() {
             return Err(CmdError::invalid(format!(
                 "{folder} is pinned by {} {}. Move {} to another PHP on the Sites page first.",
@@ -151,6 +158,17 @@ pub fn delete_version(state: &AppState, tool: Tool, folder: &str) -> CmdResult<S
         .into_iter()
         .filter_map(|p| p.exe)
         .collect();
+    let mod_php = (key == "php" && state.mode() == crate::types::Mode::Laragon)
+        .then(|| {
+            state
+                .resolved()
+                .into_iter()
+                .find(|s| s.name == "apache")
+                .and_then(|s| s.main_config)
+        })
+        .flatten()
+        .and_then(|main| crate::php::apache_mode::detect(&state.root(), &main))
+        .and_then(|m| m.folder);
     let path = check(
         tool,
         folder,
@@ -161,6 +179,7 @@ pub fn delete_version(state: &AppState, tool: Tool, folder: &str) -> CmdResult<S
             profiles: &profiles,
             site_pins: &site_pins,
             running_exes: &running_exes,
+            mod_php: mod_php.as_deref(),
         },
     )?;
     crate::util::win::recycle(&path)?;
@@ -208,6 +227,7 @@ mod tests {
                 profiles,
                 site_pins: &[("shop".to_string(), "php-8.3.9".to_string())],
                 running_exes: exes,
+                mod_php: Some("php-8.2.20-ts"),
             },
         )
     }
@@ -259,6 +279,24 @@ mod tests {
     fn a_pinned_site_keeps_its_php() {
         let e = run("php-8.3.9", Some("php-8.4.1"), &[], &[]).unwrap_err();
         assert!(e.to_string().contains("the site shop"), "{e}");
+    }
+
+    #[test]
+    fn the_php_mod_php_loads_stays() {
+        let mut inst = installed();
+        inst.push("php-8.2.20-ts".into());
+        let c = Check {
+            bin: Path::new("C:\\stack\\bin"),
+            selected: Some("php-8.4.1"),
+            installed: &inst,
+            profiles: &[],
+            site_pins: &[],
+            running_exes: &[],
+            mod_php: Some("PHP-8.2.20-TS"),
+        };
+        let e = check(Tool::Php, "php-8.2.20-ts", &c).unwrap_err();
+        assert!(e.to_string().contains("mod_php.conf"), "{e}");
+        assert!(check(Tool::Php, "php-8.2.20", &c).is_ok());
     }
 
     #[test]

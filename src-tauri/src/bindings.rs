@@ -60,6 +60,7 @@ mod tests {
         export::<PhpIniInfo>(&cfg);
         export::<HookVersion>(&cfg);
         export::<PhpState>(&cfg);
+        export::<ApacheModPhp>(&cfg);
         export::<PhpSwitchReport>(&cfg);
         export::<PhpStep>(&cfg);
         export::<PhpProgress>(&cfg);

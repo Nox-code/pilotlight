@@ -135,6 +135,7 @@ export const api = {
   setServiceVersion: (name: string, folder: string) => invoke<ServiceVersionReport>('set_service_version', { name, folder }),
   listPhpVersions: () => invoke<PhpState>('list_php_versions'),
   switchPhp: (folder: string) => invoke<PhpSwitchReport>('switch_php', { folder }),
+  apacheUseFcgid: () => invoke<PhpState>('apache_use_fcgid'),
   listSites: () => invoke<SitesState>('list_sites'),
   applySites: () => invoke<SitesApplyReport>('apply_sites'),
   openSite: (name: string) => invoke<null>('open_site', { name }),

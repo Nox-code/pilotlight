@@ -53,12 +53,17 @@ fn php_state(state: &AppState) -> PhpState {
     let path_versions = env::read_user_path_value()
         .map(|p| php_entries(&p, &php_root))
         .unwrap_or_default();
+    let apache_mod_php = (mode == Mode::Laragon)
+        .then(|| apache_paths(state).0)
+        .flatten()
+        .and_then(|main| php::apache_mode::detect(&root, &main));
     PhpState {
         versions: php::discover::discover(&root),
         selected: state.cfg().versions.get("php").cloned(),
         ini_version,
         hook_versions,
         path_versions,
+        apache_mod_php,
     }
 }
 
@@ -205,6 +210,99 @@ pub fn ensure_apache_include_op(state: &AppState) -> CmdResult<ApacheIncludeStat
         }
     }
     Ok(status)
+}
+
+#[tauri::command]
+pub async fn apache_use_fcgid(app: AppHandle) -> CmdResult<PhpState> {
+    blocking(app, |s| {
+        apache_use_fcgid_op(s)?;
+        Ok(php_state(s))
+    })
+    .await
+}
+
+/// Laragon's Apache from mod_php to mod_fcgid, which the person asked for on the PHP page:
+/// points fcgid.conf at the selected PHP, swaps httpd.conf's include of mod_php.conf for
+/// fcgid.conf (above the vhosts), checks the result with `httpd -t` and puts both files back if
+/// Apache rejects it, then restarts Apache if it was running. Backups of both files are kept.
+pub fn apache_use_fcgid_op(state: &AppState) -> CmdResult<()> {
+    use crate::util::fs::{backup_file, write_atomic};
+    let _op = state.try_op()?;
+    if state.mode() != Mode::Laragon {
+        return Err(CmdError::invalid(
+            "only Laragon's Apache can load PHP through mod_php.conf",
+        ));
+    }
+    let root = state.root();
+    let apache = state
+        .resolved()
+        .into_iter()
+        .find(|s| s.name == "apache")
+        .ok_or_else(|| CmdError::not_found("there is no Apache service"))?;
+    let main = apache
+        .main_config
+        .clone()
+        .ok_or_else(|| CmdError::not_found("the apache manifest has no main_config"))?;
+    let text = std::fs::read_to_string(&main)
+        .map_err(|e| CmdError::Io(format!("cannot read {}: {e}", main.display())))?;
+    let mod_php = php::apache_mode::mod_php_path(&root);
+    let fcgid = php::fcgid::fcgid_path(&root);
+    if !fcgid.is_file() {
+        return Err(CmdError::not_found(format!(
+            "Laragon's {} is missing, so there is nothing to switch Apache to",
+            fcgid.display()
+        )));
+    }
+    let new = php::apache_mode::swap_to_fcgid(
+        &text,
+        &mod_php,
+        &fcgid,
+        &php::apache_mode::laragon_sites_glob(&root),
+    )
+    .ok_or_else(|| {
+        CmdError::invalid(format!("{} does not include mod_php.conf", main.display()))
+    })?;
+    let folder = state
+        .cfg()
+        .versions
+        .get("php")
+        .cloned()
+        .ok_or_else(|| CmdError::invalid("no PHP version is selected"))?;
+    switch_php::validate_folder(&root, &folder)?;
+
+    let backups = &state.paths.backups;
+    let php_root = win_path(&php::discover::php_root(&root));
+    let fcgid_backup = php::hooks::apply_rewrite(&fcgid, &php_root, &folder, backups)?.backup;
+    let main_backup = backup_file(&main, backups)?;
+    let put_back = || {
+        if let Ok(b) = std::fs::read(&main_backup) {
+            let _ = write_atomic(&main, &b);
+        }
+        if let Some(b) = fcgid_backup.as_ref().and_then(|b| std::fs::read(b).ok()) {
+            let _ = write_atomic(&fcgid, &b);
+        }
+    };
+    if let Err(e) = write_atomic(&main, new.as_bytes()) {
+        put_back();
+        return Err(e.into());
+    }
+    match crate::install::post::probe(&apache.bin, &["-t"], std::time::Duration::from_secs(20)) {
+        Some((0, _)) | None => {}
+        Some((code, line)) => {
+            put_back();
+            return Err(CmdError::invalid(format!(
+                "Apache rejected the change (httpd -t exit {code}: {line}), so both files were put back"
+            )));
+        }
+    }
+    log::info!(
+        "{}: Apache now loads PHP {folder} through fcgid.conf instead of mod_php.conf",
+        main.display()
+    );
+    if state.supervisor.status("apache").state == ServiceState::Running {
+        crate::ops::lifecycle::restart(state, "apache")?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

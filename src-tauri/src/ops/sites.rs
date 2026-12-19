@@ -135,6 +135,44 @@ fn ensure_include(state: &AppState) -> CmdResult<bool> {
     Ok(backup.is_some())
 }
 
+/// Puts the include that loads mod_fcgid (Laragon's fcgid.conf, or the standalone
+/// apache-php.conf) before the include of the site files in Apache's main config, backup first.
+/// Apache reads `<IfModule fcgid_module>` in a pinned site's vhost as it parses the file, so with
+/// the vhosts first a site's own PHP was silently ignored. Returns whether the file changed.
+fn order_apache_includes(state: &AppState) -> CmdResult<bool> {
+    if web_server(state) != "apache" {
+        return Ok(false);
+    }
+    let Some(main) = apache_main_config(state) else {
+        return Ok(false);
+    };
+    let root = state.root();
+    let (php_conf, site_files) = if state.mode() == Mode::Laragon {
+        (
+            php::fcgid::fcgid_path(&root),
+            php::apache_mode::laragon_sites_glob(&root),
+        )
+    } else {
+        (
+            php::apache_include::include_path(&root),
+            sites::standalone_include(&root),
+        )
+    };
+    let Ok(text) = std::fs::read_to_string(&main) else {
+        return Ok(false);
+    };
+    let Some(new) = php::apache_mode::php_before_sites(&text, &php_conf, &site_files) else {
+        return Ok(false);
+    };
+    crate::util::fs::backup_file(&main, &state.paths.backups)?;
+    crate::util::fs::write_atomic(&main, new.as_bytes())?;
+    log::info!(
+        "{}: moved the PHP include above the site files so per-site PHP applies",
+        main.display()
+    );
+    Ok(true)
+}
+
 /// Restarts the active web server if it is running.
 fn restart_web_if_running(state: &AppState) -> CmdResult<bool> {
     let name = web_server(state);
@@ -314,7 +352,11 @@ pub fn sync_vhosts(state: &AppState) -> CmdResult<()> {
             vdir.display()
         ))
     })?;
-    if !plan.is_empty() {
+    let reordered = order_apache_includes(state).unwrap_or_else(|e| {
+        log::warn!("could not reorder the Apache includes: {e}");
+        false
+    });
+    if !plan.is_empty() || reordered {
         restart_web_if_running(state)?;
     }
     Ok(())
@@ -390,6 +432,9 @@ pub fn set_web_server(state: &AppState, choice: &str) -> CmdResult<(SitesState, 
     }
     if let Err(e) = ensure_include(state) {
         warnings.push(format!("could not add the include line: {e}"));
+    }
+    if let Err(e) = order_apache_includes(state) {
+        warnings.push(format!("could not reorder the Apache includes: {e}"));
     }
     if was_running {
         for n in new_side {
@@ -586,6 +631,10 @@ pub fn apply(state: &AppState) -> CmdResult<SitesApplyReport> {
             Ok(changed) => config_changed |= changed,
             Err(e) => warnings.push(format!("could not add the include line: {e}")),
         }
+    }
+    match order_apache_includes(state) {
+        Ok(changed) => config_changed |= changed,
+        Err(e) => warnings.push(format!("could not reorder the Apache includes: {e}")),
     }
 
     let hosts_path = hosts::hosts_path();

@@ -168,8 +168,9 @@ pub fn configure_httpd(conf: &str, srvroot: &str, www: &str, laragon: Option<&st
         let block = [
             "# Added by Pilotlight: Laragon's shared Apache config".to_string(),
             format!("IncludeOptional \"{r}/etc/apache2/alias/*.conf\""),
-            format!("IncludeOptional \"{r}/etc/apache2/sites-enabled/*.conf\""),
+            // before the vhosts: a site pinned to its own PHP uses <IfModule fcgid_module>
             format!("Include \"{r}/etc/apache2/fcgid.conf\""),
+            format!("IncludeOptional \"{r}/etc/apache2/sites-enabled/*.conf\""),
         ];
         if !s.contains("etc/apache2/fcgid.conf") {
             s.push_str(eol);
@@ -830,6 +831,8 @@ mod tests {
             Some("C:/laragon"),
         );
         assert_eq!(again.matches("fcgid.conf").count(), 1);
+        // mod_fcgid is loaded before the vhosts that use it
+        assert!(out.find("fcgid.conf").unwrap() < out.find("sites-enabled").unwrap());
     }
 
     #[test]

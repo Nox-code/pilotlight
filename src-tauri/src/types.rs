@@ -310,6 +310,24 @@ pub struct PhpState {
     pub ini_version: Option<String>,
     pub hook_versions: Vec<HookVersion>,
     pub path_versions: Vec<String>,
+    /// Set when Laragon's Apache loads PHP through mod_php instead of mod_fcgid.
+    pub apache_mod_php: Option<ApacheModPhp>,
+}
+
+/// Laragon's Apache loading PHP through `etc\apache2\mod_php.conf`: a PHP switch and per-site PHP
+/// do not reach it, and only thread-safe builds work with it.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ApacheModPhp {
+    /// The httpd.conf that includes mod_php.conf.
+    pub main_config: String,
+    pub mod_php_conf: String,
+    /// The PHP folder mod_php.conf loads, when it names one under `bin\php`.
+    pub folder: Option<String>,
+    /// Whether that folder still has the Apache module, so Apache can start.
+    pub loadable: bool,
+    /// Laragon's fcgid.conf, when it is there to switch to.
+    pub fcgid_conf: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
