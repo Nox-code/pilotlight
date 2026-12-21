@@ -37,7 +37,8 @@ pub fn apache_port(state: &AppState) -> u16 {
 
 /// `nginx` when the Sites page is set to Nginx, else `apache`.
 pub fn web_server(state: &AppState) -> &'static str {
-    if state.cfg().prefs.web_server == "nginx" {
+    // called often (once per service in some loops): read the one field, don't clone the config
+    if state.with_cfg(|c| c.prefs.web_server == "nginx") {
         "nginx"
     } else {
         "apache"

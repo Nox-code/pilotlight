@@ -1207,6 +1207,9 @@ pub struct InstallReport {
     pub path: String,
     pub notes: Vec<String>,
     pub warnings: Vec<String>,
+    /// False when the download had no published checksum (it relied on HTTPS alone), so the
+    /// success toast can say "unverified" as Setup's list does. True for zips and winget.
+    pub verified: bool,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]

@@ -48,9 +48,68 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
+/// `<path>.1`: where a log goes when it rolls over.
+pub fn rotated_path(path: &Path) -> PathBuf {
+    let mut s = path.as_os_str().to_owned();
+    s.push(".1");
+    PathBuf::from(s)
+}
+
+/// Renames `path` to `<path>.1` (replacing an older one) when it is larger than `max`. Fails when
+/// another program holds either file open without delete sharing; the caller should then carry
+/// on appending and say so, since the next call tries again.
+pub fn rotate_if_large(path: &Path, max: u64) -> io::Result<bool> {
+    match std::fs::metadata(path) {
+        Ok(m) if m.len() > max => {
+            std::fs::rename(path, rotated_path(path))?;
+            Ok(true)
+        }
+        _ => Ok(false),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rotate_if_large_moves_a_big_file_and_replaces_the_old_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.log");
+        assert!(
+            !rotate_if_large(&p, 10).unwrap(),
+            "a missing file is left alone"
+        );
+        std::fs::write(&p, "0123456789").unwrap();
+        assert!(!rotate_if_large(&p, 100).unwrap());
+        std::fs::write(rotated_path(&p), "older").unwrap();
+        assert!(rotate_if_large(&p, 5).unwrap());
+        assert!(!p.exists());
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("a.log.1")).unwrap(),
+            "0123456789"
+        );
+    }
+
+    #[test]
+    fn rotate_if_large_fails_while_another_program_locks_the_old_copy() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.log");
+        std::fs::write(&p, "0123456789").unwrap();
+        std::fs::write(rotated_path(&p), "older").unwrap();
+        // FILE_SHARE_READ only, as some log viewers open files
+        let _held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(rotated_path(&p))
+            .unwrap();
+        assert!(rotate_if_large(&p, 5).is_err());
+        assert!(
+            p.exists(),
+            "the log stays where it was, so appending goes on"
+        );
+    }
 
     #[test]
     fn backup_copies_bytes_with_bak_suffix() {

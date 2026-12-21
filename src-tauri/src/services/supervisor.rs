@@ -27,7 +27,7 @@ use crate::services::job::{spawn_in_job_with, Job};
 use crate::services::manifest::{ResolvedService, ResolvedStop, StopAction};
 use crate::services::php_pool::PoolMember;
 use crate::types::{HealthKind, ServiceState, ServiceStatus};
-use crate::util::fs::now_ms;
+use crate::util::fs::{now_ms, rotate_if_large};
 
 /// Console logs are rotated (to `<name>.1`) when they exceed this at start.
 pub const MAX_CONSOLE_BYTES: u64 = 5 * 1024 * 1024;
@@ -443,7 +443,13 @@ impl Supervisor {
         if let Some(dir) = svc.console_log.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        rotate_if_large(&svc.console_log, MAX_CONSOLE_BYTES)?;
+        // a locked `.1` must not stop the service starting: keep appending, try again next start
+        if let Err(e) = rotate_if_large(&svc.console_log, MAX_CONSOLE_BYTES) {
+            log::warn!(
+                "could not roll over {} ({e}); it keeps growing until the next start",
+                svc.console_log.display()
+            );
+        }
         let mut log = OpenOptions::new()
             .create(true)
             .append(true)
@@ -965,19 +971,6 @@ fn run_stop_command(bin: &Path, args: &[String], timeout_ms: u64, job: &Job) {
     }
     let _ = child.kill();
     let _ = child.wait();
-}
-
-/// Renames `path` to `<path>.1` (replacing an older one) when it is larger than `max`.
-pub fn rotate_if_large(path: &Path, max: u64) -> std::io::Result<bool> {
-    match std::fs::metadata(path) {
-        Ok(m) if m.len() > max => {
-            let mut rotated = path.as_os_str().to_owned();
-            rotated.push(".1");
-            std::fs::rename(path, rotated)?;
-            Ok(true)
-        }
-        _ => Ok(false),
-    }
 }
 
 /// The last `n` lines of a file (reads at most the final 64 KiB), lossy UTF-8.

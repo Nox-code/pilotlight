@@ -49,6 +49,11 @@ impl AppState {
         read(&self.config).clone()
     }
 
+    /// Reads a part of the config without cloning all of it.
+    pub fn with_cfg<R>(&self, f: impl FnOnce(&PilotlightJson) -> R) -> R {
+        f(&read(&self.config))
+    }
+
     pub fn cfg_mut(&self) -> RwLockWriteGuard<'_, PilotlightJson> {
         write(&self.config)
     }

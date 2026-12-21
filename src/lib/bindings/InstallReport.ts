@@ -5,4 +5,9 @@ export type InstallReport = { tool: Tool, version: string,
 /**
  * Where it went (folder or file); empty for winget installs.
  */
-path: string, notes: Array<string>, warnings: Array<string>, };
+path: string, notes: Array<string>, warnings: Array<string>, 
+/**
+ * False when the download had no published checksum (it relied on HTTPS alone), so the
+ * success toast can say "unverified" as Setup's list does. True for zips and winget.
+ */
+verified: boolean, };
