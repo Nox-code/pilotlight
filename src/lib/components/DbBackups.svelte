@@ -53,8 +53,7 @@
       return;
     }
     try {
-      const cfg = await api.getConfig();
-      await api.setPrefs({ ...cfg.prefs, dbBackupKeep: n });
+      await api.setPrefs({ dbBackupKeep: n });
       await onchanged();
       void schedules.refresh();
     } catch (e) {

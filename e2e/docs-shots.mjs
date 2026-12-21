@@ -246,8 +246,7 @@ async function shootThemes(k) {
   const shots = [];
   try {
     for (const t of list) {
-      const c = await k.invoke('get_config');
-      await k.invoke('set_prefs', { prefs: { ...c.prefs, theme: t.id } });
+      await k.invoke('set_prefs', { patch: { theme: t.id } });
       await k.eval('location.reload(), true');
       await k.ready();
       await page(k, 'Dashboard');
@@ -258,8 +257,7 @@ async function shootThemes(k) {
       shots.push([await k.shot(path.join(OUT, `theme-${t.id}.png`)), t.name]);
     }
   } finally {
-    const c = await k.invoke('get_config');
-    await k.invoke('set_prefs', { prefs: { ...c.prefs, theme: 'soot' } });
+    await k.invoke('set_prefs', { patch: { theme: 'soot' } });
   }
   return shots;
 }

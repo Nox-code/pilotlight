@@ -158,8 +158,7 @@
     fixing = c.id;
     try {
       if (fix.kind === 'mysqlLogin') {
-        const cfg = await api.getConfig();
-        await api.setPrefs({ ...cfg.prefs, mysqlUser: loginUser.trim() || 'root', mysqlPassword: loginPassword });
+        await api.setPrefs({ mysqlUser: loginUser.trim() || 'root', mysqlPassword: loginPassword });
         loginPassword = '';
       } else if (fix.kind === 'startMysql') {
         await api.startDatabaseServer('mysql');

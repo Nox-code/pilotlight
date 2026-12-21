@@ -80,7 +80,7 @@
     if (patch.theme) applyTheme(themes.find(patch.theme));
     savingPrefs = true;
     try {
-      config = await api.setPrefs(next);
+      config = await api.setPrefs(patch);
       updates.applyPrefs(config.prefs);
     } catch (e) {
       if (config) config.prefs = before;

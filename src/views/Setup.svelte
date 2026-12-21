@@ -200,8 +200,7 @@
 
   async function setNodeSource(source: NodeSource) {
     try {
-      const c = await api.getConfig();
-      await api.setPrefs({ ...c.prefs, nodeSource: source });
+      await api.setPrefs({ nodeSource: source });
       await refresh();
     } catch (e) {
       toasts.push('error', `Node: ${errorMessage(e)}`);

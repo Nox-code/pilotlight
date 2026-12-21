@@ -114,7 +114,8 @@ export const api = {
   frontendReady: () => invoke<null>('frontend_ready'),
   getConfig: () => invoke<AppConfig>('get_config'),
   setRoot: (root: string) => invoke<AppConfig>('set_root', { root }),
-  setPrefs: (prefs: Prefs) => invoke<AppConfig>('set_prefs', { prefs }),
+  /** Saves only the fields in `patch`; the backend merges them into what pilotlight.json holds. */
+  setPrefs: (patch: Partial<Prefs>) => invoke<AppConfig>('set_prefs', { patch }),
   /** Restarts MySQL; saves root + the new password as the MySQL login. */
   resetMysqlRootPassword: (password: string) => invoke<AppConfig>('reset_mysql_root_password', { password }),
   listServices: () => invoke<ServiceInfo[]>('list_services'),
