@@ -90,14 +90,36 @@ pub fn render(text: &str, domains: &[String]) -> String {
     out
 }
 
-/// Replaces the hosts file with `new_text`: backup into `backups`, stage the file in `stage_dir`,
-/// copy it over elevated, then confirm the copy landed. `Cancelled` when UAC is declined.
+/// Where to stage the new hosts file for `cmd /c copy` (pure): the first of `candidates` with no `%`
+/// or `!` in it. Inside quotes cmd takes `&`, `^` and the rest literally, but it still expands
+/// `%NAME%` (and `!NAME!` where delayed expansion is on in the registry), so a PILOTLIGHT_HOME like
+/// `D:\100%PATH%\x` would make it copy from a different path.
+fn stage_dir_for(candidates: &[PathBuf]) -> Option<&Path> {
+    candidates
+        .iter()
+        .map(PathBuf::as_path)
+        .find(|p| !p.to_string_lossy().contains(['%', '!']))
+}
+
+/// Replaces the hosts file with `new_text`: backup into `backups`, stage the file in `stage_dir`
+/// (or the temp folder when `stage_dir` has a `%`), copy it over elevated, then confirm the copy
+/// landed. `Cancelled` when UAC is declined.
 pub fn write_elevated(new_text: &str, stage_dir: &Path, backups: &Path) -> Result<(), CmdError> {
     // Tests (live ones included) and the e2e harness must never change the machine's real hosts
     // file: a live test once rewrote Pilotlight's block with its scratch sites.
     crate::util::sandbox::guard("writing the hosts file")?;
     let target = hosts_path();
     crate::util::fs::backup_file(&target, backups)?;
+    let candidates = [
+        stage_dir.to_path_buf(),
+        std::env::temp_dir().join("pilotlight"),
+    ];
+    let stage_dir = stage_dir_for(&candidates).ok_or_else(|| {
+        CmdError::invalid(
+            "cannot write the hosts file: both the Pilotlight folder and the temp folder have a % \
+             or ! in their path, which the elevated copy would misread",
+        )
+    })?;
     std::fs::create_dir_all(stage_dir)?;
     let staged = stage_dir.join("hosts.pilotlight-new");
     std::fs::write(&staged, new_text.as_bytes())?;
@@ -125,6 +147,24 @@ mod tests {
     use super::*;
 
     const LARAGON: &str = "127.0.0.1\tmailpit\t# Manual\r\n127.0.0.1      ally.test            #laragon magic!   \r\n";
+
+    #[test]
+    fn staging_skips_a_folder_with_a_percent_sign() {
+        let home = PathBuf::from(r"D:\100%PATH%\Pilotlight");
+        let temp = PathBuf::from(r"C:\Users\me\AppData\Local\Temp\pilotlight");
+        let plain = PathBuf::from(r"D:\R&D ^stuff\Pilotlight");
+        assert_eq!(
+            stage_dir_for(&[home.clone(), temp.clone()]),
+            Some(temp.as_path())
+        );
+        assert_eq!(
+            stage_dir_for(&[plain.clone(), temp]),
+            Some(plain.as_path()),
+            "& and ^ are literal inside cmd's quotes"
+        );
+        assert_eq!(stage_dir_for(&[home]), None);
+        assert_eq!(stage_dir_for(&[PathBuf::from(r"D:\wow!\Pilotlight")]), None);
+    }
 
     #[test]
     fn mapped_names_skip_comments() {
