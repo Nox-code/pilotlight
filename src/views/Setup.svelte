@@ -87,7 +87,13 @@
   async function applyUpdate(t: ToolStatus, u: ToolUpdate) {
     picking = null;
     const ok = await run(t.tool, () => (u.inPlace ? api.updateTool(t.tool) : api.installTool(t.tool, u.version)));
-    if (ok) toasts.push('success', u.inPlace ? `Updated ${t.label} to ${u.version}.` : `Installed ${u.label} next to ${u.current}.`);
+    if (ok) installed(t.tool, u.inPlace ? `Updated ${t.label} to ${u.version}.` : `Installed ${u.label} next to ${u.current}.`);
+  }
+
+  /** The success toast, which says so when the download had no checksum to check (as the list does). */
+  function installed(tool: Tool, text: string) {
+    const unverified = results[tool]?.report?.verified === false;
+    toasts.push('success', unverified ? `${text} Unverified: no checksum is published for it, so it relied on HTTPS alone.` : text);
   }
 
   onMount(() => {
@@ -160,7 +166,7 @@
     picking = null;
     const ok = await run(tool, () => api.installTool(tool, version));
     const label = byTool.get(tool)?.label ?? tool;
-    if (ok) toasts.push('success', `Installed ${label}.`);
+    if (ok) installed(tool, `Installed ${label}.`);
   }
 
   async function installZip(tool: Tool) {

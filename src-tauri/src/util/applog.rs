@@ -9,17 +9,24 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 /// Size at which the log moves aside and a new one starts.
 pub const MAX_BYTES: u64 = 1024 * 1024;
 
 pub const FILE_NAME: &str = "pilotlight.log";
 
+/// After a failed rollover (another program holds `pilotlight.log.1` open), wait this long before
+/// trying again, instead of trying on every line.
+const ROTATE_RETRY: Duration = Duration::from_secs(60);
+
 struct Sink {
     path: PathBuf,
     file: Option<File>,
     size: u64,
     max: u64,
+    /// Set after a failed rollover: no new try before then.
+    retry_at: Option<Instant>,
 }
 
 impl Sink {
@@ -29,6 +36,7 @@ impl Sink {
             file: None,
             size: 0,
             max,
+            retry_at: None,
         };
         sink.reopen();
         if sink.size >= max {
@@ -52,16 +60,31 @@ impl Sink {
 
     fn rotate(&mut self) {
         self.file = None;
-        let old = rotated(&self.path);
-        let _ = std::fs::remove_file(&old);
-        let _ = std::fs::rename(&self.path, &old);
+        let moved = std::fs::rename(&self.path, rotated(&self.path));
         self.reopen();
+        match moved {
+            Ok(()) => self.retry_at = None,
+            Err(e) => {
+                self.retry_at = Some(Instant::now() + ROTATE_RETRY);
+                // not through log::warn!: that would take this sink's lock again
+                let note = format!(
+                    "could not move {FILE_NAME} aside to {FILE_NAME}.1 ({e}); it keeps growing \
+                     and tries again in a minute"
+                );
+                self.append(&format_line(&timestamp(), log::Level::Warn, &note));
+            }
+        }
     }
 
     fn write(&mut self, line: &str) {
-        if self.size + line.len() as u64 > self.max && self.size > 0 {
+        let waiting = matches!(self.retry_at, Some(t) if Instant::now() < t);
+        if self.size + line.len() as u64 > self.max && self.size > 0 && !waiting {
             self.rotate();
         }
+        self.append(line);
+    }
+
+    fn append(&mut self, line: &str) {
         if let Some(f) = self.file.as_mut() {
             if f.write_all(line.as_bytes()).is_ok() {
                 self.size += line.len() as u64;
@@ -92,9 +115,7 @@ pub fn log_sources(home: &Path) -> Vec<crate::types::LogSource> {
 
 /// `pilotlight.log` → `pilotlight.log.1`.
 fn rotated(path: &Path) -> PathBuf {
-    let mut s = path.as_os_str().to_owned();
-    s.push(".1");
-    PathBuf::from(s)
+    crate::util::fs::rotated_path(path)
 }
 
 struct AppLog {
@@ -237,6 +258,33 @@ mod tests {
             std::fs::read_to_string(rotated(&path)).unwrap(),
             "0123456789012345678901234567890123456789\n"
         );
+    }
+
+    #[test]
+    fn a_locked_old_copy_is_noted_once_and_retried_later() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join(FILE_NAME);
+        std::fs::write(rotated(&path), "older\n").unwrap();
+        let mut sink = Sink::open(path.clone(), 20);
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1) // FILE_SHARE_READ only: no rename over it
+            .open(rotated(&path))
+            .unwrap();
+        sink.write("0123456789012345\n");
+        sink.write("one\n"); // over the cap: the rollover fails, a note goes in
+        sink.write("two\n"); // still over, but no new try (and no second note) yet
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text.matches("could not move").count(), 1, "{text}");
+        assert!(text.ends_with("one\ntwo\n"), "{text}");
+        drop(held);
+        sink.retry_at = Some(Instant::now()); // a minute later
+        sink.write("three\n");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "three\n");
+        assert!(std::fs::read_to_string(rotated(&path))
+            .unwrap()
+            .ends_with("one\ntwo\n"));
     }
 
     #[test]

@@ -494,6 +494,7 @@ fn install_pkg(
     if let Some((_, tmp)) = fcgid {
         let _ = std::fs::remove_dir_all(tmp);
     }
+    report.verified = pkg.checksum != Checksum::None;
     if let Some((_, moved, backup)) = aside {
         report.notes.insert(
             0,
@@ -675,6 +676,7 @@ fn configure(
         path: dest.to_string_lossy().into_owned(),
         notes,
         warnings,
+        verified: true,
     }
 }
 
@@ -1050,6 +1052,7 @@ fn winget(run: &Run, tool: Tool) -> CmdResult<InstallReport> {
         path: String::new(),
         notes,
         warnings: Vec::new(),
+        verified: true,
     })
 }
 

@@ -433,11 +433,11 @@ impl Log {
         if let Some(d) = path.parent() {
             let _ = std::fs::create_dir_all(d);
         }
-        if std::fs::metadata(path).is_ok_and(|m| m.len() > LOG_MAX_BYTES) {
-            let mut old = path.as_os_str().to_owned();
-            old.push(".1");
-            let _ = std::fs::remove_file(&old);
-            let _ = std::fs::rename(path, &old);
+        if let Err(e) = crate::util::fs::rotate_if_large(path, LOG_MAX_BYTES) {
+            log::warn!(
+                "could not roll over {} ({e}); it keeps growing until the next run",
+                path.display()
+            );
         }
         Log(std::fs::OpenOptions::new()
             .create(true)
@@ -721,6 +721,33 @@ pub fn launch(app: &AppHandle, start: Start) {
     }
 }
 
+/// How often the scheduler looks at the disk again to see whether the stack folder is valid.
+const ROOT_RECHECK: Duration = Duration::from_secs(5);
+
+/// [`crate::config::validate_root`] for the scheduler's tick, which would otherwise hit the disk
+/// five times a second: checked again after [`ROOT_RECHECK`], or at once when the root changes.
+#[derive(Default)]
+struct RootCheck {
+    last: Option<(PathBuf, bool, Instant)>,
+}
+
+impl RootCheck {
+    fn valid(&mut self, root: &Path, now: Instant) -> bool {
+        self.valid_with(root, now, crate::config::validate_root)
+    }
+
+    fn valid_with(&mut self, root: &Path, now: Instant, check: impl Fn(&Path) -> bool) -> bool {
+        if let Some((p, ok, at)) = &self.last {
+            if p == root && now.duration_since(*at) < ROOT_RECHECK {
+                return *ok;
+            }
+        }
+        let ok = check(root);
+        self.last = Some((root.to_path_buf(), ok, now));
+        ok
+    }
+}
+
 /// The scheduler thread: plans every 200 ms and launches what is due.
 pub fn spawn(app: AppHandle) {
     let spawned = std::thread::Builder::new()
@@ -728,6 +755,7 @@ pub fn spawn(app: AppHandle) {
         .spawn(move || {
             let zone = LocalZone;
             let mut flushed = Instant::now();
+            let mut root_ok = RootCheck::default();
             loop {
                 std::thread::sleep(TICK);
                 let state = app.state::<AppState>();
@@ -735,9 +763,12 @@ pub fn spawn(app: AppHandle) {
                     break;
                 }
                 let dir = super::dir(&state);
-                if crate::config::validate_root(&state.root()) {
-                    let defs = state.cfg().schedules;
-                    if !defs.is_empty() {
+                // clone only the schedules, and nothing at all when there are none
+                let defs = state.with_cfg(|c| {
+                    (!c.schedules.is_empty()).then(|| (c.schedules.clone(), c.root_path()))
+                });
+                if let Some((defs, root)) = defs {
+                    if root_ok.valid(&root, Instant::now()) {
                         for s in state.scheduler.plan(
                             &defs,
                             crate::util::fs::now_ms() as i64,
@@ -793,6 +824,25 @@ mod tests {
     }
 
     const MIN: i64 = 60_000;
+
+    #[test]
+    fn the_root_check_hits_the_disk_only_after_a_while_or_a_new_root() {
+        let calls = std::cell::Cell::new(0);
+        let check = |_: &Path| {
+            calls.set(calls.get() + 1);
+            true
+        };
+        let mut rc = RootCheck::default();
+        let t0 = Instant::now();
+        let a = Path::new(r"C:\stack-a");
+        assert!(rc.valid_with(a, t0, check));
+        assert!(rc.valid_with(a, t0 + Duration::from_secs(1), check));
+        assert_eq!(calls.get(), 1, "a second tick soon after reuses the answer");
+        rc.valid_with(Path::new(r"C:\stack-b"), t0 + Duration::from_secs(2), check);
+        assert_eq!(calls.get(), 2, "a new root is checked at once");
+        rc.valid_with(Path::new(r"C:\stack-b"), t0 + Duration::from_secs(8), check);
+        assert_eq!(calls.get(), 3, "and again once ROOT_RECHECK has passed");
+    }
 
     #[test]
     fn runs_when_due_and_skips_while_the_previous_run_goes() {
