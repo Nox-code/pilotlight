@@ -19,14 +19,18 @@ pub fn hosts_path() -> PathBuf {
 }
 
 /// Text with Pilotlight's block removed (pure). Returns `(outside, inside_names)`.
+///
+/// A BEGIN marker with no END after it (someone deleted the END line) is not a block: only the stray
+/// marker line goes, and every line after it stays outside, so the user's own entries are never lost.
 fn split(text: &str) -> (Vec<&str>, Vec<String>) {
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let mut outside = Vec::new();
     let mut inside = Vec::new();
     let mut in_block = false;
-    for line in text.split_inclusive('\n') {
+    for (i, line) in lines.iter().copied().enumerate() {
         let t = line.trim();
         if t == BEGIN {
-            in_block = true;
+            in_block = lines[i + 1..].iter().any(|l| l.trim() == END);
         } else if in_block && t == END {
             in_block = false;
         } else if in_block {
@@ -164,6 +168,25 @@ mod tests {
         );
         // nothing wanted: the block disappears, the rest is byte-identical
         assert_eq!(render(&fewer, &[]), LARAGON);
+    }
+
+    #[test]
+    fn a_begin_marker_without_end_keeps_the_lines_after_it() {
+        let broken = format!("{LARAGON}{BEGIN}\r\n127.0.0.1 old.test\r\n10.0.0.5 nas.lan\r\n");
+        let out = render(&broken, &["new.test".into()]);
+        // the stray marker goes; nothing after it is dropped
+        assert_eq!(
+            out,
+            format!(
+                "{LARAGON}127.0.0.1 old.test\r\n10.0.0.5 nas.lan\r\n{BEGIN}\r\n127.0.0.1 new.test\r\n{END}\r\n"
+            )
+        );
+        assert!(mapped(&out).contains("nas.lan"));
+        // and a name the user still has outside isn't added again
+        assert_eq!(
+            render(&broken, &["old.test".into()]),
+            format!("{LARAGON}127.0.0.1 old.test\r\n10.0.0.5 nas.lan\r\n")
+        );
     }
 
     #[test]

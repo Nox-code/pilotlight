@@ -33,13 +33,53 @@ pub async fn reset_mysql_root_password(app: AppHandle, password: String) -> CmdR
     .await
 }
 
-/// Saves the Settings preferences and applies the theme to the window. Takes no op lock.
+/// Saves changed preferences and applies the theme to the window. Takes no op lock.
+///
+/// `patch` holds only the fields to change: the stored preferences are read under the same lock that
+/// writes them, so a page holding an older copy can't put back values another page or command changed
+/// since (the MySQL login after a root password reset, HTTPS, the backups to keep...).
 #[tauri::command]
 pub fn set_prefs(
     app: AppHandle,
     state: State<'_, AppState>,
-    mut prefs: config::Prefs,
+    patch: serde_json::Value,
 ) -> CmdResult<AppConfig> {
+    {
+        let mut cfg = state.cfg_mut();
+        let mut prefs = config::merge_prefs(&cfg.prefs, &patch).map_err(CmdError::invalid)?;
+        normalize_prefs(&state, &mut prefs)?;
+        // set by the backend or by their own commands only
+        prefs.tray_hint_shown |= cfg.prefs.tray_hint_shown;
+        prefs.web_server = cfg.prefs.web_server.clone();
+        prefs.php_processes = cfg.prefs.php_processes;
+        prefs.php_max_requests = cfg.prefs.php_max_requests;
+        prefs.sites_https = cfg.prefs.sites_https;
+        if prefs.launch_at_login != cfg.prefs.launch_at_login {
+            let exe = std::env::current_exe()
+                .map_err(|e| CmdError::Io(format!("cannot find pilotlight.exe: {e}")))?;
+            crate::util::autostart::set(prefs.launch_at_login, &exe, &state.paths.backups)?;
+        }
+        state
+            .supervisor
+            .set_kill_on_close(!prefs.keep_services_on_exit);
+        let previous = std::mem::replace(&mut cfg.prefs, prefs);
+        if let Err(e) = config::save(&state.paths, &cfg) {
+            state
+                .supervisor
+                .set_kill_on_close(!previous.keep_services_on_exit);
+            cfg.prefs = previous;
+            return Err(CmdError::Io(format!("cannot save pilotlight.json: {e}")));
+        }
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        crate::apply_window_theme(&w, &state.paths, &state.cfg().prefs);
+    }
+    Ok(config::to_wire(&state.paths, &state.cfg()))
+}
+
+/// Checks and tidies merged preferences (trimmed names, known ids, clamped numbers). Must not read
+/// the config: the caller holds its write lock.
+fn normalize_prefs(state: &AppState, prefs: &mut config::Prefs) -> CmdResult<()> {
     if !crate::themes::list(&state.paths.themes)
         .themes
         .iter()
@@ -78,30 +118,7 @@ pub fn set_prefs(
     if prefs.mysql_user.is_empty() {
         prefs.mysql_user = "root".to_string();
     }
-    state
-        .supervisor
-        .set_kill_on_close(!prefs.keep_services_on_exit);
-    if prefs.launch_at_login != state.cfg().prefs.launch_at_login {
-        let exe = std::env::current_exe()
-            .map_err(|e| CmdError::Io(format!("cannot find pilotlight.exe: {e}")))?;
-        crate::util::autostart::set(prefs.launch_at_login, &exe, &state.paths.backups)?;
-    }
-    {
-        let mut cfg = state.cfg_mut();
-        prefs.tray_hint_shown |= cfg.prefs.tray_hint_shown;
-        prefs.web_server = cfg.prefs.web_server.clone();
-        prefs.php_processes = cfg.prefs.php_processes;
-        prefs.php_max_requests = cfg.prefs.php_max_requests;
-        let previous = std::mem::replace(&mut cfg.prefs, prefs);
-        if let Err(e) = config::save(&state.paths, &cfg) {
-            cfg.prefs = previous;
-            return Err(CmdError::Io(format!("cannot save pilotlight.json: {e}")));
-        }
-    }
-    if let Some(w) = app.get_webview_window("main") {
-        crate::apply_window_theme(&w, &state.paths, &state.cfg().prefs);
-    }
-    Ok(config::to_wire(&state.paths, &state.cfg()))
+    Ok(())
 }
 
 #[tauri::command]

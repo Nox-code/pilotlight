@@ -206,6 +206,25 @@ pub struct Prefs {
     pub check_for_updates: bool,
 }
 
+/// `current` with the fields named in `patch` (a camelCase JSON object) replaced (pure). An unknown
+/// field or a value of the wrong type is an error, so a typo can't be saved as "nothing changed".
+pub fn merge_prefs(current: &Prefs, patch: &serde_json::Value) -> Result<Prefs, String> {
+    let serde_json::Value::Object(changes) = patch else {
+        return Err("preferences must be an object of the fields to change".into());
+    };
+    let mut merged = serde_json::to_value(current).map_err(|e| e.to_string())?;
+    let fields = merged
+        .as_object_mut()
+        .ok_or("preferences did not serialize to an object")?;
+    for (key, value) in changes {
+        let Some(slot) = fields.get_mut(key) else {
+            return Err(format!("unknown preference: {key}"));
+        };
+        *slot = value.clone();
+    }
+    serde_json::from_value(merged).map_err(|e| format!("bad preference value: {e}"))
+}
+
 /// Upper bound for [`Prefs::notify_history`].
 pub const MAX_NOTIFY_HISTORY: u32 = 5000;
 /// Upper bound for [`Prefs::db_backup_keep`].
@@ -370,6 +389,31 @@ fn is_writable_dir(dir: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn merge_prefs_changes_only_the_named_fields() {
+        let current = Prefs {
+            mysql_password: "set-by-reset".into(),
+            db_backup_keep: 9,
+            ..Prefs::default()
+        };
+        let merged = merge_prefs(&current, &serde_json::json!({ "theme": "nord" })).unwrap();
+        assert_eq!(merged.theme, "nord");
+        // a page holding an older copy no longer sends these, so they survive
+        assert_eq!(merged.mysql_password, "set-by-reset");
+        assert_eq!(merged.db_backup_keep, 9);
+    }
+
+    #[test]
+    fn merge_prefs_refuses_unknown_fields_wrong_types_and_non_objects() {
+        let p = Prefs::default();
+        assert!(merge_prefs(&p, &serde_json::json!({ "themee": "nord" }))
+            .unwrap_err()
+            .contains("unknown preference: themee"));
+        assert!(merge_prefs(&p, &serde_json::json!({ "dbBackupKeep": "five" })).is_err());
+        assert!(merge_prefs(&p, &serde_json::json!(["theme"])).is_err());
+        assert_eq!(merge_prefs(&p, &serde_json::json!({})).unwrap(), p);
+    }
 
     #[test]
     fn corrupt_config_is_moved_aside_and_defaults_used() {

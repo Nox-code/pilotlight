@@ -821,7 +821,12 @@ pub fn open_terminal(state: &AppState, cwd: Option<&str>) -> CmdResult<()> {
     };
     let cfg = state.cfg();
     let (path, php_label) = stack_path(state, &cwd);
-    let title = format!("Pilotlight: PHP {php_label}");
+    // the label comes from a folder name; keep cmd's `title` and PowerShell's '...' from reading
+    // anything in it as syntax (&, |, ', ^ ...)
+    let title: String = format!("Pilotlight: PHP {php_label}")
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || " .:-_()".contains(*c))
+        .collect();
     let sys = crate::util::win::system_dir();
     let mut cmd = match cfg.prefs.terminal.as_str() {
         "cmd" => {

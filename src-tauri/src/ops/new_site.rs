@@ -1033,7 +1033,14 @@ pub fn create(
             return Ok(report(name, domain, warnings, None));
         }
         Source::WordPress => {
-            let version = fetch_wordpress(state, &mut run, &path)?;
+            let version = match fetch_wordpress(state, &mut run, &path) {
+                Ok(v) => v,
+                Err(e) => {
+                    // a download or unpack that stopped half way must not block the next try
+                    remove_half_made(&mut run, &path);
+                    return Err(e);
+                }
+            };
             let configured = configure_wordpress(state, &mut run, &name, &path, &mut warnings);
             if let Err(e) = configured {
                 remove_half_made(&mut run, &path);

@@ -171,8 +171,7 @@
   async function saveLogin(e: SubmitEvent) {
     e.preventDefault();
     await run('login', 'MySQL login', async () => {
-      const cfg = await api.getConfig();
-      await api.setPrefs({ ...cfg.prefs, mysqlUser: loginUser.trim() || 'root', mysqlPassword: loginPassword });
+      await api.setPrefs({ mysqlUser: loginUser.trim() || 'root', mysqlPassword: loginPassword });
       loginPassword = '';
       await refresh();
     });
