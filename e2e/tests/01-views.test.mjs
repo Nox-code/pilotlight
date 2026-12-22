@@ -4,7 +4,7 @@ import { noPageErrors, usePilotlight } from '../lib/test.mjs';
 
 const { step } = usePilotlight('views');
 
-const VIEWS = ['Dashboard', 'Sites', 'Databases', 'Mail', 'Actions', 'Schedules', 'Monitor', 'Logs', 'PHP', 'Setup', 'Certificates', 'Settings'];
+const VIEWS = ['Dashboard', 'Sites', 'Databases', 'Mail', 'Actions', 'Schedules', 'Monitor', 'Logs', 'Doctor', 'PHP', 'Setup', 'Certificates', 'Settings'];
 
 for (const v of VIEWS) {
   step(`${v} renders`, async (k) => {

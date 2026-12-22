@@ -2,6 +2,7 @@
 pub mod artisan;
 pub mod configs;
 pub mod databases;
+pub mod doctor;
 pub mod lifecycle;
 pub mod mail;
 pub mod monitor_loop;

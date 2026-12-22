@@ -1431,6 +1431,100 @@ pub struct ApacheModules {
     pub modules: Vec<ApacheModule>,
 }
 
+// ---- doctor ------------------------------------------------------------------------------------
+
+/// Worst last, so checks sort by it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, TS)]
+#[serde(rename_all = "lowercase")]
+pub enum DoctorLevel {
+    Ok,
+    Warning,
+    Problem,
+}
+
+/// In the order the Doctor page shows them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, TS)]
+#[serde(rename_all = "lowercase")]
+pub enum DoctorGroup {
+    Stack,
+    Php,
+    Network,
+    Sites,
+}
+
+/// What the page offers next to a finding: an existing command, or the page to sort it out on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum DoctorFix {
+    /// Go to a page of the app.
+    Open {
+        view: String,
+    },
+    /// Open the log of a service (or `pilotlight`).
+    Logs {
+        group: String,
+    },
+    OpenFolder {
+        path: String,
+    },
+    /// Stop a Windows service that holds a port `label` needs.
+    StopOsService {
+        name: String,
+        label: String,
+    },
+    ApplySites,
+    TrustCa,
+    SwitchPhp {
+        folder: String,
+    },
+    CreatePhpIni {
+        folder: String,
+        template: String,
+    },
+    PhpExtensions {
+        folder: String,
+        names: Vec<String>,
+    },
+    StartDatabase {
+        engine: DbEngine,
+    },
+    SiteDatabase {
+        site: String,
+    },
+    SiteMail {
+        site: String,
+    },
+    AppUrl {
+        site: String,
+    },
+    GenerateAppKey {
+        site: String,
+    },
+    RunAction {
+        id: String,
+        site: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DoctorCheck {
+    /// Stable between runs, such as `site:blog:key`.
+    pub id: String,
+    pub group: DoctorGroup,
+    pub level: DoctorLevel,
+    pub title: String,
+    pub detail: String,
+    pub fix: Option<DoctorFix>,
+}
+
+/// The Doctor page.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DoctorReport {
+    pub checks: Vec<DoctorCheck>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

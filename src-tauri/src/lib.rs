@@ -378,6 +378,7 @@ pub fn run() {
             commands::apache_modules,
             commands::set_apache_module,
             commands::untrust_pilotlight_ca,
+            commands::run_doctor,
             commands::mail_state,
             commands::mail_unread,
             commands::fix_php_mail,

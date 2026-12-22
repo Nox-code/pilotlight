@@ -1,5 +1,7 @@
 # Troubleshooting
 
+Start with [Doctor](pilotlight:go/doctor). It checks the tools, PHP, ports, certificates and every site, and fixes most of what's below with one click. See [what it checks](doctor.md).
+
 ## Windows protected your PC
 
 The installer isn't code-signed yet, so Windows SmartScreen warns about it on download and the first time it runs. Choose **More info**, then **Run anyway**. Your browser may also ask you to keep the download. Download Pilotlight only from its GitHub releases page.

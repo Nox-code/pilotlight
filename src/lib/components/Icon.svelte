@@ -34,7 +34,8 @@
     | 'clock'
     | 'file'
     | 'help'
-    | 'shield';
+    | 'shield'
+    | 'checkup';
 
   // Stroke icons on a 24 grid; each entry is a list of path data strings.
   const paths: Record<IconName, string[]> = {
@@ -54,6 +55,7 @@
     copy: ['M8 8h12v12H8z', 'M16 8V4H4v12h4'],
     trash: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13'],
     shield: ['M12 3l7.5 3v5.5c0 4.6-3.1 8.2-7.5 9.5-4.4-1.3-7.5-4.9-7.5-9.5V6z', 'M8.8 12.2l2.2 2.2 4.2-4.4'],
+    checkup: ['M9 3.5h6v3.5H9z', 'M9 5H5v15.5h14V5h-4', 'M8.5 13.5l2.5 2.5 4.5-5'],
     up: ['M6 15l6-6 6 6'],
     down: ['M6 9l6 6 6-6'],
     check: ['M5 12.5l4.5 4.5L19 7.5'],

@@ -42,6 +42,7 @@ const VIEWS: { view: View; label: string }[] = [
   { view: 'actions', label: 'Actions' },
   { view: 'monitor', label: 'Monitor' },
   { view: 'logs', label: 'Logs' },
+  { view: 'doctor', label: 'Doctor' },
   { view: 'php', label: 'PHP' },
   { view: 'config', label: 'Config files' },
   { view: 'setup', label: 'Setup' },

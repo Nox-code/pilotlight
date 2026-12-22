@@ -24,6 +24,7 @@
   import Actions from './views/Actions.svelte';
   import Dashboard from './views/Dashboard.svelte';
   import Databases from './views/Databases.svelte';
+  import Doctor from './views/Doctor.svelte';
   import Logs from './views/Logs.svelte';
   import Mail from './views/Mail.svelte';
   import Monitor from './views/Monitor.svelte';
@@ -48,6 +49,7 @@
     { view: 'schedules', label: 'Schedules', icon: 'clock' },
     { view: 'monitor', label: 'Monitor', icon: 'monitor' },
     { view: 'logs', label: 'Logs', icon: 'logs' },
+    { view: 'doctor', label: 'Doctor', icon: 'checkup' },
     { view: 'php', label: 'PHP', icon: 'php' },
     { view: 'config', label: 'Config', icon: 'file' },
     { view: 'setup', label: 'Setup', icon: 'download' },
@@ -218,6 +220,8 @@
         <Config />
       {:else if nav.view === 'setup'}
         <Setup />
+      {:else if nav.view === 'doctor'}
+        <Doctor />
       {:else if nav.view === 'certificates'}
         <Certificates />
       {:else if nav.view === 'help'}
