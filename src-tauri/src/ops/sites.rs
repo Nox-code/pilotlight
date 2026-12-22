@@ -1,7 +1,6 @@
 //! Sites page orchestration: status, apply (vhosts + hosts + Apache restart), open a site, and
 //! "open terminal" with the stack's PHP, Composer, MySQL and Node first on PATH.
 
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 
 use crate::error::{CmdError, CmdResult};
@@ -9,6 +8,7 @@ use crate::ops::{lifecycle, win_path};
 use crate::sites::{self, hosts, Found};
 use crate::state::AppState;
 use crate::types::{Mode, Site, SitesApplyReport, SitesState};
+use crate::util::cmd;
 use crate::{config, php};
 
 /// The configured sites folder, `{root}\www` by default.
@@ -720,17 +720,9 @@ pub fn open(state: &AppState, name: &str) -> CmdResult<()> {
     } else {
         format!("http://{}:{port}/", site.domain)
     };
-    let explorer = std::env::var_os("SystemRoot")
-        .map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from)
-        .join("explorer.exe");
-    let mut c = std::process::Command::new(explorer);
-    c.arg(&url);
-    if crate::util::sandbox::intercept(&c) {
-        return Ok(());
-    }
-    c.spawn()
-        .map_err(|e| CmdError::win32(format!("cannot open {url}: {e}")))?;
-    Ok(())
+    let c = cmd::explorer().arg(&url);
+    c.open()
+        .map_err(|e| CmdError::win32(format!("cannot open {url}: {e}")))
 }
 
 /// Stack folders to put first on a terminal's PATH (pure apart from `exists`).
@@ -829,42 +821,30 @@ pub fn open_terminal(state: &AppState, cwd: Option<&str>) -> CmdResult<()> {
         .filter(|c| c.is_ascii_alphanumeric() || " .:-_()".contains(*c))
         .collect();
     let sys = crate::util::win::system_dir();
-    let mut cmd = match cfg.prefs.terminal.as_str() {
-        "cmd" => {
-            let mut c = std::process::Command::new(sys.join("cmd.exe"));
-            c.raw_arg(format!("/k title {title}"));
-            c
-        }
+    let terminal = match cfg.prefs.terminal.as_str() {
+        "cmd" => cmd::launch(sys.join("cmd.exe")).raw_arg(format!("/k title {title}")),
         other => {
             let exe = if other == "pwsh" {
                 find_on_path("pwsh.exe")
                     .or_else(|| Some(PathBuf::from("C:\\Program Files\\PowerShell\\7\\pwsh.exe")).filter(|p| p.is_file()))
                     .ok_or_else(|| CmdError::not_found("PowerShell 7 (pwsh.exe) is not installed; pick Windows PowerShell in Settings"))?
             } else {
-                sys.join("WindowsPowerShell")
-                    .join("v1.0")
-                    .join("powershell.exe")
+                cmd::powershell_exe()
             };
-            let mut c = std::process::Command::new(exe);
-            c.args([
+            cmd::launch(exe).args([
                 "-NoLogo",
                 "-NoExit",
                 "-Command",
                 &format!("$Host.UI.RawUI.WindowTitle = '{title}'"),
-            ]);
-            c
+            ])
         }
     };
-    const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
-    cmd.current_dir(&cwd)
+    terminal
+        .current_dir(&cwd)
         .env("PATH", path)
-        .creation_flags(CREATE_NEW_CONSOLE);
-    if crate::util::sandbox::intercept(&cmd) {
-        return Ok(());
-    }
-    cmd.spawn()
-        .map_err(|e| CmdError::win32(format!("cannot open a terminal: {e}")))?;
-    Ok(())
+        .new_console()
+        .open()
+        .map_err(|e| CmdError::win32(format!("cannot open a terminal: {e}")))
 }
 
 #[cfg(test)]

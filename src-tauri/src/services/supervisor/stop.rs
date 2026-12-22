@@ -63,12 +63,11 @@ pub(super) fn graceful_stop(
 
 /// Runs the graceful stop command and waits for the job to empty (or the timeout).
 pub(super) fn run_stop_command(bin: &Path, args: &[String], timeout_ms: u64, job: &Job) {
-    let mut cmd = Command::new(bin);
+    let mut cmd = crate::util::cmd::background(bin);
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW);
+        .stderr(Stdio::null());
     let Ok(mut child) = cmd.spawn() else { return };
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
     while Instant::now() < deadline && !job.pids().is_empty() {

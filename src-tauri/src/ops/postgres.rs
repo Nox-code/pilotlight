@@ -87,7 +87,7 @@ impl PgConn {
     /// A `psql` command on `database`: unaligned, tuples only, tab-separated, stop at the
     /// first error, no psqlrc.
     pub fn psql(&self, database: &str) -> Command {
-        let mut c = Command::new(&self.client);
+        let mut c = crate::util::cmd::background(&self.client);
         c.args([
             "-X",
             "-w",
@@ -139,7 +139,7 @@ impl PgConn {
     /// `pg_dump --create` of one database into `file`: a plain SQL script that recreates the
     /// database and connects to it, so a restore is `psql -f` on `postgres`.
     pub fn dump_cmd(&self, database: &str, file: &Path) -> Option<Command> {
-        let mut c = Command::new(self.dump_exe()?);
+        let mut c = crate::util::cmd::background(self.dump_exe()?);
         c.args([
             "-w",
             "-h",

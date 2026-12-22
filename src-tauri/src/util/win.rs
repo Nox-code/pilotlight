@@ -2,10 +2,8 @@
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
 
-/// Process creation flag that starts a console program without a console window. Every spawn
-/// Pilotlight runs in the background uses it: directly, or through [`crate::util::stream::run`],
-/// [`crate::services::job::spawn_in_job`] or `ops::new_site::capture`. Programs the user is meant
-/// to see (Explorer, the database tools, the terminal) leave it off.
+/// Process creation flag that starts a console program without a console window. Only
+/// [`crate::util::cmd`] and [`crate::services::job`] set it.
 pub const CREATE_NO_WINDOW: u32 = windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
 /// UTF-16, NUL-terminated, for `*W` APIs.

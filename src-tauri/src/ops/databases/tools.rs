@@ -1,13 +1,13 @@
 //! Adminer, DBeaver and HeidiSQL: finding them and opening them on a database.
 
 use std::path::PathBuf;
-use std::process::Command;
 
 use crate::error::{CmdError, CmdResult};
 use crate::ops::postgres::{self};
 use crate::ops::{mysql, sites as site_ops};
 use crate::state::AppState;
 use crate::types::{DbEngine, DbTools, ServiceState};
+use crate::util::cmd;
 
 /// The database tools Pilotlight can open, and what stops Adminer from opening yet.
 pub fn tools(state: &AppState) -> DbTools {
@@ -110,17 +110,9 @@ pub fn open_adminer(state: &AppState, engine: DbEngine, database: Option<&str>) 
             adminer_link(&base, engine, port, postgres::USER, false, database)
         }
     };
-    let explorer = std::env::var_os("SystemRoot")
-        .map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from)
-        .join("explorer.exe");
-    let mut c = Command::new(explorer);
-    c.arg(&url);
-    if crate::util::sandbox::intercept(&c) {
-        return Ok(());
-    }
-    c.spawn()
-        .map_err(|e| CmdError::win32(format!("cannot open {url}: {e}")))?;
-    Ok(())
+    let c = cmd::explorer().arg(&url);
+    c.open()
+        .map_err(|e| CmdError::win32(format!("cannot open {url}: {e}")))
 }
 
 /// DBeaver's `-con` connection spec for a temporary connection (pure). DBeaver takes a driver
@@ -180,17 +172,12 @@ pub fn open_dbeaver(state: &AppState, engine: DbEngine, database: Option<&str>) 
             dbeaver_args("PostgreSQL", port, (postgres::USER, ""), database)
         }
     };
-    let mut c = Command::new(&exe);
-    c.args(args);
+    let mut c = cmd::launch(&exe).args(args);
     if let Some(dir) = exe.parent() {
-        c.current_dir(dir);
+        c = c.current_dir(dir);
     }
-    if crate::util::sandbox::intercept(&c) {
-        return Ok(());
-    }
-    c.spawn()
-        .map_err(|e| CmdError::win32(format!("cannot start DBeaver: {e}")))?;
-    Ok(())
+    c.open()
+        .map_err(|e| CmdError::win32(format!("cannot start DBeaver: {e}")))
 }
 
 /// `{root}\bin\heidisql\heidisql.exe` (Laragon ships it there).
@@ -233,15 +220,10 @@ pub fn open_heidisql(state: &AppState, database: Option<&str>) -> CmdResult<()> 
     })?;
     let (_, port) = mysql::client(state)
         .ok_or_else(|| CmdError::not_found("no MySQL service is configured"))?;
-    let mut c = Command::new(&exe);
-    c.args(heidisql_args(port, &mysql::login(state), database));
+    let mut c = cmd::launch(&exe).args(heidisql_args(port, &mysql::login(state), database));
     if let Some(dir) = exe.parent() {
-        c.current_dir(dir);
+        c = c.current_dir(dir);
     }
-    if crate::util::sandbox::intercept(&c) {
-        return Ok(());
-    }
-    c.spawn()
-        .map_err(|e| CmdError::win32(format!("cannot start HeidiSQL: {e}")))?;
-    Ok(())
+    c.open()
+        .map_err(|e| CmdError::win32(format!("cannot start HeidiSQL: {e}")))
 }

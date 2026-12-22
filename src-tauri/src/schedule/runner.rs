@@ -4,7 +4,6 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io::Write;
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -497,10 +496,8 @@ fn run_command(
         );
     }
     let (path, _) = crate::ops::sites::stack_path(state, &cwd);
-    let mut c = std::process::Command::new(crate::util::win::system_dir().join("cmd.exe"));
-    c.raw_arg(format!("/d /s /c \"{command}\""))
-        .current_dir(&cwd)
-        .env("PATH", path);
+    let mut c = crate::util::cmd::shell(command);
+    c.current_dir(&cwd).env("PATH", path);
     let mut pick = ErrorPick::default();
     match crate::util::stream::run(&mut c, timeout, cancel, &mut |l| {
         let l = strip_ansi(&l);

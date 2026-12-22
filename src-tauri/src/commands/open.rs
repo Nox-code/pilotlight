@@ -1,7 +1,6 @@
 //! Opening paths, Pilotlight's project pages and the user guide's web links.
 
-use std::os::windows::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::error::{CmdError, CmdResult};
 
@@ -75,20 +74,15 @@ fn open_path_blocking(target: &str) -> CmdResult<()> {
         (p.is_dir(), p.is_file())
     })?;
     let t = explorer_target(&kind, target);
-    let sysroot =
-        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from);
-    let mut cmd = std::process::Command::new(sysroot.join("explorer.exe"));
-    match kind {
+    let explorer = crate::util::cmd::explorer();
+    let launch = match kind {
         // explorer parses its own command line: the quotes must reach it verbatim
-        OpenKind::File => cmd.raw_arg(format!("/select,\"{t}\"")),
-        OpenKind::Dir | OpenKind::Url => cmd.arg(&t),
+        OpenKind::File => explorer.raw_arg(format!("/select,\"{t}\"")),
+        OpenKind::Dir | OpenKind::Url => explorer.arg(&t),
     };
-    if crate::util::sandbox::intercept(&cmd) {
-        return Ok(());
-    }
-    cmd.spawn()
-        .map_err(|e| CmdError::win32(format!("cannot open {t}: {e}")))?;
-    Ok(())
+    launch
+        .open()
+        .map_err(|e| CmdError::win32(format!("cannot open {t}: {e}")))
 }
 
 /// Pilotlight's own pages on GitHub. Unlike [`open_path`], the page never supplies the URL: it can only
@@ -159,16 +153,10 @@ pub async fn open_doc_link(url: String) -> CmdResult<()> {
 
 /// Hands an https URL to Windows, which opens it in the default browser (recorded in sandbox mode).
 fn open_in_browser(url: &str) -> CmdResult<()> {
-    let sysroot =
-        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from);
-    let mut cmd = std::process::Command::new(sysroot.join("explorer.exe"));
-    cmd.arg(url);
-    if crate::util::sandbox::intercept(&cmd) {
-        return Ok(());
-    }
-    cmd.spawn()
-        .map_err(|e| CmdError::win32(format!("cannot open {url}: {e}")))?;
-    Ok(())
+    crate::util::cmd::explorer()
+        .arg(url)
+        .open()
+        .map_err(|e| CmdError::win32(format!("cannot open {url}: {e}")))
 }
 
 #[cfg(test)]

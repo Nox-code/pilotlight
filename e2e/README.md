@@ -64,7 +64,7 @@ pnpm pilotlight down               stop the stack, close Pilotlight, delete the 
   - kills Pilotlight, and any leftover process whose program is inside the scratch stack;
   - deletes the home.
 - **When a test fails:** the home is kept, together with its `pilotlight.log` and `stderr.log`, and a screenshot of the moment
-  it failed is saved to `e2e/out/<file>/`.
+  it failed is saved to `e2e/out/<file>/`. The next run of that file removes it.
 
 ## Writing a test
 

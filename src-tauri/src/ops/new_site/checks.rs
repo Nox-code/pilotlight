@@ -186,8 +186,7 @@ pub(crate) fn capture_split_input(
 ) -> Option<(bool, String, String)> {
     cmd.stdin(stdin)
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .creation_flags(CREATE_NO_WINDOW);
+        .stderr(Stdio::piped());
     let (mut child, job) = crate::services::job::spawn_in_job(cmd).ok()?;
     let (mut out, mut err) = (child.stdout.take()?, child.stderr.take()?);
     let r = std::thread::spawn(move || {
@@ -217,7 +216,10 @@ pub(crate) fn capture_split_input(
 
 /// Loaded PHP modules from `php -m`, lowercased.
 pub fn php_modules(php_exe: &Path) -> Option<Vec<String>> {
-    let (ok, text) = capture(Command::new(php_exe).arg("-m"), Duration::from_secs(10))?;
+    let (ok, text) = capture(
+        crate::util::cmd::background(php_exe).arg("-m"),
+        Duration::from_secs(10),
+    )?;
     ok.then(|| {
         text.lines()
             .map(|l| l.trim().to_ascii_lowercase())
@@ -427,8 +429,11 @@ pub fn preflight(state: &AppState) -> NewSiteEnv {
     let npm = find_in(&path_var, "npm.cmd");
     match (&node, &npm) {
         (Some(n), Some(_)) => {
-            let v = capture(Command::new(n).arg("--version"), Duration::from_secs(10))
-                .and_then(|(_, t)| node_version(&t));
+            let v = capture(
+                crate::util::cmd::background(n).arg("--version"),
+                Duration::from_secs(10),
+            )
+            .and_then(|(_, t)| node_version(&t));
             match v {
                 Some(v) if v.as_slice() >= MIN_NODE.as_slice() => {
                     let s = v.iter().map(u64::to_string).collect::<Vec<_>>().join(".");

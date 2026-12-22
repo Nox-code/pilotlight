@@ -556,7 +556,7 @@ mod tests {
 
     /// `mklink /J` (junctions need no admin or developer mode, unlike symbolic links).
     fn junction(link: &Path, target: &Path) {
-        let out = std::process::Command::new("cmd")
+        let out = crate::util::cmd::background("cmd")
             .args(["/C", "mklink", "/J"])
             .arg(link)
             .arg(target)

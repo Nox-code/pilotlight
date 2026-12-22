@@ -33,7 +33,7 @@ pub(super) fn member_command(m: &PoolMember, console_log: &Path) -> std::io::Res
         .append(true)
         .open(console_log)?;
     let err = log.try_clone()?;
-    let mut cmd = Command::new(&m.bin);
+    let mut cmd = crate::util::cmd::background(&m.bin);
     cmd.args(&m.args)
         .envs(&m.env)
         .stdin(Stdio::null())

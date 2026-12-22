@@ -5,7 +5,6 @@
 //! service up again) when the check or the restart fails.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use crate::error::{CmdError, CmdResult};
@@ -297,7 +296,7 @@ pub fn read(state: &AppState, id: &str) -> CmdResult<ConfigText> {
 /// Runs the file's syntax check: `Ok(output)` when it passed (or there is none).
 fn run_check(t: &Target) -> Result<Option<String>, String> {
     let path = t.path.to_string_lossy().into_owned();
-    let mut cmd = Command::new(&t.exe);
+    let mut cmd = crate::util::cmd::background(&t.exe);
     match t.check {
         Check::None => return Ok(None),
         Check::Apache => cmd.args(&t.svc.args).args(["-t", "-f", &path]),

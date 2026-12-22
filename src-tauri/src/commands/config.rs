@@ -48,12 +48,7 @@ pub fn set_prefs(
         let mut cfg = state.cfg_mut();
         let mut prefs = config::merge_prefs(&cfg.prefs, &patch).map_err(CmdError::invalid)?;
         normalize_prefs(&state, &mut prefs)?;
-        // set by the backend or by their own commands only
-        prefs.tray_hint_shown |= cfg.prefs.tray_hint_shown;
-        prefs.web_server = cfg.prefs.web_server.clone();
-        prefs.php_processes = cfg.prefs.php_processes;
-        prefs.php_max_requests = cfg.prefs.php_max_requests;
-        prefs.sites_https = cfg.prefs.sites_https;
+        config::keep_owned_prefs(&cfg.prefs, &mut prefs);
         if prefs.launch_at_login != cfg.prefs.launch_at_login {
             let exe = std::env::current_exe()
                 .map_err(|e| CmdError::Io(format!("cannot find pilotlight.exe: {e}")))?;

@@ -27,7 +27,7 @@ use std::os::windows::io::AsRawHandle;
 use windows_sys::Win32::Foundation::{DuplicateHandle, HANDLE};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, WaitForMultipleObjects};
 
-use crate::util::win::{OwnedHandle, CREATE_NO_WINDOW};
+use crate::util::win::OwnedHandle;
 
 use crate::error::{CmdError, CmdResult};
 use crate::services::health;
@@ -281,7 +281,7 @@ impl Supervisor {
         let kill = self.inner.kill_on_close.load(Ordering::SeqCst);
         let cannot = |e: std::io::Error| CmdError::Io(format!("cannot start {}: {e}", svc.label));
         let (child, job, slots) = if svc.pool.is_empty() {
-            let mut cmd = Command::new(&svc.bin);
+            let mut cmd = crate::util::cmd::background(&svc.bin);
             match &svc.raw_args {
                 Some(raw) => cmd.raw_arg(raw),
                 None => cmd.args(&svc.args),

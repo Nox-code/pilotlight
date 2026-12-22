@@ -807,7 +807,7 @@ mod tests {
         );
         let alt_dir = php_root.join(&alt);
         if !alt_dir.exists() {
-            let ok = std::process::Command::new("cmd")
+            let ok = crate::util::cmd::background("cmd")
                 .args(["/d", "/c", "mklink", "/J"])
                 .arg(&alt_dir)
                 .arg(php_root.join(&real))

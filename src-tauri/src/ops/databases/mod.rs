@@ -169,7 +169,7 @@ impl Server {
                         win_path(&conn.client)
                     ))
                 })?;
-                let mut c = Command::new(&exe);
+                let mut c = crate::util::cmd::background(&exe);
                 c.args([
                     "-h",
                     "127.0.0.1",
@@ -210,7 +210,7 @@ impl Server {
         let out = match self {
             Server::My(conn) => {
                 let input = std::fs::File::open(file).map_err(|e| e.to_string())?;
-                let mut c = Command::new(&conn.client);
+                let mut c = crate::util::cmd::background(&conn.client);
                 c.args([
                     "-h",
                     "127.0.0.1",

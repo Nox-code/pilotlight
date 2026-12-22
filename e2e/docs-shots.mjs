@@ -268,6 +268,7 @@ try {
     process.stdout.write(`${name} ... `);
     try {
       await take(k);
+      fs.rmSync(path.join(OUT, `FAILED-${name}.png`), { force: true }); // an earlier run's
     } catch (e) {
       await k.shot(path.join(OUT, `FAILED-${name}.png`));
       throw e;

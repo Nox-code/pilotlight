@@ -840,7 +840,7 @@ mod tests {
         let host = url.trim_start_matches("https://").to_string();
         let mut body = String::new();
         for _ in 0..30 {
-            let ns = std::process::Command::new("nslookup")
+            let ns = crate::util::cmd::background("nslookup")
                 .args([&host, "1.1.1.1"])
                 .output()
                 .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
@@ -853,7 +853,7 @@ mod tests {
                 .find(|w| w.parse::<std::net::Ipv4Addr>().is_ok())
                 .map(str::to_string);
             if let Some(ip) = ip {
-                let out = std::process::Command::new("curl.exe")
+                let out = crate::util::cmd::background("curl.exe")
                     .args([
                         "-s",
                         "--max-time",

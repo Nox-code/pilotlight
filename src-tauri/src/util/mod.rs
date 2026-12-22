@@ -1,6 +1,7 @@
 //! Shared helpers.
 pub mod applog;
 pub mod autostart;
+pub mod cmd;
 pub mod fs;
 pub mod ini;
 pub mod paths;

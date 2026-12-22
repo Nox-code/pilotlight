@@ -22,7 +22,6 @@ pub use run::*;
 pub use wordpress::*;
 
 use std::io::Write;
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,7 +35,6 @@ use crate::types::{
     NewSiteRequest,
 };
 use crate::util::stream;
-use crate::util::win::CREATE_NO_WINDOW;
 use crate::{php, sites};
 
 /// Composer or npm on a slow connection.

@@ -1,0 +1,5 @@
+# Every process is built in src/util/cmd.rs, so none can flash a console window or escape sandbox mode.
+disallowed-methods = [
+    { path = "std::process::Command::new", reason = "use util::cmd: background() or shell() for hidden programs, launch() or explorer() for ones the user sees" },
+    { path = "std::os::windows::process::CommandExt::creation_flags", reason = "util::cmd and services::job set the creation flags" },
+]
