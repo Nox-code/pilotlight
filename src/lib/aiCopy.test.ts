@@ -1,31 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { copyForAi, HIDDEN, linesBefore, redact, shortenTrace, siteOfSource, type AiContext } from './aiCopy';
 import { parseEntries } from './logparse';
+import cases from './redact-cases.json';
 
 describe('redact', () => {
-  it.each([
-    ['DB_PASSWORD=hunter2', `DB_PASSWORD=${HIDDEN}`],
-    ['DB_PASSWORD="hunter 2" next', `DB_PASSWORD="${HIDDEN}" next`],
-    ['{"api_key":"abc123","id":7}', `{"api_key":"${HIDDEN}","id":7}`],
-    [String.raw`{\"password\":\"abc123\",\"id\":7}`, String.raw`{\"password\":\"${HIDDEN}\",\"id\":7}`],
-    ["['client_secret' => 'abc', 'id' => 7]", `['client_secret' => '${HIDDEN}', 'id' => 7]`],
-    ['GET /reset?token=abc123&email=a HTTP/1.1', `GET /reset?token=${HIDDEN}&email=a HTTP/1.1`],
-    ['Authorization: Bearer abcdef123456', `Authorization: ${HIDDEN}`],
-    ['sent Bearer abcdef123456 to it', `sent Bearer ${HIDDEN} to it`],
-    ['Cookie: laravel_session=abc; XSRF=def', `Cookie: ${HIDDEN}`],
-    ['mysql://root:s3cret@127.0.0.1:3307/shop', `mysql://root:${HIDDEN}@127.0.0.1:3307/shop`],
-    [`key base64:${'A'.repeat(43)}=`, `key ${HIDDEN}`],
-    [`values ($2y$12$${'a'.repeat(53)})`, `values (${HIDDEN})`],
-    [`using ghp_${'a'.repeat(36)}`, `using ${HIDDEN}`],
-    ["#3 a.php(7): PDO->__construct('mysql:host=127.0.0.1', 'root', 's3cret', Array)", `#3 a.php(7): PDO->__construct('mysql:host=127.0.0.1', '${HIDDEN}', '${HIDDEN}', Array)`],
-  ])('hides the secret in %s', (from, to) => {
+  // shared with the Rust version, so the two can't drift apart
+  it.each(cases.hide as [string, string][])('hides the secret in %s', (from, to) => {
     expect(redact(from)).toBe(to);
     expect(redact(to), 'redacting twice changes nothing').toBe(to);
-  });
-
-  it('hides a private key that spans lines', () => {
-    const key = '-----BEGIN RSA PRIVATE KEY-----\nMIIE\nabcd\n-----END RSA PRIVATE KEY-----';
-    expect(redact(`a\n${key}\nb`)).toBe(`a\n-----BEGIN RSA PRIVATE KEY----- ${HIDDEN}\nb`);
   });
 
   it('takes the Windows user name out of paths', () => {
@@ -34,18 +16,7 @@ describe('redact', () => {
     expect(redact('C:/Users/jane/code/a.php')).toBe('%USERPROFILE%/code/a.php');
   });
 
-  it.each([
-    "Access denied for user 'root'@'localhost' (using password: YES)",
-    'CSRF token mismatch.',
-    'syntax error, unexpected token "}", expecting ";"',
-    String.raw`#4 C:\www\shop\vendor\laravel\VerifyCsrfToken.php(88): Closure->handle()`,
-    String.raw`#5 C:\www\shop\app\TokenGuard.php:42`,
-    'App\\Models\\PersonalAccessToken::findToken()',
-    '"max_tokens": 4096',
-    "'password' => NULL",
-    'http://shop.test:8089/a@b',
-    '[ssl:warn] [pid 1] AH01909: shop.test:443:0 server certificate does NOT include an ID',
-  ])('leaves %s alone', (line) => {
+  it.each(cases.keep)('leaves %s alone', (line) => {
     expect(redact(line)).toBe(line);
   });
 });

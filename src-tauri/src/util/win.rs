@@ -209,8 +209,102 @@ pub fn recycle(path: &std::path::Path) -> Result<(), crate::error::CmdError> {
     Ok(())
 }
 
+/// Limits `path` to the current Windows user and SYSTEM, dropping what it inherits from its folder.
+pub fn only_this_user(path: &std::path::Path) -> std::io::Result<()> {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+        SDDL_REVISION_1,
+    };
+    use windows_sys::Win32::Security::{
+        GetTokenInformation, SetFileSecurityW, TokenUser, DACL_SECURITY_INFORMATION,
+        PROTECTED_DACL_SECURITY_INFORMATION, TOKEN_QUERY, TOKEN_USER,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    let failed = std::io::Error::last_os_error;
+
+    let mut raw: HANDLE = std::ptr::null_mut();
+    // SAFETY: `raw` is a valid out pointer; the handle is closed by OwnedHandle.
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut raw) } == 0 {
+        return Err(failed());
+    }
+    let token = OwnedHandle::new(raw).ok_or_else(failed)?;
+    // u64s, so the TOKEN_USER at its start is aligned; a SID is at most 68 bytes
+    let mut buf = [0u64; 32];
+    let mut len = 0u32;
+    // SAFETY: the buffer is writable for the size given.
+    let ok = unsafe {
+        GetTokenInformation(
+            token.as_raw(),
+            TokenUser,
+            buf.as_mut_ptr().cast(),
+            std::mem::size_of_val(&buf) as u32,
+            &mut len,
+        )
+    };
+    if ok == 0 {
+        return Err(failed());
+    }
+    let mut text: *mut u16 = std::ptr::null_mut();
+    // SAFETY: the call above filled `buf` with a TOKEN_USER whose SID lies in `buf` too. The string
+    // is NUL-terminated and freed once, after it is copied.
+    let sid = unsafe {
+        let user = &*buf.as_ptr().cast::<TOKEN_USER>();
+        if ConvertSidToStringSidW(user.User.Sid, &mut text) == 0 {
+            return Err(failed());
+        }
+        let n = (0..).take_while(|&i| *text.add(i) != 0).count();
+        let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, n));
+        LocalFree(text.cast());
+        sid
+    };
+    let sddl = wide(&format!("D:P(A;;FA;;;{sid})(A;;FA;;;SY)"));
+    let file = wide(&path.to_string_lossy());
+    let mut descriptor = std::ptr::null_mut();
+    // SAFETY: both strings are NUL-terminated; the descriptor is freed once, after its only use.
+    unsafe {
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl.as_ptr(),
+            SDDL_REVISION_1,
+            &mut descriptor,
+            std::ptr::null_mut(),
+        ) == 0
+        {
+            return Err(failed());
+        }
+        let ok = SetFileSecurityW(
+            file.as_ptr(),
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            descriptor,
+        );
+        let e = failed();
+        LocalFree(descriptor.cast());
+        if ok == 0 {
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_private_file_lists_only_this_user_and_system() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("a.json");
+        std::fs::write(&f, "x").unwrap();
+        super::only_this_user(&f).unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "x");
+        let out = crate::util::cmd::background(super::system_dir().join("icacls.exe"))
+            .arg(&f)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        // one entry each, full control, none inherited from the folder
+        assert_eq!(text.matches(":(F)").count(), 2, "{text}");
+        assert!(!text.contains("(I)"), "{text}");
+    }
+
     use super::*;
 
     #[test]

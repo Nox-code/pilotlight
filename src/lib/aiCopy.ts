@@ -3,7 +3,8 @@
  * trace, where it came from, the versions involved, and what the log said just before it.
  *
  * Everything from the log goes through `redact` first. It hides what looks like a secret, which is
- * not a promise that nothing private is left, so the message after copying says to check.
+ * not a promise that nothing private is left, so the message after copying says to check. Agents read
+ * logs through the same rules in Rust (`util/redact.rs`): change both, and `redact-cases.json`.
  */
 import type { LogEntry } from './logparse';
 
@@ -24,7 +25,7 @@ const SECRET_CALL = /(PDO->__construct|PDO::connect|createPdoConnection|mysqli?(
 export function redact(text: string): string {
   return (
     text
-      .replace(/-----BEGIN ([A-Z ]*PRIVATE KEY)-----[\s\S]*?(?:-----END \1-----|$)/g, `-----BEGIN $1----- ${HIDDEN}`)
+      .replace(/-----BEGIN ([A-Z ]*PRIVATE KEY)-----(?: \[hidden\]|[\s\S]*?(?:-----END \1-----|$))/g, `-----BEGIN $1----- ${HIDDEN}`)
       .replace(SECRET_CALL, (_, call: string, args: string) => {
         // the DSN says which server and database were tried; the login after it is what must go
         const kept = args.replace(/'[^']*'/g, (s) => (/^'(?:mysql|pgsql|sqlite|sqlsrv):/.test(s) ? s : `'${HIDDEN}'`));

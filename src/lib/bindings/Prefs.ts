@@ -101,4 +101,8 @@ phpMaxRequests: number,
  * Look for a newer Pilotlight on GitHub a few seconds after start-up and then daily, and offer it
  * in a banner. Installing always waits for a click.
  */
-checkForUpdates: boolean, };
+checkForUpdates: boolean, 
+/**
+ * Lets AI agents on this PC read the setup through `pilotlight.exe mcp` (see `agent`).
+ */
+agentAccess: boolean, };

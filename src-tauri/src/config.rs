@@ -204,6 +204,8 @@ pub struct Prefs {
     /// Look for a newer Pilotlight on GitHub a few seconds after start-up and then daily, and offer it
     /// in a banner. Installing always waits for a click.
     pub check_for_updates: bool,
+    /// Lets AI agents on this PC read the setup through `pilotlight.exe mcp` (see `agent`).
+    pub agent_access: bool,
 }
 
 /// `current` with the fields named in `patch` (a camelCase JSON object) replaced (pure). An unknown
@@ -265,6 +267,7 @@ impl Default for Prefs {
             php_processes: crate::services::php_pool::DEFAULT_PROCESSES,
             php_max_requests: 0,
             check_for_updates: true,
+            agent_access: false,
         }
     }
 }
@@ -376,6 +379,7 @@ pub fn to_wire(paths: &AppPaths, cfg: &PilotlightJson) -> AppConfig {
             .collect(),
         home: s(&paths.home),
         home_fallback: paths.home_fallback,
+        exe: std::env::current_exe().map_or_else(|_| "pilotlight.exe".into(), |p| s(&p)),
         services_dir: s(&paths.services),
         scripts_dir: s(&paths.scripts),
         actions_dir: s(&paths.actions),
@@ -455,6 +459,7 @@ mod tests {
             "dbBackupKeep",
             "ngrokAuthtoken",
             "checkForUpdates",
+            "agentAccess",
         ];
         let current = Prefs::default();
         let before = serde_json::to_value(&current).unwrap();

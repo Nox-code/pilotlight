@@ -1,6 +1,6 @@
 [package]
 name = "pilotlight"
-version = "0.44.0"
+version = "0.45.0"
 description = "Local PHP dev stack manager"
 license = "GPL-3.0-only"
 repository = "https://github.com/Nox-code/pilotlight"
@@ -20,7 +20,7 @@ serde_json = "1"
 thiserror = "2"
 toml = { version = "1.2.0", default-features = false, features = ["parse", "display", "serde", "std"] }
 sysinfo = { version = "0.40.1", default-features = false, features = ["system"] }
-windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Services", "Win32_UI_Shell", "Win32_System_SystemInformation", "Win32_UI_Controls_Dialogs", "Win32_System_Time"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Services", "Win32_UI_Shell", "Win32_System_SystemInformation", "Win32_UI_Controls_Dialogs", "Win32_System_Time"] }
 tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2"
 rcgen = { version = "0.14.10", default-features = false, features = ["ring", "pem", "x509-parser"] }
@@ -34,6 +34,7 @@ tauri-plugin-updater = "2"
 log = { version = "0.4", features = ["std"] }
 ts-rs = "12"
 pem = "4"
+regex = "1"
 x509-parser = "0.18"
 
 [dev-dependencies]

@@ -21,6 +21,7 @@ Pilotlight runs PHP, Apache or Nginx, MariaDB, MySQL or PostgreSQL, Mailpit, Red
 - **Safe config editing.** Every save is backed up, syntax-checked and rolled back if the server won't start.
 - **Actions and schedules.** Chain commands with real success checks, and run them on a timer.
 - **A Doctor page.** Checks tools, PHP, ports, certificates and every site, with a button for each fix.
+- **Read-only access for AI agents.** Claude Code and other MCP clients can look up your services, sites, logs and Doctor's findings. Off until you turn it on.
 - **Logs in one place.** Every service, site and process, filtered by level. Copy an error for an AI assistant with its stack trace and versions, and passwords hidden.
 - **Share a site** on a public URL through a Cloudflare tunnel (no account) or ngrok.
 - **Works with Laragon.** Point it at an existing Laragon install and it uses the same versions and sites.

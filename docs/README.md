@@ -28,6 +28,7 @@ The [Getting started](getting-started.md) guide walks through it with pictures.
 | [Schedules](schedules.md) | Commands and actions on a timer |
 | [Monitor and logs](monitor-and-logs.md) | CPU, memory, ports, and every log in one place |
 | [Doctor](doctor.md) | Checking the whole setup, with a fix for each finding |
+| [Agent access](agents.md) | Letting an AI agent such as Claude Code read your setup |
 | [Config files](config.md) | Editing server config safely |
 | [Setup](setup.md) | Installing, updating and deleting tools |
 | [Certificates](certificates.md) | PHP's CA bundle and your own certificates |
