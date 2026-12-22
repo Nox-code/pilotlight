@@ -20,6 +20,7 @@ Pilotlight runs PHP, Apache or Nginx, MariaDB, MySQL or PostgreSQL, Mailpit, Red
 - **Installs its own tools.** Setup downloads PHP, the servers and database tools, side by side, and flags newer releases.
 - **Safe config editing.** Every save is backed up, syntax-checked and rolled back if the server won't start.
 - **Actions and schedules.** Chain commands with real success checks, and run them on a timer.
+- **Logs in one place.** Every service, site and process, filtered by level. Copy an error for an AI assistant with its stack trace and versions, and passwords hidden.
 - **Share a site** on a public URL through a Cloudflare tunnel (no account) or ngrok.
 - **Works with Laragon.** Point it at an existing Laragon install and it uses the same versions and sites.
 

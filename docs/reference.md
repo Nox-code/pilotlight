@@ -27,6 +27,7 @@ Pilotlight keeps two folders apart: its **home** (settings and things you make) 
 | `certs\` | The local certificate authority and site certificates |
 | `backups\` | Database dumps (`backups\db`) and every file Pilotlight backed up before changing it |
 | `logs\` | Service console output, site processes, schedule runs |
+| `webview\` | The window's own data, such as the notification history |
 
 **Stack:** the folder chosen in Setup or Settings, such as `C:\pilotlight`.
 
@@ -46,7 +47,10 @@ Pilotlight keeps two folders apart: its **home** (settings and things you make) 
 | `PILOTLIGHT_HOME` | Pilotlight's home folder |
 | `PILOTLIGHT_PHP` | The PHP folder in use (the site's own, when pinned) |
 | `PILOTLIGHT_SITE`, `PILOTLIGHT_SITE_URL` | The site's folder and URL (site actions) |
+| `PILOTLIGHT_INPUT_<ID>` | The answer to an action's question, with its id in capitals |
 | `PILOTLIGHT_MYSQL_USER`, `MYSQL_PWD` | The MySQL login from Settings |
+
+These are set for the steps of an action. A script started with **Run script …** only gets `PILOTLIGHT_ROOT` and `PILOTLIGHT_PHP`.
 
 Placeholders inside action files are listed in [Actions](actions.md#making-your-own).
 

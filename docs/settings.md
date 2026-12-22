@@ -44,6 +44,6 @@ Thirteen themes are built in, dark and light: see them all in [Themes](themes.md
 
 ## Folders and service manifests
 
-**Folders** links to everything Pilotlight keeps: its home, actions, scripts, logs and backups.
+**Folders** links to everything Pilotlight keeps: the stack root, its home, services, scripts, logs and backups.
 
 Each service is described by a small TOML **manifest** in `<home>\services`: how to start it, its ports, its config file and its logs. Change a port there and press **Reload manifests**. See the [Reference](reference.md#service-manifests).
