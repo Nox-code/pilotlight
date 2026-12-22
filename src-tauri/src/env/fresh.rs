@@ -159,6 +159,12 @@ fn shallow_var(name: &str) -> Option<String> {
         .map(|v| expand(&v, &|n| std::env::var(n).ok()))
 }
 
+/// The system PATH alone, expanded: Windows searches it before the user's.
+pub fn machine_path() -> String {
+    let raw = reg_string(Hive::Machine, MACHINE_ENV, "Path").unwrap_or_default();
+    expand(&raw, &|n| shallow_var(n))
+}
+
 /// Machine PATH then user PATH, expanded: what a new terminal gets. Falls back to Pilotlight's own
 /// PATH when the registry cannot be read.
 pub fn path() -> String {

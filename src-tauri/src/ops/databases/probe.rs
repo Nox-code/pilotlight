@@ -196,7 +196,7 @@ pub fn engine_of_connection(connection: &str) -> Option<DbEngine> {
 
 /// A site's database settings from its .env, when it uses MySQL/MariaDB or PostgreSQL:
 /// (server, database, host, port).
-pub(super) fn site_db_env(site: &Path) -> Option<(DbEngine, String, String, Option<u16>)> {
+pub(crate) fn site_db_env(site: &Path) -> Option<(DbEngine, String, String, Option<u16>)> {
     let text = crate::ops::artisan::read_env(site)?;
     let v = |k| crate::ops::artisan::env_value(&text, k).unwrap_or_default();
     let engine = engine_of_connection(&v("DB_CONNECTION"))?;

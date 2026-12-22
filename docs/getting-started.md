@@ -41,6 +41,7 @@ On the Sites page, **HTTPS → Turn on** creates a certificate authority that co
 
 ## Next steps
 
+- Something not working? [Doctor](doctor.md) checks the whole setup and offers a fix for what it finds.
 - [Open the command palette](pilotlight:palette) (<kbd>Ctrl</kbd> <kbd>K</kbd>). It finds every page, action, PHP version and guide.
 - Read about the [Tools panel](sites.md#the-tools-panel): Artisan, Vite and queue workers, Redis, sharing, and a site's schedules.
 - Set up [automatic database backups](databases.md#backups).

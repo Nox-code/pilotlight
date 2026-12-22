@@ -26,6 +26,7 @@
       </p>
     </div>
     <div class="flex shrink-0 items-center gap-1">
+      <Button size="sm" variant="ghost" icon="checkup" title="Check the whole setup, with a fix for what it finds" onclick={() => nav.go('doctor')}>Doctor</Button>
       <Button size="sm" variant="ghost" icon="help" onclick={() => nav.openHelp('getting-started')}>Guide</Button>
       {#if dismissible}
         <Button size="sm" variant="ghost" icon="x" onclick={() => checklist.dismiss()}>Hide</Button>

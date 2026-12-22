@@ -51,6 +51,7 @@ mod tests {
         export::<PhpVersion>(&cfg);
         export::<CrashNotice>(&cfg);
         export::<Site>(&cfg);
+        export::<DoctorReport>(&cfg);
         export::<ArtisanResult>(&cfg);
         export::<SiteProc>(&cfg);
         export::<SitesState>(&cfg);
