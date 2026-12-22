@@ -136,7 +136,7 @@ pub fn resolve(state: &AppState, site: &str, id: &str) -> CmdResult<ResolvedServ
         laragon_section: k,
         bin: crate::util::win::system_dir().join("cmd.exe"),
         args: Vec::new(),
-        raw_args: Some(format!("/d /s /c \"{}\"", def.command)),
+        raw_args: Some(crate::util::cmd::shell_args(&def.command)),
         cwd: found.path.clone(),
         port: None,
         extra_ports: Vec::new(),

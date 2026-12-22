@@ -2,13 +2,11 @@
 //! edits are pure functions; the `setup_*` functions do the IO and return notes and warnings
 //! rather than failing the install over something optional.
 
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
+use crate::util::cmd;
 use crate::util::fs::{backup_file, write_atomic};
-use crate::util::win::CREATE_NO_WINDOW;
 
 /// What a setup step produced.
 #[derive(Debug, Default)]
@@ -23,8 +21,8 @@ fn fwd(p: &Path) -> String {
 
 /// Runs `exe args` without a window and returns `(exit code, first line of output)`.
 pub fn probe(exe: &Path, args: &[&str], timeout: Duration) -> Option<(i32, String)> {
-    let mut cmd = Command::new(exe);
-    cmd.args(args).creation_flags(CREATE_NO_WINDOW);
+    let mut cmd = cmd::background(exe);
+    cmd.args(args);
     if let Some(d) = exe.parent() {
         cmd.current_dir(d);
     }
@@ -359,11 +357,11 @@ pub fn setup_db(
             );
             return o;
         };
-        let mut c = Command::new(exe);
+        let mut c = cmd::background(exe);
         c.arg(format!("--datadir={}", datadir.display()));
         c
     } else {
-        let mut c = Command::new(bin.join("mysqld.exe"));
+        let mut c = cmd::background(bin.join("mysqld.exe"));
         c.arg(format!("--defaults-file={}", my_ini.display()))
             .args(["--initialize-insecure", "--console"]);
         c
@@ -541,7 +539,7 @@ pub fn setup_postgres(
         if !builtin && major < 17 {
             break;
         }
-        let mut cmd = Command::new(&initdb);
+        let mut cmd = cmd::background(&initdb);
         cmd.args(initdb_args(&fwd(&datadir), major, builtin))
             .current_dir(dir);
         last = Some(crate::util::stream::run(

@@ -3,7 +3,7 @@
 
 use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use crate::error::{CmdError, CmdResult};
@@ -171,7 +171,7 @@ pub fn run(state: &AppState, site: &str, args: &[String]) -> CmdResult<ArtisanRe
         return Err(CmdError::not_found(format!("{} not found", php.display())));
     }
     let (path, _) = crate::ops::sites::stack_path(state, &found.path);
-    let mut cmd = Command::new(&php);
+    let mut cmd = crate::util::cmd::background(&php);
     cmd.arg("artisan")
         .args(args)
         .args(["--no-interaction", "--no-ansi"])

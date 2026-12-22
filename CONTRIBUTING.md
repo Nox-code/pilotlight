@@ -43,6 +43,10 @@ use). `cargo test` generates their TypeScript into `src/lib/bindings/`, which `s
 changing one, run `cargo test` and commit the regenerated files with it: CI fails when they don't match. A field
 that is a `String` in Rust but has a fixed set of values gets `#[ts(type = "...")]` with the union.
 
+**Starting programs** goes through `src-tauri/src/util/cmd.rs`, never `Command::new` (clippy refuses it):
+`background()` or `shell()` for programs that run hidden, `launch()` or `explorer()` for ones the user sees, which
+sandbox mode records instead of starting.
+
 Frontend unit tests sit next to the code they test (`src/lib/format.test.ts` beside `format.ts`). They are for
 pure logic; anything that needs the app goes in the e2e suite.
 

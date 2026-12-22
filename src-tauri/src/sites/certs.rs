@@ -7,7 +7,6 @@
 //! never reuses certificates signed by the old one.
 
 use std::hash::{Hash, Hasher};
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 
 use rcgen::{
@@ -16,7 +15,6 @@ use rcgen::{
 };
 
 use crate::error::CmdError;
-use crate::util::win::CREATE_NO_WINDOW;
 
 pub struct Ca {
     pub crt: PathBuf,
@@ -178,12 +176,11 @@ pub fn site_cert(ca: &Ca, domain: &str) -> Result<(PathBuf, PathBuf), CmdError> 
 
 fn certutil(args: &[&str]) -> Result<bool, CmdError> {
     let exe = crate::util::win::system_dir().join("certutil.exe");
-    let status = std::process::Command::new(exe)
+    let status = crate::util::cmd::background(exe)
         .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
         .status()
         .map_err(|e| CmdError::win32(format!("cannot run certutil: {e}")))?;
     Ok(status.success())

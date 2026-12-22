@@ -3,13 +3,10 @@
 //! and by actions.
 
 use std::io::{self, BufRead, BufReader};
-use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
-
-use crate::util::win::CREATE_NO_WINDOW;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Outcome {
@@ -42,8 +39,7 @@ pub fn run(
 ) -> io::Result<Outcome> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .creation_flags(CREATE_NO_WINDOW);
+        .stderr(Stdio::piped());
     let (mut child, job) = crate::services::job::spawn_in_job(cmd)?;
     let (tx, rx) = mpsc::channel::<String>();
     let mut readers = Vec::new();
@@ -129,8 +125,7 @@ mod tests {
     fn streams_lines_and_reports_the_exit_code() {
         let mut lines = Vec::new();
         let cancel = AtomicBool::new(false);
-        let mut c = Command::new(crate::util::win::system_dir().join("cmd.exe"));
-        c.raw_arg("/d /s /c \"echo one& echo two 1>&2& exit 3\"");
+        let mut c = crate::util::cmd::shell("echo one& echo two 1>&2& exit 3");
         let o = run(&mut c, Duration::from_secs(20), &cancel, &mut |l| {
             lines.push(l)
         })
@@ -144,7 +139,7 @@ mod tests {
     #[test]
     fn times_out() {
         let cancel = AtomicBool::new(false);
-        let mut c = Command::new(crate::util::win::system_dir().join("ping.exe"));
+        let mut c = crate::util::cmd::background(crate::util::win::system_dir().join("ping.exe"));
         c.args(["-n", "30", "127.0.0.1"]);
         let started = Instant::now();
         let o = run(&mut c, Duration::from_millis(500), &cancel, &mut |_| {}).unwrap();

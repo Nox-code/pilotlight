@@ -362,7 +362,7 @@ fn live_new_templates() {
         .join(&state.cfg().versions["php"])
         .join("php.exe");
     let about = capture(
-        Command::new(&php_exe)
+        crate::util::cmd::background(&php_exe)
             .args(["bin/console", "about"])
             .current_dir(www.join("kl-sym")),
         Duration::from_secs(60),

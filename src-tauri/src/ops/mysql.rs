@@ -36,7 +36,7 @@ pub fn login(state: &AppState) -> (String, String) {
 
 /// A `mysql.exe -e <sql>` command. The password goes in MYSQL_PWD, not on the command line.
 pub fn cmd(client: &Path, port: u16, (user, password): &(String, String), sql: &str) -> Command {
-    let mut c = Command::new(client);
+    let mut c = crate::util::cmd::background(client);
     c.args([
         "-h",
         "127.0.0.1",

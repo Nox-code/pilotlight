@@ -26,7 +26,7 @@ pub(super) fn winget(run: &Run, tool: Tool) -> CmdResult<InstallReport> {
             "winget install {id} (Windows may ask for permission)"
         )),
     );
-    let mut cmd = std::process::Command::new("winget");
+    let mut cmd = crate::util::cmd::background("winget");
     cmd.args([
         "install",
         "--id",

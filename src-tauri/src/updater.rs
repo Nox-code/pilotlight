@@ -97,9 +97,10 @@ pub async fn install_update(app: AppHandle, version: String) -> CmdResult<()> {
 
 async fn install(app: &AppHandle, version: &str) -> CmdResult<()> {
     if crate::util::sandbox::active() {
-        let mut cmd = std::process::Command::new("pilotlight-update");
-        cmd.arg(version);
-        crate::util::sandbox::intercept(&cmd);
+        // recorded, never started: the sandbox is on
+        crate::util::cmd::launch("pilotlight-update")
+            .arg(version)
+            .open()?;
         return Ok(());
     }
     let update = updater(app)?

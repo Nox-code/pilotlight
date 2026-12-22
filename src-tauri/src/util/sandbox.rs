@@ -51,9 +51,9 @@ pub fn launch_line(program: &OsStr, args: &[&OsStr]) -> String {
     serde_json::json!({ "program": program.to_string_lossy(), "args": args }).to_string()
 }
 
-/// In sandbox mode, records `cmd` instead of starting it and returns true (the caller must not
+/// For [`super::cmd::Launch::open`]: in sandbox mode, records `cmd` instead of starting it and returns true (the caller must not
 /// spawn it). Outside sandbox mode returns false.
-pub fn intercept(cmd: &Command) -> bool {
+pub(super) fn intercept(cmd: &Command) -> bool {
     if !active() {
         return false;
     }
@@ -65,7 +65,8 @@ pub fn intercept(cmd: &Command) -> bool {
             .append(true)
             .open(file)
         {
-            let _ = writeln!(f, "{line}");
+            // one write: writeln! sends the newline separately, and two launches at once could mix
+            let _ = f.write_all(format!("{line}\n").as_bytes());
         }
     }
     log::info!("[sandbox] not started: {line}");
@@ -80,7 +81,7 @@ mod tests {
     fn test_builds_are_sandboxed() {
         assert!(active());
         assert!(guard("writing the hosts file").is_err());
-        let mut c = Command::new("C:\\Windows\\explorer.exe");
+        let mut c = crate::util::cmd::background("C:\\Windows\\explorer.exe");
         c.arg("http://adminer.test/");
         assert!(intercept(&c));
     }

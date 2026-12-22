@@ -225,6 +225,16 @@ pub fn merge_prefs(current: &Prefs, patch: &serde_json::Value) -> Result<Prefs, 
     serde_json::from_value(merged).map_err(|e| format!("bad preference value: {e}"))
 }
 
+/// Puts back the fields `set_prefs` may not change: the backend or a command of their own sets them,
+/// because changing one takes more than saving it (pure).
+pub fn keep_owned_prefs(current: &Prefs, prefs: &mut Prefs) {
+    prefs.tray_hint_shown = current.tray_hint_shown;
+    prefs.web_server = current.web_server.clone();
+    prefs.php_processes = current.php_processes;
+    prefs.php_max_requests = current.php_max_requests;
+    prefs.sites_https = current.sites_https;
+}
+
 /// Upper bound for [`Prefs::notify_history`].
 pub const MAX_NOTIFY_HISTORY: u32 = 5000;
 /// Upper bound for [`Prefs::db_backup_keep`].
@@ -413,6 +423,64 @@ mod tests {
         assert!(merge_prefs(&p, &serde_json::json!({ "dbBackupKeep": "five" })).is_err());
         assert!(merge_prefs(&p, &serde_json::json!(["theme"])).is_err());
         assert_eq!(merge_prefs(&p, &serde_json::json!({})).unwrap(), p);
+    }
+
+    /// Every preference is either the Settings page's to change or owned by a command. A new field
+    /// fails here until it is put in one of the lists (and in `keep_owned_prefs` if it's owned).
+    #[test]
+    fn set_prefs_changes_only_the_fields_no_command_owns() {
+        const OWNED: &[&str] = &[
+            "trayHintShown",
+            "webServer",
+            "phpProcesses",
+            "phpMaxRequests",
+            "sitesHttps",
+        ];
+        const EDITABLE: &[&str] = &[
+            "closeToTray",
+            "killStackOnQuit",
+            "theme",
+            "sitesTld",
+            "sitesDir",
+            "terminal",
+            "notifyCrash",
+            "startOnLaunch",
+            "launchAtLogin",
+            "keepServicesOnExit",
+            // also set by the root password reset, which must stay possible to edit afterwards
+            "mysqlUser",
+            "mysqlPassword",
+            "nodeSource",
+            "notifyHistory",
+            "dbBackupKeep",
+            "ngrokAuthtoken",
+            "checkForUpdates",
+        ];
+        let current = Prefs::default();
+        let before = serde_json::to_value(&current).unwrap();
+        for (key, value) in before.as_object().unwrap() {
+            let owned = OWNED.contains(&key.as_str());
+            assert!(
+                owned != EDITABLE.contains(&key.as_str()),
+                "{key} must be in exactly one of OWNED and EDITABLE"
+            );
+            let other = match value {
+                serde_json::Value::Bool(b) => serde_json::json!(!b),
+                serde_json::Value::Number(n) => serde_json::json!(n.as_u64().unwrap() + 1),
+                serde_json::Value::String(s) => serde_json::json!(format!("{s}x")),
+                _ => panic!("{key}: teach this test how to change {value}"),
+            };
+            let mut prefs =
+                merge_prefs(&current, &serde_json::json!({ key.as_str(): other })).unwrap();
+            assert_ne!(prefs, current, "{key}: the patch changed nothing");
+            keep_owned_prefs(&current, &mut prefs);
+            let after = serde_json::to_value(&prefs).unwrap();
+            assert_eq!(
+                after[key.as_str()],
+                if owned { value.clone() } else { other },
+                "{key}"
+            );
+        }
     }
 
     #[test]

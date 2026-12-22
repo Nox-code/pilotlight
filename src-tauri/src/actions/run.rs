@@ -7,7 +7,6 @@
 
 use std::collections::HashMap;
 use std::io::Write;
-use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,7 +21,7 @@ use crate::services::manifest::ResolvedService;
 use crate::sites::Found;
 use crate::state::AppState;
 use crate::types::{ActionOffer, ActionProgress, ActionRunReport, ServiceState, StepReport};
-use crate::util::stream;
+use crate::util::{cmd, stream};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(300);
 const DEFAULT_WAIT: u64 = 10;
@@ -377,7 +376,7 @@ pub fn output_ok(
 
 fn url_status(url: &str) -> Option<u16> {
     let curl = crate::util::win::system_dir().join("curl.exe");
-    let mut c = Command::new(curl);
+    let mut c = cmd::background(curl);
     // --ssl-no-revoke: Pilotlight's local CA has no revocation list for Windows to check
     c.args([
         "-s",
@@ -389,8 +388,7 @@ fn url_status(url: &str) -> Option<u16> {
         "5",
         "--ssl-no-revoke",
         url,
-    ])
-    .creation_flags(crate::util::win::CREATE_NO_WINDOW);
+    ]);
     let out = c.output().ok()?;
     String::from_utf8_lossy(&out.stdout)
         .trim()
@@ -527,8 +525,7 @@ impl Runner<'_> {
             "run" => {
                 let line = ctx.expand(&step.run);
                 self.line(i, format!("> {line}"));
-                let mut c = Command::new(crate::util::win::system_dir().join("cmd.exe"));
-                c.raw_arg(format!("/d /s /c \"{line}\""));
+                let mut c = cmd::shell(&line);
                 env(&mut c);
                 let (code, out) = self.command(i, &mut c, timeout)?;
                 exit_ok(&step.expect, code)?;
@@ -540,20 +537,7 @@ impl Runner<'_> {
                     return Err(format!("{} does not exist", win_path(&path)));
                 }
                 self.line(i, format!("> {}", win_path(&path)));
-                let mut c = Command::new(
-                    crate::util::win::system_dir()
-                        .join("WindowsPowerShell")
-                        .join("v1.0")
-                        .join("powershell.exe"),
-                );
-                c.args([
-                    "-NoProfile",
-                    "-NonInteractive",
-                    "-ExecutionPolicy",
-                    "Bypass",
-                    "-File",
-                ])
-                .arg(&path);
+                let mut c = cmd::powershell_script(&path);
                 env(&mut c);
                 let (code, out) = self.command(i, &mut c, timeout)?;
                 exit_ok(&step.expect, code)?;
@@ -623,14 +607,10 @@ impl Runner<'_> {
                 } else {
                     win_path(&ctx.resolve(&target))
                 };
-                let explorer = std::env::var_os("SystemRoot")
-                    .map_or_else(|| PathBuf::from("C:\\Windows"), PathBuf::from)
-                    .join("explorer.exe");
-                let mut c = Command::new(explorer);
-                c.arg(&t);
-                if !crate::util::sandbox::intercept(&c) {
-                    c.spawn().map_err(|e| format!("cannot open {t}: {e}"))?;
-                }
+                cmd::explorer()
+                    .arg(&t)
+                    .open()
+                    .map_err(|e| format!("cannot open {t}: {e}"))?;
                 self.line(i, format!("Opened {t}"));
             }
             _ => {} // checks only

@@ -445,10 +445,14 @@ fn adopted_services_run_stop_and_report_exits() {
     let dir = tempfile::tempdir().unwrap();
     let s = ping(dir.path(), "adoptee");
     // an "orphan": started in a job that does not kill on close, then that job is dropped
-    let mut cmd = Command::new(CMD);
+    let mut cmd = crate::util::cmd::background(CMD);
     cmd.args(["/c", "ping", "-n", "60", "127.0.0.1"]);
     let (mut orphan, job) = crate::services::job::spawn_in_job_with(&mut cmd, false).unwrap();
-    let pids = job.pids();
+    let mut pids = Vec::new();
+    wait_for("cmd + ping in the job", || {
+        pids = job.pids();
+        pids.len() >= 2
+    });
     drop(job);
 
     let sup = Supervisor::new();
@@ -467,7 +471,7 @@ fn adopted_services_run_stop_and_report_exits() {
     assert_eq!(sup.status("adoptee").state, ServiceState::Stopped);
 
     // an adopted tree that exits on its own is reported as crashed
-    let mut cmd = Command::new(CMD);
+    let mut cmd = crate::util::cmd::background(CMD);
     cmd.args(["/c", "ping", "-n", "2", "127.0.0.1"]);
     let (mut short, job) = crate::services::job::spawn_in_job_with(&mut cmd, false).unwrap();
     let pids = job.pids();

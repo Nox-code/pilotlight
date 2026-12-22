@@ -3,7 +3,7 @@
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use crate::error::{CmdError, CmdResult};
@@ -13,14 +13,6 @@ use crate::types::{ScriptInfo, ScriptResult};
 pub const TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// At most this much of the output is returned to the UI (the tail); the log has all of it.
 const MAX_OUTPUT_BYTES: u64 = 256 * 1024;
-
-/// Windows PowerShell by absolute path (never resolved through PATH or the current directory).
-fn powershell_exe() -> PathBuf {
-    crate::util::win::system_dir()
-        .join("WindowsPowerShell")
-        .join("v1.0")
-        .join("powershell.exe")
-}
 
 /// The description is the first line that starts with `# ` (a leading BOM is ignored).
 pub fn description(text: &str) -> Option<String> {
@@ -87,24 +79,16 @@ pub fn run_with_timeout(
     let log = File::create(&log_path)?;
     let log_err = log.try_clone()?;
 
-    let mut cmd = Command::new(powershell_exe());
-    cmd.args([
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-    ])
-    .arg(&script.path)
-    .current_dir(if root.is_dir() { root } else { scripts_dir })
-    .env("PILOTLIGHT_ROOT", root)
-    .env(
-        "PILOTLIGHT_PHP",
-        php_dir.map(Path::as_os_str).unwrap_or_default(),
-    )
-    .stdin(Stdio::null())
-    .stdout(Stdio::from(log))
-    .stderr(Stdio::from(log_err));
+    let mut cmd = crate::util::cmd::powershell_script(Path::new(&script.path));
+    cmd.current_dir(if root.is_dir() { root } else { scripts_dir })
+        .env("PILOTLIGHT_ROOT", root)
+        .env(
+            "PILOTLIGHT_PHP",
+            php_dir.map(Path::as_os_str).unwrap_or_default(),
+        )
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(log))
+        .stderr(Stdio::from(log_err));
 
     let started = Instant::now();
     let (mut child, job) = spawn_in_job(&mut cmd)

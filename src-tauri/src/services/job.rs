@@ -168,6 +168,8 @@ impl Job {
     /// Spawns `cmd` suspended, puts it in this job, then lets it run (so even its first
     /// children are in the job). No console window.
     pub fn spawn(&self, cmd: &mut Command) -> io::Result<Child> {
+        // replaces any flags set before, so CREATE_NO_WINDOW is repeated here
+        #[allow(clippy::disallowed_methods)]
         cmd.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
         let mut child = cmd.spawn()?;
         let result = self
@@ -249,7 +251,7 @@ mod tests {
 
     #[test]
     fn spawn_lists_and_terminates_whole_tree() {
-        let mut cmd = Command::new("cmd");
+        let mut cmd = crate::util::cmd::background("cmd");
         cmd.args(["/c", "ping", "-n", "30", "127.0.0.1"]);
         let (mut child, job) = spawn_in_job(&mut cmd).unwrap();
 
@@ -270,10 +272,15 @@ mod tests {
 
     #[test]
     fn a_job_without_kill_on_close_lets_the_process_outlive_it_and_can_be_adopted() {
-        let mut cmd = Command::new("cmd");
+        let mut cmd = crate::util::cmd::background("cmd");
         cmd.args(["/c", "ping", "-n", "30", "127.0.0.1"]);
         let (mut child, job) = spawn_in_job_with(&mut cmd, false).unwrap();
-        let pids = job.pids();
+        // both, or terminating the adopted job would leave ping running
+        let mut pids = Vec::new();
+        wait_until("cmd + ping in the job", || {
+            pids = job.pids();
+            pids.len() >= 2
+        });
         drop(job);
         std::thread::sleep(std::time::Duration::from_millis(200));
         assert!(
@@ -289,7 +296,7 @@ mod tests {
 
     #[test]
     fn dropping_the_job_kills_the_process() {
-        let mut cmd = Command::new("cmd");
+        let mut cmd = crate::util::cmd::background("cmd");
         cmd.args(["/c", "ping", "-n", "30", "127.0.0.1"]);
         let (mut child, job) = spawn_in_job(&mut cmd).unwrap();
         let pid = child.id();

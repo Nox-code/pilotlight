@@ -224,7 +224,7 @@ pub fn create(
         .ok_or_else(|| CmdError::not_found("Composer was not found"))?;
 
     run.step(&format!("Downloading {label} with Composer"));
-    let mut c = Command::new(&php_exe);
+    let mut c = crate::util::cmd::background(&php_exe);
     c.args(["-d", "memory_limit=-1"])
         .arg(&composer)
         .args(["create-project", &package, &name]);
@@ -354,7 +354,7 @@ pub fn create(
             };
             if server_db {
                 run.step("Running the migrations");
-                let mut m = Command::new(&php_exe);
+                let mut m = crate::util::cmd::background(&php_exe);
                 m.args([
                     "artisan",
                     "migrate",
@@ -373,11 +373,9 @@ pub fn create(
 
     let assets = req.build_assets || template.0 != "laravel";
     if assets {
-        let cmd_exe = crate::util::win::system_dir().join("cmd.exe");
         let npm = |args: &str| {
-            let mut c = Command::new(&cmd_exe);
-            c.raw_arg(format!("/d /s /c \"npm {args}\""))
-                .current_dir(&path)
+            let mut c = crate::util::cmd::shell(&format!("npm {args}"));
+            c.current_dir(&path)
                 .env("PATH", &path_var)
                 .env("NO_COLOR", "1")
                 .env("CI", "1");
