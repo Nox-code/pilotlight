@@ -16,7 +16,7 @@ Each port is shown as:
 
 ## Logs
 
-Logs puts every log in one place: each service's error log, access log and console output, the output of each site's processes (Vite, queue workers…), schedules and shares, and Pilotlight's own log (under **Pilotlight**, with the previous file once the log has rotated). Pick a source on the left.
+Logs puts every log in one place: each service's error log, access log and console output, the output of each site's processes (Vite, queue workers…), schedules and shares, and Pilotlight's own log (under **Pilotlight**, with the previous file once the log has rotated). Pick one from the **Log** list at the top.
 
 ![The Logs page](images/logs.webp)
 
@@ -28,3 +28,16 @@ Logs puts every log in one place: each service's error log, access log and conso
 - **Open folder** shows the log file in Explorer.
 
 The viewer loads the last 5,000 lines of a file. **Logs** links on Dashboard cards and site rows open the right log directly.
+
+### Copy for AI
+
+Point at an entry and press **Copy for AI** to copy it as Markdown, ready to paste into Claude, ChatGPT or a bug report. The copy holds:
+
+- the whole entry with its stack trace. A long trace is shortened, keeping the lines from your own code;
+- the site and its folder, the log file, the PHP version, and each service with its version and state;
+- the last few warnings and errors before it in the same log. For output without levels, such as Vite's, it's the last few lines.
+
+Nothing is sent anywhere: it only goes on your clipboard.
+
+> [!IMPORTANT]
+> Pilotlight replaces what looks like a password, token, key, cookie or login with `[hidden]`, and takes your Windows user name out of paths. It can't recognise everything private, such as customer names or email addresses in a query, so read the text before you share it.
