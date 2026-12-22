@@ -20,6 +20,7 @@ Pilotlight keeps two folders apart: its **home** (settings and things you make) 
 | In home | What |
 |---|---|
 | `pilotlight.json` | Settings, version choices, schedules, profiles |
+| `agent.json` | Only while [agent access](agents.md) is on: where Pilotlight listens for agents, and the token they need |
 | `pilotlight.log` | Pilotlight's own log: warnings and errors from the app itself. Capped at 1 MB; the previous one is kept as `pilotlight.log.1` |
 | `services\` | Service manifests |
 | `actions\`, `scripts\` | Your actions (TOML) and PowerShell scripts |
@@ -78,8 +79,9 @@ health = "tcp"
 | Flag | Does |
 |---|---|
 | `--tray` | Start hidden in the tray (what **Start Pilotlight when I sign in** uses) |
+| `mcp` | Run as an MCP server for an AI agent, on standard input and output. It opens no window and needs Pilotlight running. See [Agent access](agents.md) |
 
-Only one Pilotlight runs at a time. Starting it again brings the open window to the front.
+Only one Pilotlight window runs at a time. Starting it again brings the open window to the front.
 
 ## Updating
 

@@ -2,4 +2,8 @@
 import type { Mode } from "./Mode";
 import type { Prefs } from "./Prefs";
 
-export type AppConfig = { root: string, rootValid: boolean, mode: Mode, versions: { [key in string]: string }, home: string, homeFallback: boolean, servicesDir: string, scriptsDir: string, actionsDir: string, logsDir: string, backupsDir: string, prefs: Prefs, };
+export type AppConfig = { root: string, rootValid: boolean, mode: Mode, versions: { [key in string]: string }, home: string, homeFallback: boolean, 
+/**
+ * This `pilotlight.exe`, for the command that adds Pilotlight to an AI agent.
+ */
+exe: string, servicesDir: string, scriptsDir: string, actionsDir: string, logsDir: string, backupsDir: string, prefs: Prefs, };

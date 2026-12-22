@@ -4,6 +4,7 @@
   import Button from '../lib/components/Button.svelte';
   import Icon from '../lib/components/Icon.svelte';
   import MysqlResetDialog from '../lib/components/MysqlResetDialog.svelte';
+  import { copyText } from '../lib/clipboard';
   import { php } from '../lib/stores/php.svelte';
   import { services } from '../lib/stores/services.svelte';
   import { sites } from '../lib/stores/sites.svelte';
@@ -72,6 +73,13 @@
   let savingPrefs = $state(false);
 
   /** Saves one changed preference; on failure the UI snaps back to what pilotlight.json holds. */
+  const agentCommand = $derived(config ? `claude mcp add --scope user pilotlight -- "${config.exe}" mcp` : '');
+
+  async function copyAgentCommand() {
+    if (await copyText(agentCommand)) toasts.push('success', 'Command copied');
+    else toasts.push('error', 'Could not copy to the clipboard');
+  }
+
   async function savePrefs(patch: Partial<Prefs>) {
     if (!config) return;
     const before = config.prefs;
@@ -478,6 +486,35 @@
           </span>
         </label>
       </fieldset>
+    </section>
+
+    <section aria-labelledby="agent-h">
+      <h2 id="agent-h" class="mb-2 text-lg">Agent access</h2>
+      <div class="flex flex-col gap-2 rounded-panel border border-line bg-card p-4">
+        <label class="flex items-start gap-2.5 py-1">
+          <input
+            type="checkbox"
+            class="mt-1 size-4 accent-accent"
+            disabled={savingPrefs}
+            checked={config.prefs.agentAccess}
+            onchange={(e) => savePrefs({ agentAccess: e.currentTarget.checked })}
+          />
+          <span>
+            Let AI agents on this PC read this setup
+            <span class="block text-xs text-faint">
+              Services, sites, PHP, logs and Doctor's findings. Agents can't start, stop or change anything through it. What they read goes to
+              whoever runs their AI model. Passwords and keys in logs are hidden where Pilotlight recognises them.
+            </span>
+          </span>
+        </label>
+        {#if config.prefs.agentAccess}
+          <p class="text-sm text-muted">To add Pilotlight to Claude Code, run this in a terminal:</p>
+          <div class="flex items-start gap-3">
+            <code data-agent-command class="mono min-w-0 flex-1 rounded-ctl bg-surface px-3 py-2 text-xs break-all select-text">{agentCommand}</code>
+            <Button size="sm" icon="copy" onclick={copyAgentCommand}>Copy</Button>
+          </div>
+        {/if}
+      </div>
     </section>
 
     <section aria-labelledby="theme-h">

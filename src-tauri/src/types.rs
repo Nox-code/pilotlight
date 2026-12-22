@@ -43,6 +43,8 @@ pub struct AppConfig {
     pub versions: HashMap<String, String>,
     pub home: String,
     pub home_fallback: bool,
+    /// This `pilotlight.exe`, for the command that adds Pilotlight to an AI agent.
+    pub exe: String,
     pub services_dir: String,
     pub scripts_dir: String,
     pub actions_dir: String,

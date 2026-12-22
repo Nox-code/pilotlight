@@ -1,0 +1,80 @@
+{
+  "hide": [
+    [
+      "DB_PASSWORD=hunter2",
+      "DB_PASSWORD=[hidden]"
+    ],
+    [
+      "DB_PASSWORD=\"hunter 2\" next",
+      "DB_PASSWORD=\"[hidden]\" next"
+    ],
+    [
+      "{\"api_key\":\"abc123\",\"id\":7}",
+      "{\"api_key\":\"[hidden]\",\"id\":7}"
+    ],
+    [
+      "{\\\"password\\\":\\\"abc123\\\",\\\"id\\\":7}",
+      "{\\\"password\\\":\\\"[hidden]\\\",\\\"id\\\":7}"
+    ],
+    [
+      "['client_secret' => 'abc', 'id' => 7]",
+      "['client_secret' => '[hidden]', 'id' => 7]"
+    ],
+    [
+      "GET /reset?token=abc123&email=a HTTP/1.1",
+      "GET /reset?token=[hidden]&email=a HTTP/1.1"
+    ],
+    [
+      "Authorization: Bearer abcdef123456",
+      "Authorization: [hidden]"
+    ],
+    [
+      "sent Bearer abcdef123456 to it",
+      "sent Bearer [hidden] to it"
+    ],
+    [
+      "Cookie: laravel_session=abc; XSRF=def",
+      "Cookie: [hidden]"
+    ],
+    [
+      "'Cookie' => 'laravel_session=abc'",
+      "'Cookie' => [hidden]"
+    ],
+    [
+      "mysql://root:s3cret@127.0.0.1:3307/shop",
+      "mysql://root:[hidden]@127.0.0.1:3307/shop"
+    ],
+    [
+      "key base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "key [hidden]"
+    ],
+    [
+      "values ($2y$12$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)",
+      "values ([hidden])"
+    ],
+    [
+      "using ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "using [hidden]"
+    ],
+    [
+      "#3 a.php(7): PDO->__construct('mysql:host=127.0.0.1', 'root', 's3cret', Array)",
+      "#3 a.php(7): PDO->__construct('mysql:host=127.0.0.1', '[hidden]', '[hidden]', Array)"
+    ],
+    [
+      "a\n-----BEGIN RSA PRIVATE KEY-----\nMIIE\nabcd\n-----END RSA PRIVATE KEY-----\nb",
+      "a\n-----BEGIN RSA PRIVATE KEY----- [hidden]\nb"
+    ]
+  ],
+  "keep": [
+    "Access denied for user 'root'@'localhost' (using password: YES)",
+    "CSRF token mismatch.",
+    "syntax error, unexpected token \"}\", expecting \";\"",
+    "#4 C:\\www\\shop\\vendor\\laravel\\VerifyCsrfToken.php(88): Closure->handle()",
+    "#5 C:\\www\\shop\\app\\TokenGuard.php:42",
+    "App\\Models\\PersonalAccessToken::findToken()",
+    "\"max_tokens\": 4096",
+    "'password' => NULL",
+    "http://shop.test:8089/a@b",
+    "[ssl:warn] [pid 1] AH01909: shop.test:443:0 server certificate does NOT include an ID"
+  ]
+}

@@ -66,6 +66,13 @@ pub fn set_prefs(
             return Err(CmdError::Io(format!("cannot save pilotlight.json: {e}")));
         }
     }
+    if let Err(e) = crate::agent::server::sync(&app) {
+        // don't leave the switch on with nothing listening
+        let mut cfg = state.cfg_mut();
+        cfg.prefs.agent_access = false;
+        let _ = config::save(&state.paths, &cfg);
+        return Err(CmdError::Io(format!("cannot start agent access: {e}")));
+    }
     if let Some(w) = app.get_webview_window("main") {
         crate::apply_window_theme(&w, &state.paths, &state.cfg().prefs);
     }

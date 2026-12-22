@@ -1,6 +1,7 @@
 //! Pilotlight's backend: the Tauri commands, service control and the operations behind each page.
 
 pub mod actions;
+pub mod agent;
 #[cfg(test)]
 mod api_check;
 pub mod bindings;
@@ -73,6 +74,7 @@ pub fn quit_app(app: &tauri::AppHandle) {
 /// What quitting does before the process ends, also run before an update's installer takes over:
 /// stops schedules and shares, then stops the services the way the quit preferences say.
 pub(crate) fn prepare_exit(state: &AppState) {
+    agent::server::stop(&state.paths.home);
     state.scheduler.shut_down(&schedule::dir(state));
     ops::share::stop_all(state);
     let prefs = state.cfg().prefs;
@@ -301,6 +303,9 @@ pub fn run() {
             ops::monitor_loop::spawn(app.handle().clone());
             schedule::runner::spawn(app.handle().clone());
             startup_tasks(app.handle());
+            if let Err(e) = agent::server::sync(app.handle()) {
+                log::error!("cannot start agent access: {e}");
+            }
             // fallback if the frontend never says it is ready (a script error must not leave Pilotlight invisible)
             let handle = app.handle().clone();
             let _ = std::thread::Builder::new()

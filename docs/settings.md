@@ -38,6 +38,10 @@ The folder that holds the stack. **Save root** checks the folder and says which 
 - **When Pilotlight quits (or crashes):** stop the services it runs (gracefully on Quit), or leave them running so your sites stay up. Pilotlight takes them back over the next time it opens.
 - **Also kill stack processes Pilotlight did not start:** like [Nuke](dashboard.md#nuke), but leaves your PATH alone.
 
+## Agent access
+
+**Let AI agents on this PC read this setup** is off by default. While it's on, an AI agent such as Claude Code can look up your services, sites, PHP, logs and Doctor's findings, and change none of them. See [Agent access](agents.md).
+
 ## Theme
 
 Thirteen themes are built in, dark and light: see them all in [Themes](themes.md). Themes are JSON files: **Make an editable copy** writes the current theme to the themes folder with every colour spelled out, ready to tweak. **Import theme…** adds one someone shared, and **Reload** picks up edits. A file named like a built-in theme replaces it.
