@@ -173,7 +173,7 @@ const SHOTS = [
       await k.eval(`localStorage.setItem('pilotlight.checklist.dismissed', '1'), location.reload(), true`);
       await k.ready();
       if (!fs.existsSync(path.join(STACK, 'bin', 'mailpit', 'mailpit.exe'))) await k.invoke('install_tool', { tool: 'mailpit', version: null }, { busyWait: 300000 });
-      await k.invoke('reload_manifests').catch(() => {});
+      await k.invoke('list_services'); // re-reads the manifests, so a fresh Mailpit can start
       for (const s of ['apache', 'mysql', 'mailpit', 'redis']) {
         await k.invoke('start_service', { name: s });
         await k.waitService(s);
