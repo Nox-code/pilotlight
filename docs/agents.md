@@ -7,6 +7,9 @@ It's off by default, and it only reads. An agent can't start, stop, install or c
 ## Turn it on
 
 1. Open [Settings](pilotlight:go/settings) and tick **Let AI agents on this PC read this setup** under **Agent access**.
+
+   ![Agent access in Settings, switched on](images/agents.webp)
+
 2. Add Pilotlight to your agent. For Claude Code, press **Copy** and run the command in a terminal. It looks like this:
 
    ```
