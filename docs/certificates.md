@@ -2,6 +2,8 @@
 
 PHP needs a list of trusted certificate authorities for HTTPS calls: Composer, Guzzle, Laravel's `Http::get`, `file_get_contents('https://…')`. Windows builds of PHP ship without one, so Pilotlight keeps a CA bundle in the stack and points `php.ini` at it (`curl.cainfo` and `openssl.cafile`). The **Certificates** page shows that bundle and lets you add your own certificates to it.
 
+![The Certificates page](images/certificates.webp)
+
 [Open Certificates](pilotlight:go/certificates)
 
 ## The bundle

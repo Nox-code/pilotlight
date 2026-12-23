@@ -2,6 +2,8 @@
 
 Doctor checks your whole setup in one go and puts a fix next to each thing it finds. Use it when something doesn't work and you don't know where to start.
 
+![Doctor listing what it found, with a fix next to each problem](images/doctor.webp)
+
 [Open Doctor](pilotlight:go/doctor)
 
 It runs when you open the page, and again when you press **Check again** or a fix finishes. Checking changes nothing: a fix only runs when you press its button, and it does the same as the button for it elsewhere in Pilotlight, with the same backups and questions.

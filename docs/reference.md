@@ -103,10 +103,11 @@ Keep the folder it suggests. Pilotlight keeps its settings next to `pilotlight.e
 
 Use **Installed apps** in Windows Settings. The uninstaller removes the app, its Start menu entry and its sign-in entry. Your stack folder and sites are never touched.
 
-Tick **Delete the application data** to also remove Pilotlight's settings, logs, service definitions and certificates from its home folder. Database backups in `backups\` are kept, and the uninstaller tells you where they are.
+Tick **Delete the application data** to also remove what Pilotlight keeps in its [home folder](#folders): settings, logs, service definitions and certificates. This includes your own actions, scripts, templates and themes, so copy any you want to keep first. `backups\` is kept, and the uninstaller tells you where it is. Anything else in the folder is left alone.
 
 To remove everything else:
 
 1. **Before uninstalling**, use **Sites → HTTPS → Remove certificate** to take Pilotlight's certificate authority out of Windows.
 2. Pilotlight's site names are in the hosts file (`C:\Windows\System32\drivers\etc\hosts`), between `# pilotlight begin` and `# pilotlight end`. Delete that block in an editor run as administrator.
-3. Delete the `backups` folder and the stack folder once you no longer need them.
+3. If you added Pilotlight to Claude Code, run `claude mcp remove --scope user pilotlight`.
+4. Delete the `backups` folder and the stack folder once you no longer need them.

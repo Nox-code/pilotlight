@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { makeHome, Pilotlight, REPO, TEMPLATE, WORK } from './lib/pilotlight.mjs';
+import { EXE, makeHome, Pilotlight, REPO, TEMPLATE, WORK } from './lib/pilotlight.mjs';
 
 const only = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const withText = process.argv.includes('--text');
@@ -30,7 +30,10 @@ const laravel = (app, db) => ({
   'composer.json': JSON.stringify({ name: `acme/${app}`, require: { php: '^8.3', 'laravel/framework': '^12.0' } }, null, 2),
   'package.json': JSON.stringify({ private: true, scripts: { dev: 'vite', build: 'vite build' } }, null, 2),
   'public/index.php': '<?php\n',
-  '.env': `APP_NAME=${app}\nAPP_URL=http://${app}.test\nDB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_PORT=3307\nDB_DATABASE=${db}\nDB_USERNAME=root\nDB_PASSWORD=\n`,
+  // enough of an installed app that Doctor finds a few things to fix, not a broken site
+  'vendor/autoload.php': '<?php\n',
+  ...Object.fromEntries(['storage/logs', 'storage/framework/cache', 'storage/framework/sessions', 'storage/framework/views', 'bootstrap/cache'].map((d) => [`${d}/.gitignore`, '*\n'])),
+  '.env': `APP_NAME=${app}\nAPP_KEY=base64:${'A'.repeat(43)}=\nAPP_URL=http://${app}.test\nDB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_PORT=3307\nDB_DATABASE=${db}\nDB_USERNAME=root\nDB_PASSWORD=\n`,
 });
 const DEMO_SITES = {
   blog: { 'index.php': '<?php\n', 'wp-config.php': '<?php\n' },
@@ -93,6 +96,7 @@ function demoStack() {
 // node and input value is rewritten so the images show a generic install instead.
 const user = os.userInfo().username;
 const SCRUB = [
+  [EXE, 'C:\\Users\\you\\AppData\\Local\\Pilotlight\\pilotlight.exe'],
   [STACK, 'C:\\pilotlight'],
   [path.join(TEMPLATE, 'stack'), 'C:\\pilotlight'],
   [path.join(WORK, 'docs', 'home'), 'C:\\Users\\you\\AppData\\Local\\Pilotlight'],
@@ -136,7 +140,7 @@ async function leak(k) {
     ...[...document.querySelectorAll('input, textarea')].flatMap((el) => [el.value, el.placeholder]),
     ...[...document.querySelectorAll('[title]')].map((el) => el.title),
   ].join('\\n')`);
-  return [user, os.hostname(), 'pilotlight-e2e', 'pilotlight-live-tpl', 'OneDrive'].find((w) => text.toLowerCase().includes(w.toLowerCase()));
+  return [user, os.hostname(), 'pilotlight-e2e', 'pilotlight-live-tpl', 'pilotlight-target', 'OneDrive'].find((w) => text.toLowerCase().includes(w.toLowerCase()));
 }
 
 // ---- the shots ---------------------------------------------------------------------------------
@@ -203,8 +207,60 @@ const SHOTS = [
       await settle(8000); // a few samples for the sparklines
     },
   ],
-  ['logs', async (k) => page(k, 'Logs')],
+  [
+    'logs',
+    async (k) => {
+      await page(k, 'Logs');
+      // the first log with several lines in it, the web server's before the others'
+      const ids = await k.eval(`[...document.querySelectorAll('main select optgroup')]
+        .sort((a, b) => /apache/i.test(b.label) - /apache/i.test(a.label))
+        .flatMap((g) => [...g.children].map((o) => o.value))`);
+      let found = false;
+      for (const id of ids) {
+        await k.eval(`(() => {
+          const sel = document.querySelector('main select');
+          sel.value = ${JSON.stringify(id)};
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        })()`);
+        await settle(1000);
+        const lines = await k.eval(`Number(/All \\((\\d+)\\)/.exec(document.querySelector('main').innerText)?.[1] ?? 0)`);
+        if ((found = lines >= 3)) break;
+      }
+      if (!found) throw new Error('no log has any lines');
+    },
+  ],
+  [
+    'doctor',
+    async (k) => {
+      await page(k, 'Doctor');
+      await k.waitFor('Check again', { timeout: 60000 });
+      await settle(1500);
+    },
+  ],
+  ['certificates', async (k) => page(k, 'Certificates', 'CA bundle')],
   ['settings', async (k) => page(k, 'Settings', 'Stack root')],
+  [
+    'agents',
+    async (k) => {
+      await k.invoke('set_prefs', { patch: { agentAccess: true } });
+      await k.eval('location.reload(), true');
+      await k.ready();
+      await page(k, 'Settings', 'claude mcp add');
+      // scroll the page area only: scrollIntoView would also shift the whole window
+      await k.eval(`(() => {
+        const main = document.querySelector('main');
+        main.scrollTop += document.getElementById('agent-h').getBoundingClientRect().top - main.getBoundingClientRect().top - 24;
+        return true;
+      })()`);
+      await settle();
+    },
+    async (k) => {
+      await k.invoke('set_prefs', { patch: { agentAccess: false } });
+      await k.eval('location.reload(), true');
+      await k.ready();
+    },
+  ],
   [
     'palette',
     async (k) => {
@@ -264,7 +320,7 @@ async function shootThemes(k) {
 
 try {
   for (const [name, take, after] of SHOTS) {
-    if (only.length && !only.includes(name) && !(name === 'stack-running' && only.some((o) => ['databases', 'mail', 'monitor', 'logs', 'themes'].includes(o)))) continue;
+    if (only.length && !only.includes(name) && !(name === 'stack-running' && only.some((o) => ['databases', 'mail', 'monitor', 'logs', 'doctor', 'themes'].includes(o)))) continue;
     process.stdout.write(`${name} ... `);
     try {
       await take(k);
