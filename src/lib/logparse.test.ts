@@ -17,6 +17,19 @@ describe('classify', () => {
     expect(classify('[Mon Nov 30 10:00:00.1 2026] [ssl:trace3] handshake')).toEqual({ level: 'debug', laravel: false });
   });
 
+  it('recognises Nginx entries', () => {
+    expect(classify('2026/12/22 10:00:00 [error] 1234#5678: *1 WSARecv() failed')).toEqual({ level: 'error', laravel: false });
+    expect(classify('2026/12/22 10:00:00 [emerg] 1234#5678: bind() failed')).toEqual({ level: 'error', laravel: false });
+    expect(classify('2026/12/22 10:00:00 [warn] 1234#5678: conflicting server name')).toEqual({ level: 'warning', laravel: false });
+    expect(classify('2026/12/22 10:00:00 [notice] 1234#5678: signal process started')).toEqual({ level: 'info', laravel: false });
+  });
+
+  it('recognises MariaDB entries, with a one or two digit hour', () => {
+    expect(classify('2026-12-22 10:00:00 0 [ERROR] Aborting')).toEqual({ level: 'error', laravel: false });
+    expect(classify('2026-12-22  9:05:01 0 [Warning] Insecure')).toEqual({ level: 'warning', laravel: false });
+    expect(classify('2026-12-22  9:05:01 12 [Note] ready')).toEqual({ level: 'info', laravel: false });
+  });
+
   it('recognises MySQL entries', () => {
     expect(classify('2026-11-30T10:00:00.123456Z 0 [ERROR] [MY-010119] Aborting')).toEqual({ level: 'error', laravel: false });
     expect(classify('2026-11-30T10:00:00.123456Z 0 [Warning] [MY-011810] Insecure')).toEqual({ level: 'warning', laravel: false });
