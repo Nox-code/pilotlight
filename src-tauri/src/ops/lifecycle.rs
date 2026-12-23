@@ -12,16 +12,26 @@ use crate::{config, nuke, ports, winsvc};
 
 /// The tree to adopt from processes running a service's binary (pure): roots are matches whose
 /// parent is not also a match (mysqld's monitor, not its server child); `all` is every root
-/// plus descendants. `None` when nothing matches.
+/// plus descendants. Everything in it gets killed with the service, so parent links left over from
+/// a reused PID must not count. `None` when nothing matches.
 pub fn pick_tree(
     matches: &[u32],
     procs: &[crate::monitor::tree::ProcInfo],
 ) -> Option<(u32, Vec<u32>)> {
-    let parent: HashMap<u32, u32> = procs.iter().map(|p| (p.pid, p.ppid)).collect();
+    let by_pid: HashMap<u32, &crate::monitor::tree::ProcInfo> =
+        procs.iter().map(|p| (p.pid, p)).collect();
+    let has_matching_parent = |pid: &u32| {
+        by_pid.get(pid).is_some_and(|p| {
+            matches.contains(&p.ppid)
+                && by_pid
+                    .get(&p.ppid)
+                    .is_some_and(|pp| crate::monitor::tree::is_child_of(p, pp))
+        })
+    };
     let roots: Vec<u32> = matches
         .iter()
         .copied()
-        .filter(|m| parent.get(m).is_none_or(|pp| !matches.contains(pp)))
+        .filter(|m| !has_matching_parent(m))
         .collect();
     let root = *roots.first()?;
     Some((root, crate::monitor::tree::descendants(&roots, procs)))
@@ -57,6 +67,7 @@ pub fn find_unmanaged(svc: &ResolvedService) -> Option<(u32, Vec<u32>)> {
             ppid: p.parent().map_or(0, |x| x.as_u32()),
             cpu: 0.0,
             mem: 0,
+            start_secs: p.start_time(),
         })
         .collect();
     let matches: Vec<u32> = sys
@@ -574,6 +585,7 @@ mod tests {
             ppid,
             cpu: 0.0,
             mem: 0,
+            start_secs: 1_000,
         };
         // explorer(1) -> mysqld monitor(10) -> mysqld server(11) -> helper(12)
         let procs = [p(1, 0), p(10, 1), p(11, 10), p(12, 11), p(20, 1)];
@@ -581,5 +593,32 @@ mod tests {
         assert_eq!(root, 10);
         assert_eq!(all, [10, 11, 12]);
         assert!(pick_tree(&[], &procs).is_none());
+    }
+
+    #[test]
+    fn pick_tree_leaves_out_programs_that_only_share_a_reused_parent_pid() {
+        use crate::monitor::tree::ProcInfo;
+        let p = |pid, ppid, start_secs| ProcInfo {
+            pid,
+            ppid,
+            cpu: 0.0,
+            mem: 0,
+            start_secs,
+        };
+        // mysqld got PID 10, once the parent of a browser (20) and of an older mysqld (30)
+        let procs = [
+            p(10, 1, 500),
+            p(11, 10, 501),
+            p(20, 10, 100),
+            p(21, 20, 600),
+            p(30, 10, 200),
+        ];
+        let (root, all) = pick_tree(&[10, 11, 30], &procs).unwrap();
+        assert_eq!(root, 10);
+        assert_eq!(
+            all,
+            [10, 30, 11],
+            "the browser stays out, both mysqlds are in"
+        );
     }
 }

@@ -1,7 +1,8 @@
 /**
  * Splits log lines into entries with a severity, so the viewer can colour, filter and fold them.
  * Understands Laravel (`[date] env.LEVEL: message` followed by a multi-line stack trace), Apache
- * (`[date] [module:level] ...`), MySQL (`date 0 [Level] ...`) and PHP error logs
+ * (`[date] [module:level] ...`), Nginx (`date [level] pid#tid: ...`), MySQL and MariaDB
+ * (`date 0 [Level] ...`), PHP error logs
  * (`PHP Fatal error: ...`) and Pilotlight's own log (`date time LEVEL message`). Anything else is one
  * plain entry per line.
  */
@@ -21,7 +22,9 @@ export interface LogEntry {
 
 const LARAVEL = /^\[\d{4}-\d{2}-\d{2}[ T][^\]]*\] [\w-]+\.(EMERGENCY|ALERT|CRITICAL|ERROR|WARNING|NOTICE|INFO|DEBUG):/;
 const APACHE = /^\[[^\]]+\] \[(?:[\w-]+:)?(emerg|alert|crit|error|warn|notice|info|debug|trace\d)\]/;
-const MYSQL = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z? \d+ \[(ERROR|Warning|System|Note)\]/;
+const NGINX = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2} \[(emerg|alert|crit|error|warn|notice|info|debug)\] /;
+/** MySQL writes `2026-11-30T10:00:00.123456Z`, MariaDB `2026-11-30 10:00:00` with the hour padded by a space. */
+const MYSQL = /^\d{4}-\d{2}-\d{2}(?:T| {1,2})[\d:.]+Z? \d+ \[(ERROR|Warning|System|Note)\]/;
 const PHP = /^(?:\[[^\]]+\] )?PHP (Fatal error|Parse error|Warning|Notice|Deprecated|Stack trace)/;
 /** Pilotlight's own `pilotlight.log`: `2026-12-01 14:03:22 WARN  message` (continuations are indented). */
 const PILOTLIGHT = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (ERROR|WARN|INFO|DEBUG|TRACE) /;
@@ -33,7 +36,8 @@ function laravelLevel(l: string): Level {
   return 'error';
 }
 
-function apacheLevel(l: string): Level {
+/** Apache and Nginx use the same level names. */
+function serverLevel(l: string): Level {
   if (l === 'warn') return 'warning';
   if (l === 'notice' || l === 'info') return 'info';
   if (l === 'debug' || l.startsWith('trace')) return 'debug';
@@ -44,8 +48,8 @@ function apacheLevel(l: string): Level {
 export function classify(line: string): { level: Level | null; laravel: boolean } | null {
   let m = LARAVEL.exec(line);
   if (m) return { level: laravelLevel(m[1]!), laravel: true };
-  m = APACHE.exec(line);
-  if (m) return { level: apacheLevel(m[1]!), laravel: false };
+  m = APACHE.exec(line) ?? NGINX.exec(line);
+  if (m) return { level: serverLevel(m[1]!), laravel: false };
   m = MYSQL.exec(line);
   if (m) return { level: m[1] === 'ERROR' ? 'error' : m[1] === 'Warning' ? 'warning' : 'info', laravel: false };
   m = PHP.exec(line);

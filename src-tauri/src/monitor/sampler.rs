@@ -70,6 +70,7 @@ pub fn build_tick(
             ppid: s.ppid,
             cpu: s.cpu,
             mem: s.mem,
+            start_secs: s.start_secs,
         })
         .collect();
     let by_pid: HashMap<u32, &ProcSnap> = snaps.iter().map(|s| (s.pid, s)).collect();
