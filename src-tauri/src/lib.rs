@@ -437,6 +437,7 @@ pub fn run() {
             commands::add_site_proc,
             commands::remove_site_proc,
             commands::set_site_proc_start_all,
+            commands::set_site_proc_restart_on,
             commands::open_terminal,
             commands::list_schedules,
             commands::preview_schedule_when,

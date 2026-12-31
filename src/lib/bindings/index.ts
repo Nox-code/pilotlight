@@ -110,6 +110,7 @@ export type { SharesState } from './SharesState';
 export type { Site } from './Site';
 export type { SiteDb } from './SiteDb';
 export type { SiteMail } from './SiteMail';
+export type { SiteNode } from './SiteNode';
 export type { SiteProc } from './SiteProc';
 export type { SiteRedis } from './SiteRedis';
 export type { SiteRedisFix } from './SiteRedisFix';

@@ -8,6 +8,7 @@ pub mod mail;
 pub mod monitor_loop;
 pub mod mysql;
 pub mod new_site;
+pub mod node_wanted;
 pub mod nuke;
 pub mod php_pool;
 pub mod postgres;
@@ -15,6 +16,7 @@ pub mod profiles;
 pub mod redis;
 pub mod share;
 pub mod site_procs;
+pub mod site_watch;
 pub mod sites;
 pub mod switch_php;
 

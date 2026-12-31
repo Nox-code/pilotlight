@@ -163,7 +163,12 @@ mod tests {
         )
         .unwrap()
         .is_none());
-        assert_eq!(std::fs::read_dir(backups.path()).unwrap().count(), 1);
+        // the backup, and the index beside it (which is not a backup)
+        let files = std::fs::read_dir(backups.path())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name() != crate::util::fs::BACKUP_INDEX);
+        assert_eq!(files.count(), 1);
     }
 
     #[test]

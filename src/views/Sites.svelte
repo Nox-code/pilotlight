@@ -221,6 +221,14 @@
                       onclick={() => (openProcs = s.name)}>shared</button
                     >
                   {/if}
+                  {#if s.node && s.node.ok === false}
+                    <span
+                      class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent"
+                      title="Set in {s.node.source}. Pilotlight would run Node {s.node.installed}; Setup installs other Node versions."
+                    >
+                      Wants Node {s.node.wanted}, gets {s.node.installed}
+                    </span>
+                  {/if}
                   {#if !s.vhost}
                     <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">no vhost</span>
                   {/if}

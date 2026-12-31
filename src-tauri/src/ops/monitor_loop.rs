@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::monitor::sampler::{SampleInput, Sampler};
+use crate::ops::site_watch;
 use crate::services::guard;
 use crate::state::AppState;
 use crate::types::ServiceState;
@@ -97,12 +98,19 @@ pub fn spawn(app: AppHandle) {
             // enumerating Windows services is comparatively costly: refresh it every ~10 s
             let mut service_pids: HashMap<u32, String> = HashMap::new();
             let mut services_at: Option<Instant> = None;
+            let mut watcher = site_watch::Watcher::default();
+            let mut watch_at: Option<Instant> = None;
             loop {
                 std::thread::sleep(Duration::from_secs(1));
                 let state = app.state::<AppState>();
                 let crashed = state.supervisor.poll_exits();
                 if !crashed.is_empty() {
                     report_crashes(&app, &state, &crashed);
+                }
+
+                if watch_at.is_none_or(|t| t.elapsed() >= site_watch::POLL) {
+                    watch_at = Some(Instant::now());
+                    site_watch::check(&app, &state, &mut watcher);
                 }
 
                 if services_at.is_none_or(|t| t.elapsed() >= SERVICE_PIDS_TTL) {

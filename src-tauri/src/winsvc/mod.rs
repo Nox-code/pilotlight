@@ -90,41 +90,64 @@ pub fn service_pids() -> HashMap<u32, String> {
             }
         })
         .collect();
-    with_descendants(hosts, &parent_map())
+    with_descendants(hosts, &proc_map())
 }
 
 /// How many generations below a service host still count as "that service". MySQL80, for
 /// example, listens from a child `mysqld.exe` of the service's own `mysqld.exe`.
 const SERVICE_CHILD_DEPTH: usize = 3;
 
-/// Extends a host-PID -> service map to the hosts' descendants (bounded depth). A process that
-/// is itself a host keeps its own entry. Pure, so it is unit-tested.
+/// Whether `child` may be credited to `parent` (pure). Windows keeps a parent's PID after it exits
+/// and hands that PID to a new process, so a child that started before its "parent" belongs to an
+/// earlier owner of the PID. The link is refused only when both start times are readable and show
+/// that. A hidden start time (0: service hosts often hide theirs without admin rights) cannot
+/// prove anything either way, so the link is kept, as it was before this check.
+pub fn link_is_genuine(child_start: u64, parent_start: u64) -> bool {
+    child_start == 0 || parent_start == 0 || child_start >= parent_start
+}
+
+/// Extends a host-PID -> service map to the hosts' descendants (bounded depth). `procs` maps every
+/// PID to (parent PID, start time in Unix seconds, 0 = hidden). A process that is itself a host
+/// keeps its own entry, and every link on the way up must pass [`link_is_genuine`]. Pure, so it is
+/// unit-tested.
 pub fn with_descendants(
     hosts: HashMap<u32, String>,
-    parent_of: &HashMap<u32, u32>,
+    procs: &HashMap<u32, (u32, u64)>,
 ) -> HashMap<u32, String> {
     let mut out = hosts.clone();
-    for (&pid, &ppid) in parent_of {
+    for (&pid, &(ppid, _)) in procs {
         if out.contains_key(&pid) || pid == ppid {
             continue;
         }
+        let mut child = pid;
         let mut cur = ppid;
         for _ in 0..SERVICE_CHILD_DEPTH {
+            // `cur` must be a live process whose start time does not contradict the link.
+            let Some(&(cur_parent, cur_start)) = procs.get(&cur) else {
+                break;
+            };
+            let child_start = procs.get(&child).map_or(0, |p| p.1);
+            if !link_is_genuine(child_start, cur_start) {
+                break;
+            }
             if let Some(name) = hosts.get(&cur) {
                 out.insert(pid, name.clone());
                 break;
             }
-            match parent_of.get(&cur) {
-                Some(&next) if next != cur => cur = next,
-                _ => break,
+            if cur_parent == cur {
+                break;
             }
+            child = cur;
+            cur = cur_parent;
         }
     }
     out
 }
 
-/// PID -> parent PID for every process (Toolhelp snapshot; needs no extra rights).
-fn parent_map() -> HashMap<u32, u32> {
+/// PID -> (parent PID, start time) for every process. The parents come from a Toolhelp snapshot
+/// (no extra rights); the start time from `GetProcessTimes`, which other users' processes often
+/// refuse, so those read as 0 (hidden).
+fn proc_map() -> HashMap<u32, (u32, u64)> {
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
         TH32CS_SNAPPROCESS,
@@ -140,7 +163,8 @@ fn parent_map() -> HashMap<u32, u32> {
         e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
         if Process32FirstW(snap, &mut e) != 0 {
             loop {
-                map.insert(e.th32ProcessID, e.th32ParentProcessID);
+                let pid = e.th32ProcessID;
+                map.insert(pid, (e.th32ParentProcessID, process_start_secs(pid)));
                 if Process32NextW(snap, &mut e) == 0 {
                     break;
                 }
@@ -148,6 +172,33 @@ fn parent_map() -> HashMap<u32, u32> {
         }
     }
     map
+}
+
+/// Start time of `pid` in Unix seconds, or 0 when it cannot be read.
+fn process_start_secs(pid: u32) -> u64 {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    /// 100-ns ticks from 1601-01-01 to 1970-01-01.
+    const EPOCH_DIFF_100NS: u64 = 116_444_736_000_000_000;
+    // SAFETY: the handle is owned and closed on drop; the FILETIME out-pointers are valid for the call.
+    unsafe {
+        let Some(h) = OwnedHandle::new(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid))
+        else {
+            return 0;
+        };
+        let zero = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+        let (mut created, mut exit, mut kernel, mut user) = (zero, zero, zero, zero);
+        if GetProcessTimes(h.as_raw(), &mut created, &mut exit, &mut kernel, &mut user) == 0 {
+            return 0;
+        }
+        let ticks = (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
+        ticks.saturating_sub(EPOCH_DIFF_100NS) / 10_000_000
+    }
 }
 
 unsafe fn pwstr_to_string(p: *const u16) -> String {
@@ -263,29 +314,98 @@ mod tests {
         assert!(matches!(e, CmdError::Invalid(_)));
     }
 
+    /// (parent, start) for a process started at `start` (0 = hidden).
+    fn proc(parent: u32, start: u64) -> (u32, u64) {
+        (parent, start)
+    }
+
     #[test]
     fn descendants_of_a_service_host_inherit_its_name() {
         // Real shape seen on the dev machine: services.exe(1548) -> mysqld(8300, MySQL80) -> mysqld(9724, owns :3306).
+        // All start times readable and in order (host 1000, children later).
         let hosts = HashMap::from([(8300, "MySQL80".to_string()), (700, "Other".to_string())]);
-        let parents = HashMap::from([
-            (8300, 1548),
-            (9724, 8300),
-            (9999, 9724), // grandchild
-            (1, 2),
-            (2, 3),
-            (3, 4),
-            (4, 8300),   // too deep (4 generations)
-            (500, 1548), // sibling of the host, not a child
-            (700, 8300), // a host under a host keeps its own name
-            (0, 0),      // self-parent loop must terminate
+        let procs = HashMap::from([
+            (8300, proc(1548, 1_000)),
+            (9724, proc(8300, 1_100)),
+            (9999, proc(9724, 1_200)), // grandchild
+            (1, proc(2, 1_000)),
+            (2, proc(3, 1_000)),
+            (3, proc(4, 1_000)),
+            (4, proc(8300, 1_100)),   // too deep (4 generations)
+            (500, proc(1548, 1_100)), // sibling of the host, not a child
+            (700, proc(8300, 1_100)), // a host under a host keeps its own name
+            (1548, proc(0, 500)),
+            (0, proc(0, 0)), // self-parent loop must terminate
         ]);
-        let m = with_descendants(hosts, &parents);
+        let m = with_descendants(hosts, &procs);
         assert_eq!(m.get(&9724).map(String::as_str), Some("MySQL80"));
         assert_eq!(m.get(&9999).map(String::as_str), Some("MySQL80"));
         assert_eq!(m.get(&700).map(String::as_str), Some("Other"));
         assert_eq!(m.get(&1), None);
         assert_eq!(m.get(&500), None);
         assert_eq!(m.get(&1548), None);
+    }
+
+    #[test]
+    fn a_child_older_than_its_parent_is_a_reused_pid() {
+        // Host 8300 (MySQL80) started at 1000. PID 7000 is a leftover child of an old parent PID
+        // 8300 that exited; the PID was then reused by a process started at 2000 (the host's
+        // real child, 9724, started at 1100 by the same host, is fine).
+        let hosts = HashMap::from([(8300, "MySQL80".to_string())]);
+        let procs = HashMap::from([
+            (8300, proc(1548, 1_000)),
+            (9724, proc(8300, 1_100)), // genuine child
+            (7000, proc(8300, 500)),   // started before the host existed: not its child
+            (7100, proc(7000, 1_500)), // child of the impostor, so not MySQL's either
+        ]);
+        let m = with_descendants(hosts, &procs);
+        assert_eq!(m.get(&9724).map(String::as_str), Some("MySQL80"));
+        assert_eq!(m.get(&7000), None);
+        assert_eq!(m.get(&7100), None);
+    }
+
+    #[test]
+    fn a_hidden_start_time_keeps_the_link_as_before() {
+        // Service hosts and their children often hide start times without admin rights.
+        let hosts = HashMap::from([(8300, "MySQL80".to_string())]);
+        let procs = HashMap::from([
+            (8300, proc(1548, 1_000)),
+            (9724, proc(8300, 0)), // child start hidden
+        ]);
+        assert_eq!(
+            with_descendants(hosts.clone(), &procs)
+                .get(&9724)
+                .map(String::as_str),
+            Some("MySQL80")
+        );
+        let procs = HashMap::from([
+            (8300, proc(1548, 0)), // host start hidden
+            (9724, proc(8300, 900)),
+        ]);
+        assert_eq!(
+            with_descendants(hosts, &procs)
+                .get(&9724)
+                .map(String::as_str),
+            Some("MySQL80")
+        );
+    }
+
+    #[test]
+    fn a_parent_missing_from_the_snapshot_breaks_the_chain() {
+        let hosts = HashMap::from([(8300, "MySQL80".to_string())]);
+        let procs = HashMap::from([(9724, proc(8300, 1_100))]); // 8300 not listed
+        let m = with_descendants(hosts, &procs);
+        assert_eq!(m.get(&9724), None);
+    }
+
+    #[test]
+    fn link_rule_only_refuses_known_contradictions() {
+        assert!(link_is_genuine(1_000, 1_000));
+        assert!(link_is_genuine(2_000, 1_000));
+        assert!(!link_is_genuine(500, 1_000));
+        assert!(link_is_genuine(0, 1_000));
+        assert!(link_is_genuine(500, 0));
+        assert!(link_is_genuine(0, 0));
     }
 
     #[test]

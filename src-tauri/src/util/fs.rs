@@ -11,16 +11,67 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// Name of the index beside the backups: one JSON line per backup, saying where it came from.
+pub const BACKUP_INDEX: &str = "index.jsonl";
+
 /// Copies `src` to `<backups_dir>/<file name>.<unix ms>.bak` and returns the new path.
 pub fn backup_file(src: &Path, backups_dir: &Path) -> io::Result<PathBuf> {
+    backup_file_why(src, backups_dir, None)
+}
+
+/// [`backup_file`], also recording `reason` (why the copy was taken) in the index.
+pub fn backup_file_why(
+    src: &Path,
+    backups_dir: &Path,
+    reason: Option<&str>,
+) -> io::Result<PathBuf> {
     std::fs::create_dir_all(backups_dir)?;
     let name = src
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"))?
         .to_string_lossy();
-    let dest = backups_dir.join(format!("{name}.{}.bak", now_ms()));
+    let ms = now_ms();
+    let file = format!("{name}.{ms}.bak");
+    let dest = backups_dir.join(&file);
     std::fs::copy(src, &dest)?;
+    // the copy is the backup; a missing index line only loses where it came from
+    let line = serde_json::json!({
+        "backup": file,
+        "original": src.to_string_lossy(),
+        "ms": ms,
+        "kind": "file",
+        "reason": reason,
+    });
+    if let Err(e) = append_index_line(backups_dir, &line.to_string()) {
+        log::warn!("cannot record backup {file} in the index: {e}");
+    }
     Ok(dest)
+}
+
+/// Appends one line with a single write, so two backups taken at once cannot interleave.
+pub fn append_index_line(backups_dir: &Path, line: &str) -> io::Result<()> {
+    use std::fs::OpenOptions;
+    let mut f = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(backups_dir.join(BACKUP_INDEX))?;
+    f.write_all(format!("{line}\n").as_bytes())
+}
+
+/// The index lines (pure): `(backup file name, original path, ms, reason)`, oldest first. Lines
+/// that do not parse are skipped.
+pub fn parse_index(text: &str) -> Vec<(String, String, u64, Option<String>)> {
+    text.lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter_map(|v| {
+            Some((
+                v.get("backup")?.as_str()?.to_string(),
+                v.get("original")?.as_str()?.to_string(),
+                v.get("ms")?.as_u64()?,
+                v.get("reason").and_then(|r| r.as_str()).map(str::to_string),
+            ))
+        })
+        .collect()
 }
 
 /// Writes to a sibling temp file, then renames over `path` (replacing it).
@@ -134,5 +185,79 @@ mod tests {
         write_atomic(&p, b"two\r\n").unwrap();
         assert_eq!(std::fs::read(&p).unwrap(), b"two\r\n");
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+}
+
+#[cfg(test)]
+mod backup_index_tests {
+    use super::*;
+
+    #[test]
+    fn a_backup_is_listed_with_its_origin_and_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("php.ini");
+        std::fs::write(&src, "a=1").unwrap();
+        let backups = dir.path().join("backups");
+        let dest = backup_file_why(&src, &backups, Some("php extension curl on")).unwrap();
+        let text = std::fs::read_to_string(backups.join(BACKUP_INDEX)).unwrap();
+        let entries = parse_index(&text);
+        assert_eq!(entries.len(), 1);
+        let (file, original, ms, reason) = &entries[0];
+        assert_eq!(dest.file_name().unwrap().to_string_lossy(), *file);
+        assert_eq!(original, &src.to_string_lossy());
+        assert!(file.ends_with(&format!(".{ms}.bak")));
+        assert_eq!(reason.as_deref(), Some("php extension curl on"));
+        // the plain helper records no reason
+        backup_file(&src, &backups).unwrap();
+        assert_eq!(
+            parse_index(&std::fs::read_to_string(backups.join(BACKUP_INDEX)).unwrap())[1].3,
+            None
+        );
+    }
+
+    #[test]
+    fn a_failing_index_does_not_fail_the_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("my.ini");
+        std::fs::write(&src, "x").unwrap();
+        let backups = dir.path().join("backups");
+        std::fs::create_dir_all(backups.join(BACKUP_INDEX)).unwrap(); // a folder where the index goes
+        let dest = backup_file(&src, &backups).expect("the copy still succeeds");
+        assert_eq!(std::fs::read(&dest).unwrap(), b"x");
+    }
+
+    #[test]
+    fn parallel_backups_write_whole_lines() {
+        let dir = tempfile::tempdir().unwrap();
+        let backups = dir.path().join("backups");
+        std::fs::create_dir_all(&backups).unwrap();
+        let mut handles = Vec::new();
+        for i in 0..8 {
+            let b = backups.clone();
+            handles.push(std::thread::spawn(move || {
+                for j in 0..25 {
+                    append_index_line(&b, &format!("{{\"n\":{i},\"j\":{j}}}")).unwrap();
+                }
+            }));
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+        let text = std::fs::read_to_string(backups.join(BACKUP_INDEX)).unwrap();
+        assert_eq!(text.lines().count(), 200);
+        assert!(text
+            .lines()
+            .all(|l| serde_json::from_str::<serde_json::Value>(l).is_ok()));
+    }
+
+    #[test]
+    fn unparseable_lines_are_skipped() {
+        let text =
+            "not json\n{\"backup\":\"a.1.bak\",\"original\":\"C:/a\",\"ms\":1}\n{\"backup\":5}\n";
+        let entries = parse_index(text);
+        assert_eq!(
+            entries,
+            vec![("a.1.bak".to_string(), "C:/a".to_string(), 1, None)]
+        );
     }
 }

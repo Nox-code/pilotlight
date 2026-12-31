@@ -141,6 +141,10 @@ pub struct SiteProcDef {
     /// Started by "Start all" too.
     #[serde(default)]
     pub with_start_all: bool,
+    /// Glob patterns relative to the site folder; a change to a matching file restarts this
+    /// process (see `ops::site_watch`). Empty = never.
+    #[serde(default)]
+    pub restart_on: Vec<String>,
 }
 
 /// User preferences persisted under `prefs` in pilotlight.json. Missing fields take the defaults.

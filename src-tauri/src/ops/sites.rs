@@ -540,6 +540,7 @@ pub fn status(state: &AppState) -> SitesState {
                     l
                 },
                 procs: crate::ops::site_procs::list(state, &f.name),
+                node: crate::ops::node_wanted::hint(state, &f.path),
                 app_url: app_url.clone(),
                 app_url_ok: app_url
                     .as_deref()
