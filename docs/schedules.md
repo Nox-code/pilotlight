@@ -18,13 +18,13 @@ A Laravel site can add its scheduler in one click from its [Tools panel](sites.m
 
 ## History and alerts
 
-Each schedule keeps a history of its runs: when, how long, whether it passed, and the full output (in rolling log files under `<home>\logs`). You're told when a schedule **starts** failing and again when it **recovers**, not on every failed run. The sidebar shows a red dot on **Schedules** while one is failing.
+Each schedule keeps a history of its runs: when, how long, whether it passed, and the full output (in rolling log files under `<home>\logs`). You're told when a schedule starts failing and again when it recovers, not on every failed run. The sidebar shows a red dot on **Schedules** while one is failing.
 
 **Pause** stops a schedule without deleting it, and **Resume** starts it again. **Run now** runs it once straight away, and **Stop** ends a run that's in progress.
 
 ## Missed runs
 
-If the PC was asleep or Pilotlight was closed when a run was due, the run is skipped. Tick **Run once when a run was missed** to have the schedule run once as soon as Pilotlight can. Missed runs are never replayed one by one. That suits daily jobs such as backups.
+If the PC was asleep or Pilotlight was closed when a run was due, the run is skipped. Tick **Run once when a run was missed** to have the schedule run once as soon as Pilotlight can, which suits daily jobs such as backups. Missed runs are never replayed one by one.
 
 > [!NOTE]
 > On a Laragon stack, Pilotlight offers to import the jobs from Laragon's Cronical (`cronical.dat`) as schedules, and to stop Cronical so jobs don't run twice.

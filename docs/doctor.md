@@ -6,7 +6,7 @@ Doctor checks your whole setup in one go and puts a fix next to each thing it fi
 
 [Open Doctor](pilotlight:go/doctor)
 
-It runs when you open the page, and again when you press **Check again** or a fix finishes. Checking changes nothing: a fix only runs when you press its button, and it does the same as the button for it elsewhere in Pilotlight, with the same backups and questions.
+It runs when you open the page, and again when you press **Check again** or a fix finishes. Checking changes nothing: a fix only runs when you press its button. It does the same as that button elsewhere in Pilotlight, with the same backups and questions.
 
 A **problem** stops something from working. A **warning** may be fine, if you meant it that way.
 
@@ -24,7 +24,7 @@ A **problem** stops something from working. A **warning** may be fine, if you me
 - **Apply**, **Trust it** and **Stop service** may ask for permission in a Windows prompt.
 - **Set up** and **Composer install** run the [action](actions.md) of that name and show its output.
 - **Generate a key** only appears while `APP_KEY` is empty. Replacing a key would make anything encrypted with the old one unreadable.
-- **Open …** takes you to the page to sort it out on, where there's a choice to make.
+- **Open …** takes you to the right page when there's a choice to make.
 
 Doctor only checks databases while their server is running. If it's stopped, press **Start**.
 

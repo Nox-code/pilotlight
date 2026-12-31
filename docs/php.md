@@ -26,7 +26,7 @@ Each version has its own `php.ini`. Versions installed from Setup get one made f
 
 ## Where PHP is set
 
-This table shows which PHP each part of the system will run: Pilotlight's selection, Apache's PHP config, and your PATH. If they disagree (say, another tool put its own PHP earlier on PATH), the page shows **PHP sources disagree** with the details. Switching to a version again brings them back in step.
+The table on the PHP page shows which PHP each part of the system will run: Pilotlight's selection, Apache's PHP config, and your PATH. If they disagree (say, another tool put its own PHP earlier on PATH), the page shows **PHP sources disagree** with the details. Switching to a version again brings them back in step.
 
 ### Laragon's Apache and mod_php
 

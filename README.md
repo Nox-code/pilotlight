@@ -13,10 +13,10 @@
 
 Pilotlight runs PHP, Apache or Nginx, MariaDB, MySQL or PostgreSQL, Mailpit, Redis and Memcached from one folder. Every project in that folder is a `.test` site, with trusted HTTPS when you want it.
 
-- **Sites without the setup.** A folder in `www` is a site. Apply writes the vhosts and the hosts entries. One switch moves every site between Apache and Nginx, and any site can pin its own PHP version.
+- **Every folder is a site.** Put a project in `www`, and Apply writes the vhosts and the hosts entries. One switch moves every site between Apache and Nginx, and any site can pin its own PHP version.
 - **New projects in one step.** Laravel (with the React, Vue or Livewire starter kits), WordPress, Symfony or any Composer package, with the database and `.env` filled in.
-- **Everything a Laravel app needs.** Artisan, Vite, queue workers, the scheduler and Reverb from the site's Tools panel, Redis checks, and Mailpit already wired.
-- **Databases with a safety net.** Create, drop (always backed up first), back up, restore, and hourly automatic backups that keep only what changed. Opens HeidiSQL, Adminer or DBeaver already logged in.
+- **Laravel tools.** Artisan, Vite, queue workers, the scheduler and Reverb from the site's Tools panel, plus Redis checks and Mailpit already wired.
+- **Databases and backups.** Create, drop (always backed up first), back up and restore, with hourly automatic backups that keep only what changed. Opens HeidiSQL, Adminer or DBeaver already logged in.
 - **Installs its own tools.** Setup downloads PHP, the servers and database tools, side by side, and flags newer releases.
 - **Safe config editing.** Every save is backed up, syntax-checked and rolled back if the server won't start.
 - **Actions and schedules.** Chain commands with real success checks, and run them on a timer.
