@@ -26,7 +26,7 @@ Pilotlight keeps two folders apart: its **home** (settings and things you make) 
 | `actions\`, `scripts\` | Your actions (TOML) and PowerShell scripts |
 | `templates\`, `themes\` | Config templates and themes |
 | `certs\` | The local certificate authority and site certificates |
-| `backups\` | Database dumps (`backups\db`) and every file Pilotlight backed up before changing it |
+| `backups\` | Database dumps (`backups\db`) and every file Pilotlight backed up before changing it. `index.jsonl` lists where each of those files came from (backups made since 0.48.0) |
 | `logs\` | Service console output, site processes, schedule runs |
 | `webview\` | The window's own data, such as the notification history |
 

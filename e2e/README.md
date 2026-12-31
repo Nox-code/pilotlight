@@ -24,7 +24,7 @@ their doc comment: some want an empty scratch folder, others this template
 ## Running
 
 ```
-pnpm e2e                    build, then run every e2e/tests/*.test.mjs (about 20 s)
+pnpm e2e                    build, then run every e2e/tests/*.test.mjs (about a minute and a half)
 pnpm e2e databases views    only the files whose names contain those words
 ```
 
