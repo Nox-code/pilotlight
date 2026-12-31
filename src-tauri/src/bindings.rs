@@ -54,6 +54,7 @@ mod tests {
         export::<DoctorReport>(&cfg);
         export::<ArtisanResult>(&cfg);
         export::<SiteProc>(&cfg);
+        export::<SiteNode>(&cfg);
         export::<SitesState>(&cfg);
         export::<BrokenSite>(&cfg);
         export::<SitesApplyReport>(&cfg);

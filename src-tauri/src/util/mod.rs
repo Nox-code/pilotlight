@@ -4,6 +4,7 @@ pub mod autostart;
 pub mod cmd;
 pub mod fs;
 pub mod ini;
+pub mod linediff;
 pub mod paths;
 pub mod qr;
 pub mod redact;

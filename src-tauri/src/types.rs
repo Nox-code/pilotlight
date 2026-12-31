@@ -193,6 +193,8 @@ pub struct Site {
     /// PHP folder this site is pinned to (`None`: the stack's PHP).
     pub php: Option<String>,
     pub procs: Vec<SiteProc>,
+    /// The Node version the site asks for, when it says one.
+    pub node: Option<SiteNode>,
     /// APP_URL from the site's .env (Laravel sites with a .env).
     pub app_url: Option<String>,
     /// APP_URL points at this site's domain.
@@ -209,6 +211,21 @@ pub struct ArtisanResult {
     pub millis: u64,
 }
 
+/// A site's Node request (from `.nvmrc`, `.node-version` or `package.json`) and the Node Pilotlight
+/// would use for it.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteNode {
+    /// The request as written, e.g. `>=20.19`.
+    pub wanted: String,
+    /// Where it was read from, e.g. `.nvmrc`.
+    pub source: String,
+    /// The version of the Node folder Pilotlight uses, when its name says it (e.g. `22.12.0`).
+    pub installed: Option<String>,
+    /// Whether the installed version satisfies the request; `None` when either side is unknown.
+    pub ok: Option<bool>,
+}
+
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SiteProc {
@@ -216,6 +233,8 @@ pub struct SiteProc {
     pub label: String,
     pub command: String,
     pub with_start_all: bool,
+    /// Patterns that restart this process when a matching file changes.
+    pub restart_on: Vec<String>,
     /// Supervisor key (`site:<site>:<id>`): its status arrives with the services' statuses.
     pub key: String,
     pub log: LogSource,

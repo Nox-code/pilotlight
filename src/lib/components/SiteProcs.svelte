@@ -13,6 +13,7 @@
   import SiteShare from './SiteShare.svelte';
   import { blankSchedule, schedules } from '../stores/schedules.svelte';
   import type { SchedulePreset } from '../types';
+  import { formatRestartOn, parseRestartOn } from '../restartOn';
   import Button from './Button.svelte';
   import StatusDot from './StatusDot.svelte';
 
@@ -124,6 +125,20 @@
           {#if st === 'crashed' && services.statusOf(p.key)?.lastError}
             <p class="pl-6 text-xs text-danger">{services.statusOf(p.key)?.lastError}</p>
           {/if}
+          <div class="flex items-center gap-2 pl-6 text-xs text-muted">
+            <label for="restart-on-{site.name}-{p.id}" class="shrink-0" title="Restart this process when a file matching one of these patterns changes. Patterns are relative to the site folder; ** is any folder, * any name.">
+              Restart when these change
+            </label>
+            <input
+              id="restart-on-{site.name}-{p.id}"
+              class="h-6 min-w-0 flex-1 rounded-ctl border border-line bg-card px-2 text-xs text-fg placeholder:text-faint"
+              placeholder="e.g. app/**/*.php, .env"
+              value={formatRestartOn(p.restartOn)}
+              disabled={busy}
+              onchange={(e) =>
+                edit('Restart on change', () => api.setSiteProcRestartOn(site.name, p.id, parseRestartOn(e.currentTarget.value)))}
+            />
+          </div>
         </li>
       {/each}
     </ul>

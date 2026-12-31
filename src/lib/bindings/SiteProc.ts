@@ -3,6 +3,10 @@ import type { LogSource } from "./LogSource";
 
 export type SiteProc = { id: string, label: string, command: string, withStartAll: boolean, 
 /**
+ * Patterns that restart this process when a matching file changes.
+ */
+restartOn: Array<string>, 
+/**
  * Supervisor key (`site:<site>:<id>`): its status arrives with the services' statuses.
  */
 key: string, log: LogSource, };

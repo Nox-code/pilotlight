@@ -61,6 +61,20 @@ pub async fn remove_site_proc(app: AppHandle, site: String, id: String) -> CmdRe
 }
 
 #[tauri::command]
+pub async fn set_site_proc_restart_on(
+    app: AppHandle,
+    site: String,
+    id: String,
+    patterns: Vec<String>,
+) -> CmdResult<SitesState> {
+    blocking(app, move |s| {
+        crate::ops::site_procs::set_restart_on(s, &site, &id, &patterns)?;
+        Ok(crate::ops::sites::status(s))
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn set_site_proc_start_all(
     app: AppHandle,
     site: String,

@@ -204,6 +204,8 @@ export const api = {
   removeSiteProc: (site: string, id: string) => invoke<SitesState>('remove_site_proc', { site, id }),
   setSiteProcStartAll: (site: string, id: string, on: boolean) =>
     invoke<SitesState>('set_site_proc_start_all', { site, id, on }),
+  setSiteProcRestartOn: (site: string, id: string, patterns: string[]) =>
+    invoke<SitesState>('set_site_proc_restart_on', { site, id, patterns }),
   openTerminal: (cwd: string | null = null) => invoke<null>('open_terminal', { cwd }),
   phpIniInfo: (folder: string) => invoke<PhpIniInfo>('php_ini_info', { folder }),
   createPhpIni: (folder: string, template: string) => invoke<PhpIniInfo>('create_php_ini', { folder, template }),

@@ -2,9 +2,9 @@
  * Splits log lines into entries with a severity, so the viewer can colour, filter and fold them.
  * Understands Laravel (`[date] env.LEVEL: message` followed by a multi-line stack trace), Apache
  * (`[date] [module:level] ...`), Nginx (`date [level] pid#tid: ...`), MySQL and MariaDB
- * (`date 0 [Level] ...`), PHP error logs
- * (`PHP Fatal error: ...`) and Pilotlight's own log (`date time LEVEL message`). Anything else is one
- * plain entry per line.
+ * (`date 0 [Level] ...`), PostgreSQL (`date time zone [pid] LEVEL:  message`), Redis
+ * (`pid:M 20 Nov 2026 17:59:36.007 * message`), PHP error logs (`PHP Fatal error: ...`) and
+ * Pilotlight's own log (`date time LEVEL message`). Anything else is one plain entry per line.
  */
 
 export type Level = 'error' | 'warning' | 'info' | 'debug';
@@ -25,6 +25,12 @@ const APACHE = /^\[[^\]]+\] \[(?:[\w-]+:)?(emerg|alert|crit|error|warn|notice|in
 const NGINX = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2} \[(emerg|alert|crit|error|warn|notice|info|debug)\] /;
 /** MySQL writes `2026-11-30T10:00:00.123456Z`, MariaDB `2026-11-30 10:00:00` with the hour padded by a space. */
 const MYSQL = /^\d{4}-\d{2}-\d{2}(?:T| {1,2})[\d:.]+Z? \d+ \[(ERROR|Warning|System|Note)\]/;
+/** PostgreSQL's default `log_line_prefix` is `%m [%p] `: `2026-11-20 17:59:36.007 GMT [6740] LOG:  ...`. */
+const POSTGRES = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)? \S+ \[\d+\] (PANIC|FATAL|ERROR|WARNING|NOTICE|LOG|INFO|TIP|DEBUG\d):/;
+/** The lines that explain the entry above them (`DETAIL:`, `HINT:`, `STATEMENT:`...), same prefix. */
+const POSTGRES_CONT = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)? \S+ \[\d+\] (STATEMENT|DETAIL|HINT|CONTEXT|QUERY|LOCATION):/;
+/** Redis: `pid:role DD Mon YYYY HH:MM:SS.mmm marker`, marker `.` debug, `-` verbose, `*` notice, `#` warning. */
+const REDIS = /^\d+:[XCSM] \d{1,2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2}\.\d{3} ([.\-*#]) /;
 const PHP = /^(?:\[[^\]]+\] )?PHP (Fatal error|Parse error|Warning|Notice|Deprecated|Stack trace)/;
 /** Pilotlight's own `pilotlight.log`: `2026-12-01 14:03:22 WARN  message` (continuations are indented). */
 const PILOTLIGHT = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (ERROR|WARN|INFO|DEBUG|TRACE) /;
@@ -52,6 +58,21 @@ export function classify(line: string): { level: Level | null; laravel: boolean 
   if (m) return { level: serverLevel(m[1]!), laravel: false };
   m = MYSQL.exec(line);
   if (m) return { level: m[1] === 'ERROR' ? 'error' : m[1] === 'Warning' ? 'warning' : 'info', laravel: false };
+  m = POSTGRES.exec(line);
+  if (m) {
+    const k = m[1]!;
+    const level: Level = k === 'PANIC' || k === 'FATAL' || k === 'ERROR' ? 'error'
+      : k === 'WARNING' ? 'warning'
+      : k.startsWith('DEBUG') ? 'debug'
+      : 'info';
+    return { level, laravel: false };
+  }
+  if (POSTGRES_CONT.test(line)) return null; // belongs to the entry above it
+  m = REDIS.exec(line);
+  if (m) {
+    const marker = m[1]!;
+    return { level: marker === '#' ? 'warning' : marker === '.' ? 'debug' : 'info', laravel: false };
+  }
   m = PHP.exec(line);
   if (m) {
     const k = m[1]!;
@@ -75,7 +96,7 @@ export function parseEntries(lines: readonly string[]): LogEntry[] {
     const prev = out[out.length - 1];
     if (c) {
       out.push({ start: i, level: c.level, head: line, body: [], laravel: c.laravel });
-    } else if (prev && (prev.laravel || /^\s|^#\d|^(PHP )?Stack trace|^PHP\s+\d+\./.test(line))) {
+    } else if (prev && (prev.laravel || POSTGRES_CONT.test(line) || /^\s|^#\d|^(PHP )?Stack trace|^PHP\s+\d+\./.test(line))) {
       prev.body.push(line);
     } else {
       out.push({ start: i, level: null, head: line, body: [], laravel: false });

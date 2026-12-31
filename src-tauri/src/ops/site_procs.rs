@@ -87,6 +87,7 @@ pub fn list(state: &AppState, site: &str) -> Vec<SiteProc> {
                     label: d.label.clone(),
                     command: d.command.clone(),
                     with_start_all: d.with_start_all,
+                    restart_on: d.restart_on.clone(),
                     key: key(site, &d.id),
                     log: log_source(state, site, d),
                 })
@@ -258,6 +259,7 @@ pub fn add(
             label,
             command: command.to_string(),
             with_start_all,
+            restart_on: Vec::new(),
         });
         Ok(())
     })
@@ -278,6 +280,31 @@ pub fn remove(state: &AppState, site: &str, id: &str) -> CmdResult<()> {
                 cfg.site_procs.remove(site);
             }
         }
+        Ok(())
+    })
+}
+
+/// Stops and starts a process again (a restart after its files changed).
+pub fn restart(state: &AppState, k: &str) -> CmdResult<ServiceStatus> {
+    stop(state, k)?;
+    start(state, k)
+}
+
+/// Saves the patterns that restart a process when their files change (checked and tidied first).
+pub fn set_restart_on(
+    state: &AppState,
+    site: &str,
+    id: &str,
+    patterns: &[String],
+) -> CmdResult<()> {
+    let clean = crate::ops::site_watch::normalize_patterns(patterns)?;
+    save(state, |cfg| {
+        let d = cfg
+            .site_procs
+            .get_mut(site)
+            .and_then(|v| v.iter_mut().find(|d| d.id == id))
+            .ok_or_else(|| CmdError::not_found(format!("no process {id} for site {site}")))?;
+        d.restart_on = clean;
         Ok(())
     })
 }
@@ -304,6 +331,7 @@ mod tests {
             label: id.into(),
             command: "x".into(),
             with_start_all: false,
+            restart_on: Vec::new(),
         }
     }
 
@@ -385,6 +413,20 @@ mod tests {
         );
 
         set_with_start_all(&state, "demo", "vite", true).unwrap();
+        set_restart_on(
+            &state,
+            "demo",
+            "vite",
+            &[".env".into(), "app/**/*.php".into()],
+        )
+        .unwrap();
+        assert_eq!(list(&state, "demo")[0].restart_on, [".env", "app/**/*.php"]);
+        assert!(set_restart_on(&state, "demo", "vite", &["../up".into()]).is_err());
+        assert_eq!(
+            list(&state, "demo")[0].restart_on.len(),
+            2,
+            "a refused save changes nothing"
+        );
         assert_eq!(with_start_all(&state), ["site:demo:vite"]);
         remove(&state, "demo", "vite").unwrap();
         assert!(list(&state, "demo").is_empty() && state.cfg().site_procs.is_empty());

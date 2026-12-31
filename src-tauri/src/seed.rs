@@ -249,11 +249,12 @@ mod tests {
         seed_defaults(&paths).unwrap();
         let now = std::fs::read_to_string(&tpl).unwrap();
         assert!(now.contains("Options +ExecCGI"), "upgraded");
-        assert_eq!(
-            std::fs::read_dir(&paths.backups).unwrap().count(),
-            1,
-            "backed up first"
-        );
+        let backed_up = std::fs::read_dir(&paths.backups)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name() != crate::util::fs::BACKUP_INDEX)
+            .count();
+        assert_eq!(backed_up, 1, "backed up first");
         // an edited copy stays
         std::fs::write(&tpl, format!("{}\n# mine\n", SUPERSEDED[0].1)).unwrap();
         seed_defaults(&paths).unwrap();

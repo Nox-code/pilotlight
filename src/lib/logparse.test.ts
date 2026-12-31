@@ -51,6 +51,39 @@ describe('classify', () => {
     expect(classify('2026-12-01 14:03:22 started')).toBeNull();
   });
 
+  it('recognises PostgreSQL entries (default log_line_prefix)', () => {
+    expect(classify('2026-11-20 17:56:55.860 GMT [5048] ERROR:  invalid byte sequence for encoding "UTF8": 0xfc')).toEqual({ level: 'error', laravel: false });
+    expect(classify('2026-11-20 17:59:36.052 GMT [30812] FATAL:  the database system is not yet accepting connections')).toEqual({ level: 'error', laravel: false });
+    expect(classify('2026-11-20 17:59:37.763 GMT [10732] PANIC:  could not write to file')).toEqual({ level: 'error', laravel: false });
+    expect(classify('2026-11-20 17:59:37.763 GMT [36128] WARNING:  there is no transaction in progress')).toEqual({ level: 'warning', laravel: false });
+    expect(classify('2026-11-20 17:56:54.147 GMT [31628] LOG:  starting PostgreSQL 19.0 on x86_64-windows')).toEqual({ level: 'info', laravel: false });
+    expect(classify('2026-11-20 17:56:54.147 GMT [31628] NOTICE:  table "x" does not exist, skipping')).toEqual({ level: 'info', laravel: false });
+    expect(classify('2026-11-20 17:56:54.147 GMT [31628] DEBUG3:  shared memory')).toEqual({ level: 'debug', laravel: false });
+    expect(classify('2026-11-20 17:59:36.052 GMT [30812] DETAIL:  Consistent recovery state has not been yet reached.')).toBeNull();
+    expect(classify('postgres does not know where to find the "hosts" configuration file.')).toBeNull();
+  });
+
+  it('recognises Redis entries by their marker', () => {
+    expect(classify('31628:M 20 Nov 2026 17:56:54.147 * Ready to accept connections tcp')).toEqual({ level: 'info', laravel: false });
+    expect(classify('31628:M 20 Nov 2026 17:56:54.147 # Warning: no config file specified')).toEqual({ level: 'warning', laravel: false });
+    expect(classify('31628:M 05 Nov 2026 17:56:54.147 . Accepted 127.0.0.1:50000')).toEqual({ level: 'debug', laravel: false });
+    expect(classify('31628:M 20 Nov 2026 17:56:54.147 - verbose line')).toEqual({ level: 'info', laravel: false });
+    expect(classify('31628:M 20 Nov 2026 17:56:54.147 plain text')).toBeNull();
+  });
+
+  it('attaches PostgreSQL DETAIL and HINT lines to the error they explain', () => {
+    const entries = parseEntries([
+      '2026-11-20 17:59:36.052 GMT [30812] FATAL:  the database system is not yet accepting connections',
+      '2026-11-20 17:59:36.052 GMT [30812] DETAIL:  Consistent recovery state has not been yet reached.',
+      '2026-11-20 17:59:37.000 GMT [30813] ERROR:  relation "x" does not exist',
+      '2026-11-20 17:59:37.000 GMT [30813] HINT:  Perhaps you meant "y".',
+    ]);
+    expect(entries).toHaveLength(2);
+    expect(entries[0]!.level).toBe('error');
+    expect(entries[0]!.body).toHaveLength(1);
+    expect(entries[1]!.body).toHaveLength(1);
+  });
+
   it('leaves anything else alone', () => {
     expect(classify('just a line')).toBeNull();
     expect(classify('')).toBeNull();
