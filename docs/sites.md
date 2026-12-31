@@ -14,7 +14,7 @@ When sites are added, removed or changed, the page shows **N changes to apply**.
 2. adds the site names to the Windows hosts file, in a block Pilotlight manages and never edits outside of. Windows asks for administrator permission;
 3. restarts the web server if it's running.
 
-Badges on a site show what's missing: **no vhost** or **not in hosts** both go away after Apply.
+Badges on a site show what's missing. **no vhost** and **not in hosts** both go away after Apply.
 
 ## Apache or Nginx
 
@@ -53,10 +53,16 @@ For Laravel you choose the database: SQLite (a file in the project), MySQL or Po
 - **Actions:** Laravel (migrate, clear caches, list routes, set up after cloning…), Composer and npm, and your own. See [Actions](actions.md).
 - **Redis:** checks the site can reach Pilotlight's Redis (phpredis or predis), and can point the cache, sessions and queue at it.
 - **php artisan:** run any Artisan command with the site's PHP.
-- **Processes:** start Vite, a queue worker, the scheduler or Reverb, or any command of your own. They use the site's PHP, stop when Pilotlight quits, and their output goes to [Logs](monitor-and-logs.md#logs). Each process has a **Restart when these change** field: type patterns relative to the site folder, such as `app/**/*.php, .env`, and Pilotlight restarts that process a moment after a matching file is saved, so a queue worker runs the new code. `**` matches any folders, `*` any part of a name. Patterns that cover too many files are refused, so start them with a folder where you can. If the restart fails, Pilotlight shows a message with the reason. `node_modules`, `.git` and the site's own `vendor` and `storage` folders are never watched.
+- **Processes:** start Vite, a queue worker, the scheduler or Reverb, or any command of your own. They use the site's PHP, stop when Pilotlight quits, and their output goes to [Logs](monitor-and-logs.md#logs). They can also [restart when files change](#restart-a-process-when-files-change).
 - **Schedules:** add the Laravel scheduler, or any command, on a timer. See [Schedules](schedules.md).
 
 Each row also has **Terminal** (opened in the site folder, with the stack on PATH), **Folder** and **Open**.
+
+### Restart a process when files change
+
+Each process has a **Restart when these change** field. Type patterns relative to the site folder, such as `app/**/*.php, .env`, and Pilotlight restarts that process a moment after a matching file is saved, so a queue worker runs the new code. If the restart fails, Pilotlight shows a message with the reason.
+
+`**` matches any folders, and `*` any part of a name. Patterns that cover too many files are refused, so start them with a folder where you can. `node_modules`, `.git` and the site's own `vendor` and `storage` folders are never watched.
 
 ## PHP per site
 

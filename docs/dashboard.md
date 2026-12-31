@@ -16,7 +16,7 @@ Port badges show who holds each port:
 | `:5432 free` | Nothing is using the port |
 | Red, with a program name | Another program has the port; the service can't start until it's freed |
 
-Pilotlight stops services gracefully: MySQL and PostgreSQL get a clean shutdown, not a kill. If a service crashes, you get a message, and a Windows notification while Pilotlight is hidden in the tray.
+Pilotlight stops services gracefully, so MySQL and PostgreSQL get a clean shutdown. If a service crashes, you get a message, and a Windows notification while Pilotlight is hidden in the tray.
 
 > [!NOTE]
 > Services left running by an earlier session (or started outside Pilotlight from the stack folder) are **adopted**: they show as running and **Stop** works as usual.
