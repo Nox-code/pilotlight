@@ -32,7 +32,7 @@ step('Monitor folds services that are not running', async (k) => {
 });
 
 step('command palette opens and closes', async (k) => {
-  await k.click('Commands');
+  await k.click(/^Commands/); // the button also shows its shortcut, Ctrl K
   await k.waitFor(() => `!!document.querySelector('dialog[open], [role=dialog]')`);
   await k.press('Escape');
   await k.waitFor(() => `!document.querySelector('dialog[open], [role=dialog]')`);

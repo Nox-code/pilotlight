@@ -91,7 +91,7 @@
         <label class="sr-only" for="ver-{info.name}">{info.label} version</label>
         <select
           id="ver-{info.name}"
-          class="mono h-7 max-w-52 rounded-ctl border border-line bg-card-hi px-2 text-sm text-fg disabled:opacity-40"
+          class="mono h-control-sm max-w-52 rounded-ctl border border-line bg-card-hi px-2 text-sm text-fg disabled:opacity-40"
           disabled={svcState !== 'stopped' || stack.busy}
           title={svcState !== 'stopped' ? 'Stop the service to change version' : 'Version'}
           value={info.version ?? ''}

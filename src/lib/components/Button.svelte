@@ -17,7 +17,7 @@
     ghost: 'text-muted hover:text-fg hover:bg-card-hi',
     danger: 'bg-danger-dim text-danger border border-danger/40 hover:bg-danger hover:text-surface',
   } as const;
-  const sizes = { sm: 'h-7 px-2.5 text-sm gap-1.5', md: 'h-9 px-3.5 text-base gap-2' } as const;
+  const sizes = { sm: 'h-control-sm px-2.5 text-sm gap-1.5', md: 'h-control-md px-3.5 text-base gap-2' } as const;
 </script>
 
 <button

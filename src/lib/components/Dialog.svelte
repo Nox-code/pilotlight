@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import Icon from './Icon.svelte';
+  import IconButton from './IconButton.svelte';
 
   interface Props {
     open: boolean;
@@ -46,21 +46,14 @@
   onclose={onNativeClose}
   onclick={onBackdrop}
   aria-label={title}
-  class="m-auto max-h-[85vh] max-w-[92vw] overflow-hidden rounded-panel border border-line bg-card p-0 text-fg shadow-2xl backdrop:bg-surface/70 open:animate-pop"
+  class="m-auto max-h-[85vh] max-w-[92vw] overflow-hidden rounded-panel border border-line bg-card p-0 text-fg shadow-2xl backdrop:bg-overlay/70 open:animate-pop"
   style:width
 >
   {#if open}
     <div class="flex max-h-[85vh] flex-col">
       <header class="flex items-center justify-between border-b border-line px-5 py-3.5">
         <h2 class="text-lg">{title}</h2>
-        <button
-          type="button"
-          class="rounded-ctl p-1 text-muted transition-colors hover:bg-card-hi hover:text-fg"
-          aria-label="Close"
-          onclick={onclose}
-        >
-          <Icon name="x" size={16} />
-        </button>
+        <IconButton icon="x" label="Close" iconSize={16} onclick={onclose} />
       </header>
       <div class="overflow-auto px-5 py-4">{@render children()}</div>
       {#if footer}

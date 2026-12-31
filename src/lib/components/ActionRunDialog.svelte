@@ -79,7 +79,7 @@
                 {#if input.choices?.length}
                   <select
                     id="action-input-{input.id}"
-                    class="h-9 rounded-ctl border border-line bg-surface px-2 text-fg"
+                    class="h-control-md rounded-ctl border border-line bg-surface px-2 text-fg"
                     bind:value={run.inputs[input.id]}
                   >
                     {#if input.optional}<option value="">(none)</option>{/if}
@@ -89,7 +89,7 @@
                   <!-- svelte-ignore a11y_autofocus -->
                   <input
                     id="action-input-{input.id}"
-                    class="mono h-9 rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
+                    class="mono h-control-md rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
                     placeholder={input.placeholder ?? ''}
                     spellcheck="false"
                     autocomplete="off"

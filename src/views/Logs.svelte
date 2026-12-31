@@ -256,7 +256,7 @@
       <label class="flex items-center gap-2 text-muted">
         <span>Log</span>
         <select
-          class="h-9 rounded-ctl border border-line bg-card px-2.5 text-fg"
+          class="h-control-md rounded-ctl border border-line bg-card px-2.5 text-fg"
           value={selected?.id}
           onchange={(e) => (chosen = e.currentTarget.value)}
         >

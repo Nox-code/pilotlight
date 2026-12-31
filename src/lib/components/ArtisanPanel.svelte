@@ -40,7 +40,7 @@
     <label class="sr-only" for="artisan-{site.name}">Artisan command</label>
     <input
       id="artisan-{site.name}"
-      class="mono h-7 flex-1 rounded-ctl border border-line bg-card px-2 text-sm text-fg placeholder:text-faint"
+      class="mono h-control-sm flex-1 rounded-ctl border border-line bg-card px-2 text-sm text-fg placeholder:text-faint"
       placeholder="make:model Post -m"
       spellcheck="false"
       bind:value={line}

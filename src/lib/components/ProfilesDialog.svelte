@@ -130,7 +130,7 @@
                 >
                   <label class="sr-only" for="rename-{id}">New name</label>
                   <!-- svelte-ignore a11y_autofocus -->
-                  <input id="rename-{id}" class="h-7 min-w-0 flex-1 rounded-ctl border border-line bg-surface px-2 text-fg" maxlength="60" bind:value={newName} autofocus />
+                  <input id="rename-{id}" class="h-control-sm min-w-0 flex-1 rounded-ctl border border-line bg-surface px-2 text-fg" maxlength="60" bind:value={newName} autofocus />
                   <Button size="sm" variant="primary" type="submit">Rename</Button>
                   <Button size="sm" variant="ghost" onclick={() => (renaming = null)}>Cancel</Button>
                 </form>
@@ -197,7 +197,7 @@
           void save();
         }}
       >
-        <h3 class="text-xs font-semibold tracking-wide text-muted uppercase">
+        <h3 class="text-sm font-semibold text-muted">
           {target ? `Replace ${st.profiles.find((p) => p.profile.id === target)?.profile.name ?? ''} with the stack as it is now` : 'Save the stack as it is now'}
         </h3>
         <p class="flex flex-wrap gap-1.5">

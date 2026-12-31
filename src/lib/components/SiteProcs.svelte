@@ -162,14 +162,14 @@
       <label class="sr-only" for="proc-label-{site.name}">Name</label>
       <input
         id="proc-label-{site.name}"
-        class="h-7 w-32 rounded-ctl border border-line bg-card px-2 text-sm text-fg placeholder:text-faint"
+        class="h-control-sm w-32 rounded-ctl border border-line bg-card px-2 text-sm text-fg placeholder:text-faint"
         placeholder="Name"
         bind:value={customLabel}
       />
       <label class="sr-only" for="proc-cmd-{site.name}">Command</label>
       <input
         id="proc-cmd-{site.name}"
-        class="mono h-7 min-w-40 flex-1 rounded-ctl border border-line bg-card px-2 text-sm text-fg placeholder:text-faint"
+        class="mono h-control-sm min-w-40 flex-1 rounded-ctl border border-line bg-card px-2 text-sm text-fg placeholder:text-faint"
         placeholder="Any command, e.g. php artisan horizon"
         spellcheck="false"
         bind:value={customCommand}

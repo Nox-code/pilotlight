@@ -223,9 +223,9 @@
   }
 
   const SOURCE = { builtin: 'built in', user: 'yours', override: 'edited built-in' } as const;
-  const field = 'h-9 rounded-ctl border border-line bg-surface px-2.5 text-sm text-fg placeholder:text-faint';
+  const field = 'h-control-md rounded-ctl border border-line bg-surface px-2.5 text-sm text-fg placeholder:text-faint';
   const small = 'h-8 rounded-ctl border border-line bg-surface px-2 text-sm text-fg placeholder:text-faint';
-  const dashed = 'h-7 rounded-full border border-dashed border-faint px-3 text-sm text-fg/80 transition-colors hover:text-fg';
+  const dashed = 'h-control-sm rounded-full border border-dashed border-faint px-3 text-sm text-fg/80 transition-colors hover:text-fg';
 </script>
 
 <svelte:window onclick={(ev) => addOpen && addRoot && !addRoot.contains(ev.target as Node) && (addOpen = false)} />
@@ -289,7 +289,7 @@
           {/each}
         </ol>
         <div class="relative self-start" bind:this={addRoot}>
-          <button type="button" class="flex h-9 items-center gap-1.5 rounded-ctl border border-dashed border-faint px-3.5 text-fg transition-colors hover:bg-card" aria-expanded={addOpen} onclick={() => (addOpen = !addOpen)}>
+          <button type="button" class="flex h-control-md items-center gap-1.5 rounded-ctl border border-dashed border-faint px-3.5 text-fg transition-colors hover:bg-card" aria-expanded={addOpen} onclick={() => (addOpen = !addOpen)}>
             <Icon name="plus" size={15} />Add a step
           </button>
           {#if addOpen}

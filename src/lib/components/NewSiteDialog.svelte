@@ -237,7 +237,7 @@
           <!-- svelte-ignore a11y_autofocus -->
           <input
             id="new-site-name"
-            class="mono h-9 w-64 rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
+            class="mono h-control-md w-64 rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
             placeholder="my-app"
             spellcheck="false"
             autocomplete="off"
@@ -284,7 +284,7 @@
           <div class="flex items-center gap-2">
             <input
               id="new-site-package"
-              class="mono h-9 w-80 rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
+              class="mono h-control-md w-80 rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
               placeholder="vendor/package or vendor/package:^2.0"
               spellcheck="false"
               autocomplete="off"

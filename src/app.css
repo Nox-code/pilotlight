@@ -44,15 +44,19 @@
   --color-card-hi: #2b2622;
   --color-line: #342d28;
   --color-fg: #ece5dc;
-  --color-muted: #a29789;
-  --color-faint: #7d736a;
+  --color-muted: #bdb5ab;
+  --color-faint: #9e9993;
   --color-accent: #f2a14b;
   --color-accent-dim: #3a2a18;
+  --color-warn: #f2a14b;
+  --color-warn-dim: #3a2a18;
   --color-ok: #86cfae;
   --color-ok-dim: #1c2d26;
   --color-danger: #ec6b55;
   --color-danger-dim: #38201b;
   --color-info: #7fb0d6;
+  --color-focus: #f2a14b;
+  --color-overlay: #131110;
 
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
@@ -63,6 +67,11 @@
 
   --radius-panel: 10px;
   --radius-ctl: 7px;
+
+  /* control heights, one scale for buttons, selects and list rows. Density changes these (below). */
+  --height-control-sm: 1.75rem;
+  --height-control-md: 2.25rem;
+  --height-row: 2.25rem;
 
   --animate-breathe: breathe 3.2s ease-in-out infinite;
   --animate-pop: pop 140ms ease-out;
@@ -133,10 +142,30 @@
   pre {
     user-select: text;
   }
+  /* every control gets the hand, so the window reads as clickable where it is */
+  button,
+  [role='button'],
+  [role='radio'],
+  select,
+  summary,
+  label[for],
+  input[type='checkbox'],
+  input[type='radio'] {
+    cursor: pointer;
+  }
+  :is(button, select, input, [role='button'], [role='radio']):disabled {
+    cursor: not-allowed;
+  }
   :focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--color-focus);
     outline-offset: 2px;
     border-radius: 4px;
+  }
+  /* compact density: the same screens with tighter controls and rows (Settings > Appearance) */
+  html[data-density='compact'] {
+    --height-control-sm: 1.5rem;
+    --height-control-md: 1.875rem;
+    --height-row: 1.875rem;
   }
   ::selection {
     background: var(--color-accent-dim);

@@ -103,7 +103,7 @@
 
 <section class="flex flex-col gap-2" aria-label="Share {site.domain}">
   <div class="flex flex-wrap items-center gap-2">
-    <h3 class="text-xs font-semibold tracking-wide text-muted uppercase">Share on the internet</h3>
+    <h3 class="text-sm font-semibold text-muted">Share on the internet</h3>
     <span class="flex-1"></span>
     {#if live}
       <span class="text-xs text-muted">{live.label}</span>
@@ -114,7 +114,7 @@
         <label class="sr-only" for="share-provider-{site.name}">Tunnel</label>
         <select
           id="share-provider-{site.name}"
-          class="h-7 rounded-ctl border border-line bg-card-hi px-1.5 text-xs"
+          class="h-control-sm rounded-ctl border border-line bg-card-hi px-1.5 text-xs"
           bind:value={provider}
           onchange={() => (picked = true)}
         >

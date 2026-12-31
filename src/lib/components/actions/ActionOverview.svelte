@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SECTION_LABEL as label } from '../../ui';
   import { describeGuard, passesText, STEP_KIND_INFO, stepKind, stepTitle } from '../../actionsMeta';
   import { api, errorMessage } from '../../api';
   import { actions } from '../../stores/actions.svelte';
@@ -140,9 +141,8 @@
       }
     }
   }
-  const field = 'h-9 rounded-ctl border border-line bg-surface px-2.5 text-fg';
-  const label = 'text-xs font-semibold tracking-wide text-muted uppercase';
-</script>
+  const field = 'h-control-md rounded-ctl border border-line bg-surface px-2.5 text-fg';
+  </script>
 
 <article class="flex flex-col gap-5">
   <header class="flex flex-wrap items-start gap-3">

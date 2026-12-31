@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SECTION_LABEL as label } from '../ui';
   import { api } from '../api';
   import { DAY_NAMES, formatWhen, fromForm, secondsText, toForm, type WhenForm } from '../scheduleForm';
   import { schedules } from '../stores/schedules.svelte';
@@ -99,9 +100,8 @@
     if (ok) schedules.editing = null;
   }
 
-  const field = 'h-9 rounded-ctl border border-line bg-surface px-2.5 text-fg';
-  const label = 'text-xs font-semibold tracking-wide text-muted uppercase';
-</script>
+  const field = 'h-control-md rounded-ctl border border-line bg-surface px-2.5 text-fg';
+  </script>
 
 <Dialog open={schedules.editing !== null} title={def?.id ? `Edit ${def.label}` : 'New schedule'} onclose={() => (schedules.editing = null)} width="38rem">
   {#if def}

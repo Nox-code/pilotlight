@@ -42,6 +42,10 @@ The folder that holds the stack. **Save root** checks the folder and says which 
 
 **Let AI agents on this PC read this setup** is off by default. While it's on, an AI agent such as Claude Code can look up your services, sites, PHP, logs and Doctor's findings, and change none of them. See [Agent access](agents.md).
 
+## Density
+
+**Comfortable** is the default. **Compact** tightens buttons, selects and the sidebar, so more fits on screen. It is remembered on this PC, not in your Pilotlight settings file.
+
 ## Theme
 
 Thirteen themes are built in, dark and light: see them all in [Themes](themes.md). Themes are JSON files: **Make an editable copy** writes the current theme to the themes folder with every colour spelled out, ready to tweak. **Import theme…** adds one someone shared, and **Reload** picks up edits. A file named like a built-in theme replaces it.

@@ -7,7 +7,27 @@ import { api } from './api';
 import type { ThemeInfo, ThemesState } from './types';
 
 /** Every colour role: the CSS variables are `--color-<role>`. */
-export const ROLES = ['surface', 'sidebar', 'card', 'card-hi', 'line', 'fg', 'muted', 'faint', 'accent', 'accent-dim', 'ok', 'ok-dim', 'danger', 'danger-dim', 'info'] as const;
+export const ROLES = [
+  'surface',
+  'sidebar',
+  'card',
+  'card-hi',
+  'line',
+  'fg',
+  'muted',
+  'faint',
+  'accent',
+  'accent-dim',
+  'warn',
+  'warn-dim',
+  'ok',
+  'ok-dim',
+  'danger',
+  'danger-dim',
+  'info',
+  'focus',
+  'overlay',
+] as const;
 
 type Look = Pick<ThemeInfo, 'id' | 'light' | 'colors'>;
 

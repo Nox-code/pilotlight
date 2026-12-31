@@ -72,7 +72,7 @@
 
     <nav aria-label="Guides">
       {#each ORDER as group (group.group)}
-        <p class="mt-4 mb-1 px-2 text-xs font-semibold tracking-wide text-faint uppercase first:mt-0">{group.group}</p>
+        <p class="mt-4 mb-1 px-2 text-sm font-semibold text-muted first:mt-0">{group.group}</p>
         {#each pages.filter((p) => p.group === group.group) as p (p.slug)}
           <button
             type="button"
@@ -89,7 +89,7 @@
     </nav>
 
     <nav aria-label="Project" class="mt-6 border-t border-line pt-4">
-      <p class="mb-1 px-2 text-xs font-semibold tracking-wide text-faint uppercase">Project</p>
+      <p class="mb-1 px-2 text-sm font-semibold text-muted">Project</p>
       {#each projectLinks as link (link.page)}
         <button
           type="button"

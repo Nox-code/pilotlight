@@ -134,7 +134,7 @@
 
 <section class="flex flex-col gap-3" aria-label="Backups">
   <div class="flex flex-wrap items-center gap-3">
-    <h2 class="text-sm font-semibold tracking-wide text-muted uppercase">Backups</h2>
+    <h2 class="text-sm font-semibold text-muted">Backups</h2>
     <span class="flex-1"></span>
     {#if databases.length > 1}
       <label class="sr-only" for="backup-db">Show the backups of</label>

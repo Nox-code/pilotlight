@@ -47,22 +47,22 @@
   {#if adding}
     <div class="flex flex-wrap items-center gap-1.5 rounded-ctl border border-line bg-surface px-2 py-1.5">
       <label class="flex items-center gap-1 text-xs text-muted"><input type="checkbox" class="accent-accent" bind:checked={negate} /> Not</label>
-      <select class="h-7 rounded-ctl border border-line bg-card px-1.5 text-sm" bind:value={kindKey} aria-label="Condition">
+      <select class="h-control-sm rounded-ctl border border-line bg-card px-1.5 text-sm" bind:value={kindKey} aria-label="Condition">
         {#each GUARD_KINDS as k (k.key)}<option value={k.key}>{k.label}</option>{/each}
       </select>
       {#if kind.arg === 'service'}
-        <select class="h-7 rounded-ctl border border-line bg-card px-1.5 text-sm" bind:value={arg} aria-label="Service">
+        <select class="h-control-sm rounded-ctl border border-line bg-card px-1.5 text-sm" bind:value={arg} aria-label="Service">
           <option value="" disabled>service</option>
           {#each services.list as s (s.name)}<option value={s.name}>{s.label}</option>{/each}
         </select>
       {:else if kind.arg === 'tool'}
-        <select class="h-7 rounded-ctl border border-line bg-card px-1.5 text-sm" bind:value={arg} aria-label="Tool">
+        <select class="h-control-sm rounded-ctl border border-line bg-card px-1.5 text-sm" bind:value={arg} aria-label="Tool">
           <option value="" disabled>tool</option>
           {#each TOOLS as t (t)}<option value={t}>{t}</option>{/each}
         </select>
       {:else if kind.arg !== 'none'}
         <input
-          class="mono h-7 w-48 rounded-ctl border border-line bg-card px-2 text-sm placeholder:text-faint"
+          class="mono h-control-sm w-48 rounded-ctl border border-line bg-card px-2 text-sm placeholder:text-faint"
           placeholder={kind.placeholder}
           spellcheck="false"
           aria-label="Value"

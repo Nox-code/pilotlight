@@ -62,7 +62,7 @@
 {#if st && st.hasEnv && (st.installed || uses)}
   <section class="flex flex-col gap-2" aria-label="Redis for {site.domain}">
     <div class="flex flex-wrap items-center gap-2">
-      <h3 class="text-xs font-semibold tracking-wide text-muted uppercase">Redis</h3>
+      <h3 class="text-sm font-semibold text-muted">Redis</h3>
       <span class="text-xs text-faint">
         cache {st.cache ?? 'default'} · sessions {st.session ?? 'default'} · queue {st.queue ?? 'default'} · client {st.client}
       </span>

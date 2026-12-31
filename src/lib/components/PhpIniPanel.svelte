@@ -108,7 +108,7 @@
       <label class="sr-only" for="ext-filter-{folder}">Filter extensions</label>
       <input
         id="ext-filter-{folder}"
-        class="h-7 w-44 rounded-ctl border border-line bg-card px-2 text-sm text-fg placeholder:text-faint"
+        class="h-control-sm w-44 rounded-ctl border border-line bg-card px-2 text-sm text-fg placeholder:text-faint"
         placeholder="Filter"
         bind:value={filter}
       />
