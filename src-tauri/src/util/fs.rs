@@ -59,8 +59,9 @@ pub fn append_index_line(backups_dir: &Path, line: &str) -> io::Result<()> {
 }
 
 /// The index lines (pure): `(backup file name, original path, ms, reason)`, oldest first. Lines
-/// that do not parse are skipped.
-pub fn parse_index(text: &str) -> Vec<(String, String, u64, Option<String>)> {
+/// that do not parse are skipped. Only the tests read the index so far.
+#[cfg(test)]
+fn parse_index(text: &str) -> Vec<(String, String, u64, Option<String>)> {
     text.lines()
         .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
         .filter_map(|v| {

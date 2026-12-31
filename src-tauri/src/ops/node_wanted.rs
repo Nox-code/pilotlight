@@ -13,11 +13,13 @@ const FILES: &[&str] = &[".nvmrc", ".node-version"];
 pub fn read_wanted(site: &Path) -> Option<(String, String)> {
     for name in FILES {
         if let Ok(text) = std::fs::read_to_string(site.join(name)) {
-            // nvm reads the first line; blank files and comments name nothing
-            if let Some(line) = text.lines().map(str::trim).find(|l| !l.is_empty()) {
-                if !line.starts_with('#') {
-                    return Some(((*name).to_string(), line.to_string()));
-                }
+            // the first line that says something, without its comment
+            let line = text
+                .lines()
+                .map(|l| l.split('#').next().unwrap_or_default().trim())
+                .find(|l| !l.is_empty());
+            if let Some(line) = line {
+                return Some(((*name).to_string(), line.to_string()));
             }
         }
     }
@@ -264,6 +266,8 @@ mod tests {
             read_wanted(p),
             Some(("package.json engines".into(), "20".into()))
         );
+        std::fs::write(p.join(".nvmrc"), "# LTS\n22.12 # for Vite\n").unwrap();
+        assert_eq!(read_wanted(p), Some((".nvmrc".into(), "22.12".into())));
     }
 }
 

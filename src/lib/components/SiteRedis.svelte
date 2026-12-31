@@ -74,14 +74,14 @@
     <ul class="flex flex-col gap-1 text-sm">
       {#if !st.installed}
         <li class="flex items-start gap-2">
-          <Icon name="alert" size={14} class="mt-0.5 shrink-0 text-accent" />
+          <Icon name="alert" size={14} class="mt-0.5 shrink-0 text-warn" />
           <span class="flex-1 text-muted">This app uses Redis, and Pilotlight's Redis is not installed.</span>
           <Button size="sm" onclick={() => nav.go('setup')}>Open Setup</Button>
         </li>
       {:else}
         {#if !client}
           <li class="flex items-start gap-2">
-            <Icon name="alert" size={14} class="mt-0.5 shrink-0 text-accent" />
+            <Icon name="alert" size={14} class="mt-0.5 shrink-0 text-warn" />
             <span class="flex-1 text-muted">
               Laravel needs a Redis client: the phpredis extension (PHP for Windows does not ship it) or the predis package.
             </span>
@@ -89,7 +89,7 @@
           </li>
         {:else if clientWrong || !st.pointsHere}
           <li class="flex items-start gap-2">
-            <Icon name="alert" size={14} class="mt-0.5 shrink-0 text-accent" />
+            <Icon name="alert" size={14} class="mt-0.5 shrink-0 text-warn" />
             <span class="flex-1 text-muted">
               {clientWrong ? `REDIS_CLIENT is ${st.client}, which this site cannot use; ${client} is there.` : `REDIS_HOST / REDIS_PORT point somewhere other than Pilotlight's Redis (port ${st.port}).`}
             </span>
@@ -98,7 +98,7 @@
         {/if}
         {#if !st.running && (uses || st.cache === 'redis')}
           <li class="flex items-start gap-2">
-            <Icon name="alert" size={14} class="mt-0.5 shrink-0 text-accent" />
+            <Icon name="alert" size={14} class="mt-0.5 shrink-0 text-warn" />
             <span class="flex-1 text-muted">Redis is stopped, and this app uses it.</span>
             <Button size="sm" icon="play" onclick={() => services.start('redis')}>Start Redis</Button>
           </li>

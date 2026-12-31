@@ -2,28 +2,26 @@
  * WCAG contrast for theme colours. Settings uses it to warn about a theme whose text is hard to
  * read; contrast.test.ts holds every built-in theme to the same rule.
  *
- * Where each kind of text sits in the app:
- * - neutral text (fg, muted, faint) is read on every surface, including card-hi, the hover and
- *   selected tint, so it must pass on all four;
- * - status text (accent, ok, danger, info) appears on the page and on cards, not on the sidebar
- *   or the hover tint, so it is checked there only.
+ * Any text colour can land on any background (a red error on a hovered row, an amber link on a
+ * selected one), so each must read on all four. Status colours are also set on their own tint, in
+ * chips and banners.
  */
 
 /** Smallest ratio for body-size text (WCAG AA). */
 export const MIN_TEXT_RATIO = 4.5;
 
-const NEUTRAL_SURFACES = ['surface', 'sidebar', 'card', 'card-hi'] as const;
-const STATUS_SURFACES = ['surface', 'card'] as const;
+const BACKGROUNDS = ['surface', 'sidebar', 'card', 'card-hi'];
 
-/** Text role -> the surface roles it must read on. */
+/** Text role -> the roles it must read on. */
 export const TEXT_ON: Record<string, readonly string[]> = {
-  fg: NEUTRAL_SURFACES,
-  muted: NEUTRAL_SURFACES,
-  faint: NEUTRAL_SURFACES,
-  accent: STATUS_SURFACES,
-  ok: STATUS_SURFACES,
-  danger: STATUS_SURFACES,
-  info: STATUS_SURFACES,
+  fg: BACKGROUNDS,
+  muted: BACKGROUNDS,
+  faint: BACKGROUNDS,
+  accent: [...BACKGROUNDS, 'accent-dim'],
+  warn: [...BACKGROUNDS, 'warn-dim'],
+  ok: [...BACKGROUNDS, 'ok-dim'],
+  danger: [...BACKGROUNDS, 'danger-dim'],
+  info: BACKGROUNDS,
 };
 
 function channel(v: number): number {
@@ -55,7 +53,7 @@ export interface ContrastIssue {
 }
 
 /**
- * Each text role that falls below MIN_TEXT_RATIO, with the surface it is worst on. Roles missing
+ * Each text role that falls below MIN_TEXT_RATIO, with the background it is worst on. Roles missing
  * from `colors` are skipped (the backend fills them in).
  */
 export function contrastIssues(colors: Record<string, string | undefined>): ContrastIssue[] {

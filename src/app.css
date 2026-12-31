@@ -13,9 +13,11 @@
  *
  * Colour tokens are named by ROLE so themes can swap them (see @theme for the default,
  * "soot and glaze"): surface #131110 base (soot), sidebar #1a1715 (pilotlight), card #221e1b (clay),
- * card-hi #2b2622 hover, line #342d28 borders (seam); fg #ece5dc text (bisque), muted #a29789
- * (ash), faint #7d736a (dust); accent #f2a14b (amber, heat), ok #86cfae running (celadon),
- * danger #ec6b55 (ember), info #7fb0d6 (slip). Each of accent/ok/danger has a -dim tint.
+ * card-hi #2b2622 hover, line #342d28 borders (seam); fg #ece5dc text (bisque), muted #bdb5ab
+ * (ash), faint #9e9993 (dust); accent #f2a14b (amber, heat), ok #86cfae running (celadon),
+ * danger #ec6b55 (ember), info #7fb0d6 (slip); warn is the accent's amber unless a theme sets it.
+ * accent/warn/ok/danger each have a -dim tint. focus is the focus ring, overlay the dialog backdrop.
+ * Every text colour reads at 4.5:1 on every background (src/lib/contrast.ts).
  *
  * Theming: a theme is a JSON file (built-ins in src-tauri/defaults/themes, the user's own in
  * the themes folder in PILOTLIGHT_HOME) whose colours become these --color-* variables, set inline on <html> by
@@ -72,6 +74,8 @@
   --height-control-sm: 1.75rem;
   --height-control-md: 2.25rem;
   --height-row: 2.25rem;
+  /* space above and below a list row's content */
+  --spacing-row: 0.625rem;
 
   --animate-breathe: breathe 3.2s ease-in-out infinite;
   --animate-pop: pop 140ms ease-out;
@@ -148,7 +152,7 @@
   [role='radio'],
   select,
   summary,
-  label[for],
+  label:has(input[type='checkbox'], input[type='radio']),
   input[type='checkbox'],
   input[type='radio'] {
     cursor: pointer;
@@ -161,11 +165,12 @@
     outline-offset: 2px;
     border-radius: 4px;
   }
-  /* compact density: the same screens with tighter controls and rows (Settings > Appearance) */
+  /* compact density: the same screens with tighter controls and rows (Settings > Density) */
   html[data-density='compact'] {
     --height-control-sm: 1.5rem;
     --height-control-md: 1.875rem;
     --height-row: 1.875rem;
+    --spacing-row: 0.3125rem;
   }
   ::selection {
     background: var(--color-accent-dim);

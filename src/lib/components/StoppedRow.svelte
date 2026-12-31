@@ -38,7 +38,7 @@
   }
 </script>
 
-<li class="flex flex-col gap-2 px-4 py-2.5">
+<li class="flex flex-col gap-2 px-4 py-row">
   <div class="flex items-center gap-3">
     <StatusDot state="stopped" />
     <span class="w-28 shrink-0 font-medium">{info.label}</span>

@@ -27,9 +27,11 @@ describe('contrastIssues', () => {
   it('passes a well-contrasted theme and skips missing roles', () => {
     expect(contrastIssues({ surface: '#000000', card: '#111111', fg: '#ffffff' })).toEqual([]);
   });
-  it('does not hold status text to the hover tint, where it never sits', () => {
-    const colors = { surface: '#000000', sidebar: '#111111', card: '#000000', 'card-hi': '#333333', accent: '#777777' };
-    expect(contrastIssues(colors)).toEqual([]);
+  it('checks status text on the hover tint and on its own chip', () => {
+    const base = { surface: '#000000', card: '#000000', accent: '#808080' };
+    expect(contrastIssues(base)).toEqual([]);
+    expect(contrastIssues({ ...base, 'card-hi': '#333333' })[0]).toMatchObject({ text: 'accent', on: 'card-hi' });
+    expect(contrastIssues({ ...base, 'accent-dim': '#404040' })[0]).toMatchObject({ text: 'accent', on: 'accent-dim' });
   });
 });
 
@@ -39,7 +41,7 @@ describe('built-in themes', () => {
     expect(names.length).toBeGreaterThanOrEqual(13);
   });
   for (const file of names) {
-    it(`${file.split('/').pop()} reads at 4.5:1 where its text sits`, () => {
+    it(`${file.split('/').pop()} reads at 4.5:1 for every text colour`, () => {
       const theme = BUILTIN[file]!;
       expect(contrastIssues(theme.colors)).toEqual([]);
     });

@@ -44,7 +44,7 @@ The folder that holds the stack. **Save root** checks the folder and says which 
 
 ## Density
 
-**Comfortable** is the default. **Compact** tightens buttons, selects and the sidebar, so more fits on screen. It is remembered on this PC, not in your Pilotlight settings file.
+**Comfortable** is the default. **Compact** tightens buttons, fields, the sidebar and lists, so more fits on screen. It is remembered on this PC, not in your Pilotlight settings file.
 
 ## Theme
 

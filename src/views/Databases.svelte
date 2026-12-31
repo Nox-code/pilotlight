@@ -248,7 +248,7 @@
 
     {#if up && tools?.adminer && tools.adminerProblem}
       <section class="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-card px-4 py-2 text-sm" aria-label="Adminer">
-        <Icon name="alert" size={14} class="shrink-0 text-accent" />
+        <Icon name="alert" size={14} class="shrink-0 text-warn" />
         <span class="text-muted">{tools.adminerProblem}</span>
         {#if tools.adminerFix}
           <Button size="sm" class="ml-auto" disabled={busy !== null || sites.applying} onclick={fixAdminer}>
@@ -278,10 +278,10 @@
 
     {#if up}
       {#if missingSites.length}
-        <section class="flex flex-col gap-2 rounded-panel border border-accent/40 bg-accent-dim px-4 py-3" aria-label="Sites without their database">
+        <section class="flex flex-col gap-2 rounded-panel border border-warn/40 bg-warn-dim px-4 py-3" aria-label="Sites without their database">
           {#each missingSites as s (s.site)}
             <div class="flex items-center gap-3 text-sm">
-              <Icon name="alert" size={14} class="text-accent" />
+              <Icon name="alert" size={14} class="text-warn" />
               <span class="min-w-0 flex-1">
                 <span class="font-medium">{s.domain}</span> uses <span class="mono">{s.database}</span>, which does not exist.
               </span>
@@ -428,7 +428,7 @@
         {server?.canDump ? 'without a backup' : ''}.
       </p>
       {#if d.sites.length}
-        <p class="flex items-start gap-2 text-sm text-accent">
+        <p class="flex items-start gap-2 text-sm text-warn">
           <Icon name="alert" size={14} class="mt-0.5" />
           {d.sites.join(', ')} {d.sites.length === 1 ? 'uses' : 'use'} this database.
         </p>

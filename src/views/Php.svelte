@@ -83,7 +83,7 @@
   {@const st = php.state}
   <div class="mx-auto flex max-w-3xl flex-col gap-5">
     {#if mode === 'standalone' && include && !include.included}
-      <div class="flex items-center justify-between gap-4 rounded-panel border border-accent/40 bg-accent-dim px-4 py-3">
+      <div class="flex items-center justify-between gap-4 rounded-panel border border-warn/40 bg-warn-dim px-4 py-3">
         <p class="text-fg">
           Apache does not load Pilotlight's PHP settings yet. Add one Include line to
           <span class="mono break-all select-text">{include.mainConfig ?? 'the Apache config'}</span>.
@@ -95,10 +95,10 @@
     {#if st.apacheModPhp}
       {@const m = st.apacheModPhp}
       <div
-        class="rounded-panel border px-4 py-3 {m.loadable ? 'border-accent/40 bg-accent-dim' : 'border-danger/50 bg-danger-dim'}"
+        class="rounded-panel border px-4 py-3 {m.loadable ? 'border-warn/40 bg-warn-dim' : 'border-danger/50 bg-danger-dim'}"
         role="alert"
       >
-        <p class="flex items-center gap-2 font-semibold {m.loadable ? 'text-accent' : 'text-danger'}">
+        <p class="flex items-center gap-2 font-semibold {m.loadable ? 'text-warn' : 'text-danger'}">
           <Icon name="alert" size={16} /> Apache runs PHP through mod_php
         </p>
         <p class="mt-1.5 text-fg">
@@ -126,8 +126,8 @@
     {/if}
 
     {#if drift.length}
-      <div class="rounded-panel border border-accent/40 bg-accent-dim px-4 py-3" role="alert">
-        <p class="flex items-center gap-2 font-semibold text-accent"><Icon name="alert" size={16} /> PHP sources disagree</p>
+      <div class="rounded-panel border border-warn/40 bg-warn-dim px-4 py-3" role="alert">
+        <p class="flex items-center gap-2 font-semibold text-warn"><Icon name="alert" size={16} /> PHP sources disagree</p>
         <ul class="mt-1.5 list-disc pl-6 text-fg">
           {#each drift as d, i (i)}<li>{d}</li>{/each}
         </ul>
@@ -156,7 +156,7 @@
                       <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">Active</span>
                     {/if}
                     {#if !v.hasIni}
-                      <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent" title="PHP runs without extensions">
+                      <span class="rounded-full bg-warn-dim px-2 py-0.5 text-xs text-warn" title="PHP runs without extensions">
                         No php.ini
                       </span>
                     {/if}
@@ -238,7 +238,7 @@
             {/if}
           </dl>
           {#each r.warnings as w, i (i)}
-            <p class="mt-2 flex items-start gap-2 text-accent"><Icon name="alert" size={15} /> {w}</p>
+            <p class="mt-2 flex items-start gap-2 text-warn"><Icon name="alert" size={15} /> {w}</p>
           {/each}
         {/if}
         {#if !php.switching}

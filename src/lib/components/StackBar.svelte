@@ -105,7 +105,7 @@
     <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
     <button
       type="button"
-      class="h-control-md rounded-ctl px-2 text-base text-danger hover:bg-danger-dim disabled:pointer-events-none disabled:opacity-40"
+      class="h-control-md rounded-ctl px-2 text-base text-danger enabled:hover:bg-danger-dim disabled:opacity-40"
       disabled={stack.busy && !nav.nukeRunning}
       onclick={() => (nav.nukeOpen = true)}
     >

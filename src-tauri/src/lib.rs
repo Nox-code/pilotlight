@@ -301,6 +301,7 @@ pub fn run() {
 
             tray::init(app.handle())?;
             ops::monitor_loop::spawn(app.handle().clone());
+            ops::site_watch::spawn(app.handle().clone());
             schedule::runner::spawn(app.handle().clone());
             startup_tasks(app.handle());
             if let Err(e) = agent::server::sync(app.handle()) {

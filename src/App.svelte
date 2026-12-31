@@ -4,7 +4,6 @@
   import Button from './lib/components/Button.svelte';
   import Icon, { type IconName } from './lib/components/Icon.svelte';
   import IconButton from './lib/components/IconButton.svelte';
-  import { applyDensity, readDensity } from './lib/density';
   import { SECTION_LABEL } from './lib/ui';
   import PilotlightLogo from './lib/components/PilotlightLogo.svelte';
   import NotificationsPanel from './lib/components/NotificationsPanel.svelte';
@@ -87,8 +86,14 @@
   const anyRunning = $derived(services.statuses.some((s) => s.state === 'running' || s.state === 'external'));
   const title = $derived(items.find((i) => i.view === nav.view)?.label ?? '');
 
+  // on a short window the sidebar scrolls: keep the current page's entry in sight
+  let navEl = $state<HTMLElement>();
+  $effect(() => {
+    void nav.view;
+    navEl?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+  });
+
   onMount(() => {
-    applyDensity(readDensity());
     void monitor.init(); // app-lifetime listener: palette and PHP view need laragonRunning
     const stopMail = mail.start();
     const ready = services.init();
@@ -125,8 +130,8 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="grid h-screen grid-cols-[13rem_1fr] bg-surface">
-  <aside class="flex flex-col border-r border-line bg-sidebar">
+<div class="grid h-screen grid-cols-[13rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] bg-surface">
+  <aside class="flex min-h-0 flex-col border-r border-line bg-sidebar">
     <div class="px-3 pt-3 pb-4">
       <button
         type="button"
@@ -140,7 +145,7 @@
       </button>
     </div>
 
-    <nav class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-2" aria-label="Main">
+    <nav bind:this={navEl} class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-2" aria-label="Main">
       {#each groups as group, gi (gi)}
         {#if group.label}
           <p class="mt-3 mb-1 px-3 {SECTION_LABEL} first:mt-0">{group.label}</p>
@@ -150,7 +155,7 @@
         {#each group.items as item (item.view)}
           <button
             type="button"
-            class="relative flex h-row items-center gap-3 rounded-ctl px-3 text-base transition-colors duration-150 {nav.view === item.view
+            class="relative flex h-row shrink-0 items-center gap-3 rounded-ctl px-3 text-base transition-colors duration-150 {nav.view === item.view
               ? 'bg-card text-fg before:absolute before:inset-y-2 before:-left-3 before:w-[3px] before:rounded-r before:bg-accent'
               : 'text-muted hover:bg-card/60 hover:text-fg'}"
             aria-current={nav.view === item.view ? 'page' : undefined}
@@ -170,11 +175,6 @@
         {/each}
       {/each}
     </nav>
-
-    <div class="mt-auto px-5 py-4 text-xs text-faint">
-      <kbd class="rounded border border-line bg-card px-1.5 py-0.5 text-muted">Ctrl K</kbd>
-      <span class="ml-1.5">opens the command palette</span>
-    </div>
   </aside>
 
   <div class="flex min-h-0 flex-col">
@@ -217,7 +217,8 @@
       </div>
     </header>
 
-    <main class="min-h-0 flex-1 overflow-auto p-6">
+    <!-- relative: hidden (sr-only) labels are absolute, and would otherwise stretch the window -->
+    <main class="relative min-h-0 flex-1 overflow-auto p-6">
       {#if updates.showBanner}<div class="mb-5"><UpdateBanner /></div>{/if}
       {#if nav.view === 'dashboard'}
         <Dashboard />

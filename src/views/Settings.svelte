@@ -196,8 +196,8 @@
     {/if}
 
     {#if config.homeFallback}
-      <div class="flex items-start gap-3 rounded-panel border border-accent/40 bg-accent-dim px-4 py-3" role="alert">
-        <span class="mt-0.5 text-accent"><Icon name="alert" size={16} /></span>
+      <div class="flex items-start gap-3 rounded-panel border border-warn/40 bg-warn-dim px-4 py-3" role="alert">
+        <span class="mt-0.5 text-warn"><Icon name="alert" size={16} /></span>
         <p class="text-fg">
           Pilotlight cannot write next to its own exe, so it keeps its data in
           <span class="mono break-all select-text">{config.home}</span> instead.
@@ -532,7 +532,7 @@
     <section aria-labelledby="density-h">
       <h2 id="density-h" class="mb-2 text-lg">Density</h2>
       <p class="mb-3 text-sm text-muted">
-        Compact tightens buttons, selects and list rows. It is remembered on this PC, not in your Pilotlight settings file.
+        Compact tightens buttons, fields, the sidebar and lists. It is remembered on this PC, not in your Pilotlight settings file.
       </p>
       <div class="inline-flex gap-0.5 rounded-ctl border border-line bg-card p-0.5" role="radiogroup" aria-labelledby="density-h">
         {#each DENSITIES as d (d.value)}
@@ -607,8 +607,8 @@
             <Icon name="alert" size={14} class="mt-0.5 shrink-0" />
             <span>
               {current.name} is hard to read in places. {issues
-                .map((i) => `${i.text} on ${i.on} is ${i.ratio.toFixed(1)}:1`)
-                .join(', ')} (needs ${MIN_TEXT_RATIO}:1).
+                .map((i) => `${i.text} on ${i.on} is ${(Math.floor(i.ratio * 10) / 10).toFixed(1)}:1`)
+                .join(', ')} (needs {MIN_TEXT_RATIO}:1).
             </span>
           </p>
         {/if}

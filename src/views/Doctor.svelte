@@ -168,7 +168,7 @@
     }
   }
 
-  const tone = { ok: 'text-ok', warning: 'text-accent', problem: 'text-danger' } as const;
+  const tone = { ok: 'text-ok', warning: 'text-warn', problem: 'text-danger' } as const;
   const word = { ok: 'OK', warning: 'Warning', problem: 'Problem' } as const;
 </script>
 

@@ -40,10 +40,14 @@ step('restarts a running site process only when a matching file changes', async 
     const first = (await k.service(KEY)).pid;
     assert.ok(first, 'the process has a PID');
 
+    // other patterns see other files, which is not a change to a file
+    await new Promise((r) => setTimeout(r, 3000)); // a scan with the first patterns
+    await k.invoke('set_site_proc_restart_on', { site: SITE, id: ID, patterns: ['e2e-restart.txt', 'composer.json'] });
+
     // a file the patterns do not name: no restart
     fs.writeFileSync(ignored, 'two, longer');
     await new Promise((r) => setTimeout(r, 7000));
-    assert.equal((await k.service(KEY)).pid, first, 'an unmatched file must not restart it');
+    assert.equal((await k.service(KEY)).pid, first, 'neither new patterns nor an unmatched file may restart it');
 
     // a matching file: one restart, to a new PID, running again
     fs.writeFileSync(watched, 'two, longer');

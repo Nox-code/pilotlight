@@ -143,7 +143,7 @@
         <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card">
           {#each st.php as p (p.folder)}
             <li class="flex items-center gap-3 px-4 py-2.5">
-              <span class={p.ok ? 'text-ok' : 'text-accent'}><Icon name={p.ok ? 'check' : 'alert'} size={14} /></span>
+              <span class={p.ok ? 'text-ok' : 'text-warn'}><Icon name={p.ok ? 'check' : 'alert'} size={14} /></span>
               <span class="w-28 shrink-0 font-medium">PHP {p.version}</span>
               {#if p.stack}<span class="rounded-full bg-card-hi px-2 py-0.5 text-xs text-muted">stack</span>{/if}
               <span class="min-w-0 flex-1 truncate text-sm text-muted" title={p.folder}>mail() {p.route}</span>
@@ -177,7 +177,7 @@
         <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card">
           {#each st.sites as s (s.site)}
             <li class="flex items-center gap-3 px-4 py-2.5">
-              <span class={s.ok ? 'text-ok' : 'text-accent'}><Icon name={s.ok ? 'check' : 'alert'} size={14} /></span>
+              <span class={s.ok ? 'text-ok' : 'text-warn'}><Icon name={s.ok ? 'check' : 'alert'} size={14} /></span>
               <span class="w-48 shrink-0 truncate font-medium">{s.domain}</span>
               <span class="min-w-0 flex-1 truncate text-sm text-muted">
                 {#if s.mailer}<span class="mono">MAIL_MAILER={s.mailer}</span> ·{/if}
