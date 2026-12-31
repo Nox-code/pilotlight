@@ -131,7 +131,7 @@
     ),
   );
 
-  const field = 'h-9 rounded-ctl border border-line bg-surface px-2.5 text-sm text-fg placeholder:text-faint';
+  const field = 'h-control-md rounded-ctl border border-line bg-surface px-2.5 text-sm text-fg placeholder:text-faint';
   const small = 'h-8 rounded-ctl border border-line bg-surface px-2 text-sm text-fg placeholder:text-faint';
   const iconBtn = 'flex size-8 items-center justify-center rounded-ctl text-muted transition-colors hover:bg-card-hi hover:text-fg disabled:opacity-30';
 </script>
@@ -284,7 +284,7 @@
         </div>
         {#if addable.length}
           <div class="relative self-start" bind:this={addRoot}>
-            <button type="button" class="h-7 rounded-full border border-dashed border-faint px-3 text-sm text-fg/80 transition-colors hover:text-fg" aria-expanded={addOpen} onclick={() => (addOpen = !addOpen)}>+ Add a check</button>
+            <button type="button" class="h-control-sm rounded-full border border-dashed border-faint px-3 text-sm text-fg/80 transition-colors hover:text-fg" aria-expanded={addOpen} onclick={() => (addOpen = !addOpen)}>+ Add a check</button>
             {#if addOpen}
               <div role="menu" aria-label="Checks" class="absolute left-0 z-20 mt-1 flex min-w-56 flex-col gap-0.5 rounded-panel border border-line bg-card p-1 shadow-lg">
                 {#each addable as c (c.key)}

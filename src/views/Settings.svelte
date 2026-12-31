@@ -11,6 +11,18 @@
   import { toasts } from '../lib/stores/toasts.svelte';
   import { updates } from '../lib/stores/updates.svelte';
   import { applyTheme, themes, themeStyle } from '../lib/themes.svelte';
+  import { contrastIssues, MIN_TEXT_RATIO } from '../lib/contrast';
+  import { applyDensity, readDensity, type Density } from '../lib/density';
+
+  let density = $state<Density>(readDensity());
+  function setDensity(d: Density) {
+    density = d;
+    applyDensity(d);
+  }
+  const DENSITIES: { value: Density; label: string }[] = [
+    { value: 'comfortable', label: 'Comfortable' },
+    { value: 'compact', label: 'Compact' },
+  ];
   import type { AppConfig, Prefs } from '../lib/types';
 
   let config = $state<AppConfig | null>(null);
@@ -208,7 +220,7 @@
         <div class="flex gap-2">
           <input
             type="text"
-            class="mono h-9 min-w-0 flex-1 rounded-ctl border bg-surface px-3 text-fg placeholder:text-faint {rootError
+            class="mono h-control-md min-w-0 flex-1 rounded-ctl border bg-surface px-3 text-fg placeholder:text-faint {rootError
               ? 'border-danger'
               : 'border-line'}"
             placeholder="C:\pilotlight"
@@ -242,7 +254,7 @@
           <span class="mono text-faint">site.</span>
           <input
             id="tld"
-            class="mono h-9 w-40 rounded-ctl border border-line bg-surface px-3 text-fg"
+            class="mono h-control-md w-40 rounded-ctl border border-line bg-surface px-3 text-fg"
             value={config.prefs.sitesTld}
             spellcheck="false"
             aria-describedby="tld-hint"
@@ -253,7 +265,7 @@
         <label for="sites-dir" class="text-muted">Sites folder</label>
         <input
           id="sites-dir"
-          class="mono h-9 rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
+          class="mono h-control-md rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
           value={config.prefs.sitesDir}
           placeholder="{config.root || 'root'}\www (default)"
           spellcheck="false"
@@ -262,7 +274,7 @@
         <label for="terminal" class="text-muted">Terminal</label>
         <select
           id="terminal"
-          class="h-9 w-60 rounded-ctl border border-line bg-surface px-2.5 text-fg"
+          class="h-control-md w-60 rounded-ctl border border-line bg-surface px-2.5 text-fg"
           value={config.prefs.terminal}
           onchange={(e) => savePrefs({ terminal: e.currentTarget.value as Prefs['terminal'] })}
         >
@@ -274,7 +286,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <input
             id="mysql-user"
-            class="mono h-9 w-40 rounded-ctl border border-line bg-surface px-3 text-fg"
+            class="mono h-control-md w-40 rounded-ctl border border-line bg-surface px-3 text-fg"
             value={config.prefs.mysqlUser}
             spellcheck="false"
             autocomplete="off"
@@ -283,7 +295,7 @@
           />
           <input
             type="password"
-            class="mono h-9 w-48 rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
+            class="mono h-control-md w-48 rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
             value={config.prefs.mysqlPassword}
             placeholder="no password"
             autocomplete="off"
@@ -299,7 +311,7 @@
           <input
             id="ngrok-token"
             type="password"
-            class="mono h-9 w-80 rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
+            class="mono h-control-md w-80 rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
             value={config.prefs.ngrokAuthtoken}
             placeholder="from ngrok's own config"
             autocomplete="off"
@@ -517,6 +529,28 @@
       </div>
     </section>
 
+    <section aria-labelledby="density-h">
+      <h2 id="density-h" class="mb-2 text-lg">Density</h2>
+      <p class="mb-3 text-sm text-muted">
+        Compact tightens buttons, selects and list rows. It is remembered on this PC, not in your Pilotlight settings file.
+      </p>
+      <div class="inline-flex gap-0.5 rounded-ctl border border-line bg-card p-0.5" role="radiogroup" aria-labelledby="density-h">
+        {#each DENSITIES as d (d.value)}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={density === d.value}
+            class="h-control-md rounded-ctl px-3.5 text-sm transition-colors duration-150 {density === d.value
+              ? 'bg-card-hi text-fg'
+              : 'text-muted hover:text-fg'}"
+            onclick={() => setDensity(d.value)}
+          >
+            {d.label}
+          </button>
+        {/each}
+      </div>
+    </section>
+
     <section aria-labelledby="theme-h">
       <div class="mb-2 flex flex-wrap items-center gap-2">
         <h2 id="theme-h" class="text-lg">Theme</h2>
@@ -565,6 +599,19 @@
           {#if current.path}<Button size="sm" variant="ghost" onclick={() => open(current.path!)}>Show file</Button>{/if}
           <Button size="sm" variant="ghost" icon="copy" onclick={() => copyTheme(current.id)}>Make an editable copy</Button>
         </p>
+      {/if}
+      {#if current}
+        {@const issues = contrastIssues(current.colors)}
+        {#if issues.length}
+          <p class="mt-2 flex items-start gap-2 text-sm text-warn" role="status">
+            <Icon name="alert" size={14} class="mt-0.5 shrink-0" />
+            <span>
+              {current.name} is hard to read in places. {issues
+                .map((i) => `${i.text} on ${i.on} is ${i.ratio.toFixed(1)}:1`)
+                .join(', ')} (needs ${MIN_TEXT_RATIO}:1).
+            </span>
+          </p>
+        {/if}
       {/if}
       {#each themes.state?.errors ?? [] as e (e.file)}
         <p class="mt-2 flex items-start gap-2 text-sm text-danger"><Icon name="alert" size={14} class="mt-0.5 shrink-0" /><span><span class="mono">{e.file}</span>: {e.error}</span></p>

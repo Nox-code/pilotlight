@@ -223,7 +223,7 @@
                   type="button"
                   role="tab"
                   aria-selected={tab === t.id}
-                  class="h-7 rounded-[5px] px-3 text-sm transition-colors {tab === t.id ? 'bg-card-hi text-fg' : 'text-muted hover:text-fg'}"
+                  class="h-control-sm rounded-[5px] px-3 text-sm transition-colors {tab === t.id ? 'bg-card-hi text-fg' : 'text-muted hover:text-fg'}"
                   onclick={() => showTab(t.id as 'edit' | 'modules')}
                 >
                   {t.label}
@@ -282,7 +282,7 @@
           <label class="sr-only" for="config-text">{file.label}</label>
           <textarea
             id="config-text"
-            class="mono min-h-0 flex-1 resize-none rounded-panel border border-line bg-card p-3 text-[13px] leading-relaxed text-fg focus:border-faint"
+            class="mono min-h-0 flex-1 resize-none rounded-panel border border-line bg-card p-3 text-sm leading-relaxed text-fg focus:border-faint"
             spellcheck="false"
             wrap="off"
             disabled={loading || saving}
@@ -304,7 +304,7 @@
             <label class="sr-only" for="module-filter">Filter modules</label>
             <input
               id="module-filter"
-              class="h-7 w-44 rounded-ctl border border-line bg-card px-2 text-sm text-fg placeholder:text-faint"
+              class="h-control-sm w-44 rounded-ctl border border-line bg-card px-2 text-sm text-fg placeholder:text-faint"
               placeholder="Filter"
               bind:value={moduleFilter}
             />

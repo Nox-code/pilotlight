@@ -12,7 +12,7 @@
   let { tone = 'warn', icon = 'alert', title, children, actions }: Props = $props();
 
   const tones = {
-    warn: 'border-accent/40 bg-accent-dim text-accent',
+    warn: 'border-warn/40 bg-warn-dim text-warn',
     error: 'border-danger/40 bg-danger-dim text-danger',
     info: 'border-info/40 bg-card text-info',
   } as const;

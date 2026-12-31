@@ -66,7 +66,7 @@
       <span class="text-muted">New password</span>
       <input
         type="password"
-        class="mono h-9 rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
+        class="mono h-control-md rounded-ctl border border-line bg-surface px-3 text-fg placeholder:text-faint"
         bind:value={password}
         placeholder="leave empty for no password"
         autocomplete="new-password"
@@ -77,7 +77,7 @@
       <span class="text-muted">Type it again</span>
       <input
         type="password"
-        class="mono h-9 rounded-ctl border border-line bg-surface px-3 text-fg"
+        class="mono h-control-md rounded-ctl border border-line bg-surface px-3 text-fg"
         bind:value={confirm}
         autocomplete="new-password"
         aria-invalid={mismatch}

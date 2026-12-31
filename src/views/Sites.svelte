@@ -182,7 +182,7 @@
         <label class="sr-only" for="site-filter">Filter sites</label>
         <input
           id="site-filter"
-          class="h-9 w-60 rounded-ctl border border-line bg-card px-3 text-fg placeholder:text-faint"
+          class="h-control-md w-60 rounded-ctl border border-line bg-card px-3 text-fg placeholder:text-faint"
           placeholder="Filter {st.sites.length} sites"
           bind:value={filter}
         />
@@ -259,7 +259,7 @@
                   <label class="sr-only" for="php-{s.name}">PHP for {s.domain}</label>
                   <select
                     id="php-{s.name}"
-                    class="mono h-7 rounded-ctl border bg-card-hi px-1.5 text-xs {s.php ? 'border-accent/60 text-accent' : 'border-line text-muted'}"
+                    class="mono h-control-sm rounded-ctl border bg-card-hi px-1.5 text-xs {s.php ? 'border-accent/60 text-accent' : 'border-line text-muted'}"
                     title={st.webServer === 'nginx' ? 'PHP version for this site only (Nginx runs PHP processes for each version in use)' : 'PHP version for this site only'}
                     disabled={stack.busy || sites.applying}
                     value={s.php ?? ''}

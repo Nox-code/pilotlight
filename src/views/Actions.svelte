@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SECTION_LABEL as label } from '../lib/ui';
   import { onMount } from 'svelte';
   import { RECIPES } from '../lib/actionsMeta';
   import { api, errorMessage } from '../lib/api';
@@ -168,8 +169,7 @@
     }
   }
 
-  const label = 'text-xs font-semibold tracking-wide text-muted uppercase';
-</script>
+  </script>
 
 {#if list === null && loadError}
   <EmptyState icon="bolt" title="Could not read actions">
@@ -223,7 +223,7 @@
                   type="button"
                   role="radio"
                   aria-checked={scopeFilter === s}
-                  class="h-7 rounded-full border px-2.5 text-[13px] transition-colors {scopeFilter === s ? 'border-accent bg-accent-dim text-accent' : 'border-line text-fg/80 hover:text-fg'}"
+                  class="h-control-sm rounded-full border px-2.5 text-sm transition-colors {scopeFilter === s ? 'border-accent bg-accent-dim text-accent' : 'border-line text-fg/80 hover:text-fg'}"
                   onclick={() => (scopeFilter = s)}>{l} {n}</button
                 >
               {/if}

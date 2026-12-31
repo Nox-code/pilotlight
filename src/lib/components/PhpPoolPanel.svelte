@@ -72,13 +72,13 @@
             type="number"
             min={pool.minProcesses}
             max={pool.maxProcesses}
-            class="mono h-9 w-28 rounded-ctl border border-line bg-card-hi px-2 text-fg"
+            class="mono h-control-md w-28 rounded-ctl border border-line bg-card-hi px-2 text-fg"
             bind:value={processes}
           />
         </label>
         <label class="flex flex-col gap-1 text-sm">
           <span class="text-muted">Requests before a process is replaced</span>
-          <input type="number" min="0" class="mono h-9 w-36 rounded-ctl border border-line bg-card-hi px-2 text-fg" bind:value={maxRequests} />
+          <input type="number" min="0" class="mono h-control-md w-36 rounded-ctl border border-line bg-card-hi px-2 text-fg" bind:value={maxRequests} />
         </label>
         <span class="flex-1"></span>
         <Button variant="primary" disabled={!changed || !valid || saving || stack.busy} onclick={apply}>

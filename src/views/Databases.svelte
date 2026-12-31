@@ -314,7 +314,7 @@
           <label class="sr-only" for="new-db">New database name</label>
           <input
             id="new-db"
-            class="mono h-9 w-56 rounded-ctl border bg-card px-3 text-fg placeholder:text-faint {nameProblem ? 'border-danger/60' : 'border-line'}"
+            class="mono h-control-md w-56 rounded-ctl border bg-card px-3 text-fg placeholder:text-faint {nameProblem ? 'border-danger/60' : 'border-line'}"
             placeholder="new_database"
             spellcheck="false"
             autocomplete="off"
@@ -331,7 +331,7 @@
           <label class="sr-only" for="db-filter">Filter databases</label>
           <input
             id="db-filter"
-            class="h-9 w-52 rounded-ctl border border-line bg-card px-3 text-fg placeholder:text-faint"
+            class="h-control-md w-52 rounded-ctl border border-line bg-card px-3 text-fg placeholder:text-faint"
             placeholder="Filter {userDbs.length} databases"
             bind:value={filter}
           />
@@ -435,7 +435,7 @@
       {/if}
       <label class="flex flex-col gap-1 text-sm">
         <span class="text-muted">Type <span class="mono text-fg">{d.name}</span> to confirm</span>
-        <input class="mono h-9 rounded-ctl border border-line bg-surface px-3 text-fg" bind:value={dropConfirm} spellcheck="false" autocomplete="off" disabled={busy !== null} />
+        <input class="mono h-control-md rounded-ctl border border-line bg-surface px-3 text-fg" bind:value={dropConfirm} spellcheck="false" autocomplete="off" disabled={busy !== null} />
       </label>
       {#if server?.canDump}
         <div class="flex flex-col gap-1">

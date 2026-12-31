@@ -22,4 +22,4 @@ Pilotlight has thirteen built-in themes, ten dark and three light. Pick one in [
 
 ## Making your own
 
-Themes are small JSON files with a name and fifteen colours. **Make an editable copy** in Settings writes the current theme to the themes folder with every colour spelled out, ready to change. **Import theme…** adds one someone shared, and **Reload** picks up your edits. A file named like a built-in theme replaces it. See [Settings](settings.md#theme).
+Themes are small JSON files with a name and nineteen colours. Four of them (`warn`, `warn-dim`, `focus` and `overlay`) are filled in from the others when a theme does not set them. Settings warns when a theme's text is too faint to read (below 4.5:1 on the cards). **Make an editable copy** in Settings writes the current theme to the themes folder with every colour spelled out, ready to change. **Import theme…** adds one someone shared, and **Reload** picks up your edits. A file named like a built-in theme replaces it. See [Settings](settings.md#theme).
