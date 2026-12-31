@@ -225,7 +225,7 @@
     onclose();
   }
 
-  const levelClass = { ok: 'text-ok', warn: 'text-accent', fail: 'text-danger' } as const;
+  const levelClass = { ok: 'text-ok', warn: 'text-warn', fail: 'text-danger' } as const;
 </script>
 
 <Dialog {open} title="New site" onclose={close} width="44rem" dismissable={phase !== 'running'}>
@@ -416,7 +416,7 @@
           <p class="text-sm text-muted">{report.note}</p>
         {/if}
         {#each report.warnings as w (w)}
-          <p class="flex items-start gap-2 text-sm text-accent"><Icon name="alert" size={14} class="mt-0.5" /> {w}</p>
+          <p class="flex items-start gap-2 text-sm text-warn"><Icon name="alert" size={14} class="mt-0.5" /> {w}</p>
         {/each}
       {:else if failure}
         <p class="text-danger">{failure}</p>

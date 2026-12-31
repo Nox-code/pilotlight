@@ -298,6 +298,14 @@ pub fn set_restart_on(
     patterns: &[String],
 ) -> CmdResult<()> {
     let clean = crate::ops::site_watch::normalize_patterns(patterns)?;
+    let folder = crate::ops::sites::found(state)
+        .into_iter()
+        .find(|s| s.name == site);
+    if folder.is_some_and(|s| crate::ops::site_watch::scan(&s.path, &clean).is_none()) {
+        return Err(CmdError::invalid(
+            "these patterns cover too many files to watch; start them with a folder, such as app/**/*.php",
+        ));
+    }
     save(state, |cfg| {
         let d = cfg
             .site_procs

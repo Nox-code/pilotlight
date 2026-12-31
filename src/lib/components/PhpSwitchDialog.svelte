@@ -41,7 +41,7 @@
     <li>Apache PHP config files will be rewritten (backups are kept).</li>
   </ul>
   {#if php.state?.apacheModPhp}
-    <p class="mt-3 flex items-start gap-2 text-accent" role="alert">
+    <p class="mt-3 flex items-start gap-2 text-warn" role="alert">
       <span class="mt-0.5 shrink-0"><Icon name="alert" size={15} /></span>
       <span>
         Apache loads PHP through <span class="mono">mod_php.conf</span>, which this switch doesn't change: it will keep

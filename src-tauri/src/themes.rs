@@ -99,6 +99,7 @@ fn mix(c: Rgb, base: Rgb, t: f32) -> Rgb {
     [m(0), m(1), m(2)]
 }
 
+/// Relative luminance (WCAG), 0 for black to 1 for white.
 fn luminance(c: Rgb) -> f32 {
     let ch = |v: u8| {
         let v = v as f32 / 255.0;
@@ -109,6 +110,21 @@ fn luminance(c: Rgb) -> f32 {
         }
     };
     0.2126 * ch(c[0]) + 0.7152 * ch(c[1]) + 0.0722 * ch(c[2])
+}
+
+fn contrast(a: Rgb, b: Rgb) -> f32 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// The smallest share of `fg` over `surface`, from `least` up, that reads at 4.5:1 on every colour
+/// in `on`. 1.0 (plain `fg`) when none does.
+fn quietest(fg: Rgb, surface: Rgb, least: f32, on: &[Rgb]) -> f32 {
+    let mut t = least;
+    while t < 1.0 && on.iter().any(|b| contrast(mix(fg, surface, t), *b) < 4.5) {
+        t += 0.02;
+    }
+    t.min(1.0)
 }
 
 /// Every role filled in (pure): given colours are normalised to `#rrggbb`, missing ones mixed
@@ -132,13 +148,21 @@ pub fn complete(colors: &BTreeMap<String, String>) -> Result<BTreeMap<String, St
         ));
     }
     let (surface, card, fg) = (have["surface"], have["card"], have["fg"]);
-    // muted and faint sit 80% and 64% of the way from surface to fg: faint clears 4.5:1 on every surface and tint
-    let derived: [(&str, Rgb); 13] = [
+    let backgrounds: [(&str, Rgb); 3] = [
         ("sidebar", mix(card, surface, 0.5)),
         ("card-hi", mix(fg, card, 0.07)),
         ("line", mix(fg, card, 0.14)),
-        ("muted", mix(fg, surface, 0.8)),
-        ("faint", mix(fg, surface, 0.64)),
+    ];
+    for (k, v) in backgrounds {
+        have.entry(k).or_insert(v);
+    }
+    // text as quiet as it can be while it still reads on every background; muted stays a step above
+    let on = [surface, have["sidebar"], card, have["card-hi"]];
+    let faint = quietest(fg, surface, 0.5, &on);
+    let muted = quietest(fg, surface, (faint + 0.14).clamp(0.68, 1.0), &on);
+    let derived: [(&str, Rgb); 10] = [
+        ("muted", mix(fg, surface, muted)),
+        ("faint", mix(fg, surface, faint)),
         ("accent-dim", mix(have["accent"], surface, 0.18)),
         ("warn", have["accent"]),
         ("warn-dim", mix(have["accent"], surface, 0.18)),
@@ -375,7 +399,7 @@ mod tests {
         assert_eq!(t.colors["danger"], "#ff0000");
         assert_eq!(t.colors["info"], "#ff8800");
         assert_eq!(t.colors["accent-dim"], "#2e1800");
-        assert_eq!(t.colors["muted"], "#cccccc");
+        assert_eq!(t.colors["muted"], "#adadad");
         assert!(!t.light);
         assert!(parse("light", r##"{"name":"L","colors":{"surface":"#fafafa","card":"#ffffff","fg":"#111","accent":"#05a","ok":"#070","danger":"#a00"}}"##).unwrap().light);
     }
@@ -448,47 +472,28 @@ mod tests {
 mod derived_contrast_tests {
     use super::*;
 
-    fn luminance(hex: &str) -> f64 {
-        let n = u32::from_str_radix(&hex[1..], 16).unwrap();
-        let lin = |v: u32| {
-            let c = v as f64 / 255.0;
-            if c <= 0.03928 {
-                c / 12.92
-            } else {
-                ((c + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255)
-    }
-
-    fn ratio(a: &str, b: &str) -> f64 {
-        let (la, lb) = (luminance(a), luminance(b));
-        let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
-        (hi + 0.05) / (lo + 0.05)
-    }
-
-    /// A theme given only the required roles: `faint` is derived, and must still read on every
-    /// surface the text can sit on, the hover tint included.
+    /// Every built-in palette cut down to the required roles, light ones included: derived text must
+    /// read on every background, and faint must stay quieter than muted.
     #[test]
-    fn a_derived_faint_reads_on_every_surface() {
-        let given = [
-            ("surface", "#131110"),
-            ("card", "#221e1b"),
-            ("fg", "#ece5dc"),
-            ("accent", "#f2a14b"),
-            ("ok", "#86cfae"),
-            ("danger", "#ec6b55"),
-        ];
-        let colors: BTreeMap<String, String> = given
-            .iter()
-            .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect();
-        let full = complete(&colors).expect("required roles are given");
-        let faint = &full["faint"];
-        for surface in ["surface", "sidebar", "card", "card-hi"] {
-            let r = ratio(faint, &full[surface]);
-            assert!(r >= 4.5, "faint {faint} on {surface} is {r:.2}:1");
+    fn derived_text_reads_on_every_background() {
+        for t in builtin_themes() {
+            let given: BTreeMap<String, String> = REQUIRED
+                .iter()
+                .map(|r| ((*r).to_string(), t.colors[*r].clone()))
+                .collect();
+            let full = complete(&given).expect("required roles are given");
+            let c = |role: &str| rgb(&full[role]).unwrap();
+            for text in ["faint", "muted"] {
+                for on in ["surface", "sidebar", "card", "card-hi"] {
+                    let r = contrast(c(text), c(on));
+                    assert!(r >= 4.5, "{}: {text} on {on} is {r:.2}:1", t.id);
+                }
+            }
+            assert!(
+                contrast(c("muted"), c("surface")) > contrast(c("faint"), c("surface")),
+                "{}: muted and faint look the same",
+                t.id
+            );
         }
-        assert!(full.contains_key("warn") && full.contains_key("overlay"));
     }
 }

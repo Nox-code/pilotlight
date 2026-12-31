@@ -9,14 +9,14 @@
     "card-hi": "#f2ecd9",
     "line": "#ddd6c1",
     "fg": "#073642",
-    "muted": "#4f646b",
+    "muted": "#435d64",
     "faint": "#526c73",
-    "accent": "#1f6fae",
-    "accent-dim": "#d5ded9",
+    "accent": "#1f6ca8",
+    "accent-dim": "#e7e9dd",
     "ok": "#5a6b00",
-    "ok-dim": "#e0ddba",
+    "ok-dim": "#e6e2c2",
     "danger": "#c0302b",
-    "danger-dim": "#f2d2c2",
+    "danger-dim": "#f7e2d1",
     "info": "#6c3fb0"
   }
 }

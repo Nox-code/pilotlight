@@ -181,7 +181,7 @@
   {:else}
     <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card" aria-label="Backup files">
       {#each shown as b (b.file)}
-        <li class="flex items-center gap-4 px-4 py-2">
+        <li class="flex items-center gap-4 px-4 py-row">
           <div class="min-w-0 flex-1">
             <p class="flex flex-wrap items-center gap-2">
               <span class="mono font-semibold">{b.database}</span>
@@ -246,7 +246,7 @@
           <p class="mono pl-6 text-xs break-all text-faint">{st.backupsDir}\{b.database}-…-before-restore{st.engine === 'postgresql' ? '.pg.sql' : '.sql'}</p>
         </div>
         {#if restoreDb.sites.length}
-          <p class="flex items-start gap-2 text-accent">
+          <p class="flex items-start gap-2 text-warn">
             <Icon name="alert" size={14} class="mt-0.5" />
             {restoreDb.sites.join(', ')} {restoreDb.sites.length === 1 ? 'uses' : 'use'} this database.
           </p>

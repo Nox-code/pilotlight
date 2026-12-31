@@ -210,7 +210,7 @@
 
   const tone: Record<string, string> = {
     error: 'border-danger text-danger',
-    warning: 'border-accent text-accent',
+    warning: 'border-warn text-warn',
     info: 'border-transparent text-fg',
     debug: 'border-transparent text-faint',
     none: 'border-transparent text-fg',

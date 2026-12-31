@@ -133,7 +133,7 @@
         {#if st.caTrusted}
           <span class="inline-flex items-center gap-1.5 text-sm text-ok"><Icon name="check" size={14} /> On, certificate trusted</span>
         {:else}
-          <span class="text-sm text-accent">On, but Windows does not trust Pilotlight's certificate yet</span>
+          <span class="text-sm text-warn">On, but Windows does not trust Pilotlight's certificate yet</span>
           <Button size="sm" variant="primary" disabled={sites.applying} onclick={() => sites.setHttps(true)}>Trust it</Button>
         {/if}
         <span class="min-w-0 flex-1 text-xs text-faint">
@@ -194,7 +194,7 @@
       <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card">
         {#each shown as s (s.name)}
           <li>
-            <div class="flex items-center gap-4 px-4 py-3">
+            <div class="flex items-center gap-4 px-4 py-row">
               <span
                 class="size-2.5 shrink-0 rounded-full {ready(s) ? 'bg-ok' : 'bg-accent'}"
                 title={ready(s) ? 'Ready' : 'Waiting for Apply'}
@@ -223,20 +223,20 @@
                   {/if}
                   {#if s.node && s.node.ok === false}
                     <span
-                      class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent"
+                      class="rounded-full bg-warn-dim px-2 py-0.5 text-xs text-warn"
                       title="Set in {s.node.source}. Pilotlight would run Node {s.node.installed}; Setup installs other Node versions."
                     >
                       Wants Node {s.node.wanted}, gets {s.node.installed}
                     </span>
                   {/if}
                   {#if !s.vhost}
-                    <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">no vhost</span>
+                    <span class="rounded-full bg-warn-dim px-2 py-0.5 text-xs text-warn">no vhost</span>
                   {/if}
                   {#if !s.hosts}
-                    <span class="rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent">not in hosts</span>
+                    <span class="rounded-full bg-warn-dim px-2 py-0.5 text-xs text-warn">not in hosts</span>
                   {/if}
                   {#if s.laravel && s.appUrl !== null && !s.appUrlOk}
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-accent-dim px-2 py-0.5 text-xs text-accent" title="Laravel builds links, redirects and asset URLs from APP_URL">
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-warn-dim px-2 py-0.5 text-xs text-warn" title="Laravel builds links, redirects and asset URLs from APP_URL">
                       APP_URL is <span class="mono">{s.appUrl || '(empty)'}</span>
                       <button
                         type="button"

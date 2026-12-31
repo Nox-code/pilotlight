@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::monitor::sampler::{SampleInput, Sampler};
-use crate::ops::site_watch;
 use crate::services::guard;
 use crate::state::AppState;
 use crate::types::ServiceState;
@@ -46,11 +45,20 @@ pub fn build_inputs(
 /// Tells the UI (toast) and, when Pilotlight is hidden or minimised, Windows (notification) that
 /// running services died.
 fn report_crashes(app: &AppHandle, state: &AppState, names: &[String]) {
+    let stopped: Vec<(String, Option<String>)> = names
+        .iter()
+        .map(|n| (n.clone(), state.supervisor.status(n).last_error))
+        .collect();
+    report_stopped(app, state, &stopped);
+}
+
+/// [`report_crashes`] for `(name, why)` pairs, when the reason is already known.
+pub fn report_stopped(app: &AppHandle, state: &AppState, stopped: &[(String, Option<String>)]) {
     use tauri_plugin_notification::NotificationExt;
     let entries = state.entries();
-    let crashes: Vec<crate::types::CrashNotice> = names
+    let crashes: Vec<crate::types::CrashNotice> = stopped
         .iter()
-        .map(|n| crate::types::CrashNotice {
+        .map(|(n, error)| crate::types::CrashNotice {
             name: n.clone(),
             label: entries
                 .iter()
@@ -59,7 +67,7 @@ fn report_crashes(app: &AppHandle, state: &AppState, names: &[String]) {
                 .or_else(|| crate::ops::site_procs::label_of(state, n))
                 .or_else(|| crate::ops::share::label_of(n))
                 .unwrap_or_else(|| n.clone()),
-            error: state.supervisor.status(n).last_error,
+            error: error.clone(),
         })
         .collect();
     let _ = app.emit("services://crashed", &crashes);
@@ -98,19 +106,12 @@ pub fn spawn(app: AppHandle) {
             // enumerating Windows services is comparatively costly: refresh it every ~10 s
             let mut service_pids: HashMap<u32, String> = HashMap::new();
             let mut services_at: Option<Instant> = None;
-            let mut watcher = site_watch::Watcher::default();
-            let mut watch_at: Option<Instant> = None;
             loop {
                 std::thread::sleep(Duration::from_secs(1));
                 let state = app.state::<AppState>();
                 let crashed = state.supervisor.poll_exits();
                 if !crashed.is_empty() {
                     report_crashes(&app, &state, &crashed);
-                }
-
-                if watch_at.is_none_or(|t| t.elapsed() >= site_watch::POLL) {
-                    watch_at = Some(Instant::now());
-                    site_watch::check(&app, &state, &mut watcher);
                 }
 
                 if services_at.is_none_or(|t| t.elapsed() >= SERVICE_PIDS_TTL) {

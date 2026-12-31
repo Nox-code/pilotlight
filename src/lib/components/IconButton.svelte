@@ -9,17 +9,21 @@
     label: string;
     title?: string;
     active?: boolean;
+    size?: 'sm' | 'md';
     iconSize?: number;
     children?: Snippet;
   }
-  let { icon, label, title, active = false, iconSize = 17, children, class: klass = '', type = 'button', ...rest }: Props = $props();
+  let { icon, label, title, active = false, size = 'md', iconSize = 17, children, class: klass = '', type = 'button', ...rest }: Props = $props();
 </script>
 
 <button
   {type}
   title={title ?? label}
   aria-label={label}
-  class="relative inline-flex size-control-md shrink-0 items-center justify-center rounded-ctl text-muted transition-colors duration-150 hover:bg-card-hi hover:text-fg disabled:pointer-events-none disabled:opacity-40 {active
+  class="relative inline-flex aspect-square shrink-0 items-center justify-center rounded-ctl text-muted transition-colors duration-150 enabled:hover:bg-card-hi enabled:hover:text-fg disabled:opacity-40 {size ===
+  'sm'
+    ? 'h-control-sm'
+    : 'h-control-md'} {active
     ? 'bg-card-hi text-fg'
     : ''} {klass}"
   {...rest}

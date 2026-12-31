@@ -309,7 +309,7 @@
               bind:value={moduleFilter}
             />
             {#if dirty}
-              <span class="text-sm text-accent">Save or discard your edits first</span>
+              <span class="text-sm text-warn">Save or discard your edits first</span>
             {/if}
           </div>
           <ul class="grid min-h-0 grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] content-start gap-1.5 overflow-y-auto" aria-label="Modules">

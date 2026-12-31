@@ -12,17 +12,17 @@
   let { variant = 'secondary', size = 'md', icon, children, class: klass = '', type = 'button', ...rest }: Props = $props();
 
   const variants = {
-    primary: 'bg-accent text-surface hover:brightness-110 font-semibold',
-    secondary: 'bg-card-hi text-fg border border-line hover:border-faint',
-    ghost: 'text-muted hover:text-fg hover:bg-card-hi',
-    danger: 'bg-danger-dim text-danger border border-danger/40 hover:bg-danger hover:text-surface',
+    primary: 'bg-accent text-surface enabled:hover:brightness-110 font-semibold',
+    secondary: 'bg-card-hi text-fg border border-line enabled:hover:border-faint',
+    ghost: 'text-muted enabled:hover:text-fg enabled:hover:bg-card-hi',
+    danger: 'bg-danger-dim text-danger border border-danger/40 enabled:hover:bg-danger enabled:hover:text-surface',
   } as const;
   const sizes = { sm: 'h-control-sm px-2.5 text-sm gap-1.5', md: 'h-control-md px-3.5 text-base gap-2' } as const;
 </script>
 
 <button
   {type}
-  class="inline-flex shrink-0 items-center justify-center rounded-ctl whitespace-nowrap transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40 {variants[
+  class="inline-flex shrink-0 items-center justify-center rounded-ctl whitespace-nowrap transition-colors duration-150 disabled:opacity-40 {variants[
     variant
   ]} {sizes[size]} {klass}"
   {...rest}

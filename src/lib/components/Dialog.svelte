@@ -53,7 +53,7 @@
     <div class="flex max-h-[85vh] flex-col">
       <header class="flex items-center justify-between border-b border-line px-5 py-3.5">
         <h2 class="text-lg">{title}</h2>
-        <IconButton icon="x" label="Close" iconSize={16} onclick={onclose} />
+        <IconButton icon="x" label="Close" size="sm" iconSize={16} onclick={onclose} />
       </header>
       <div class="overflow-auto px-5 py-4">{@render children()}</div>
       {#if footer}

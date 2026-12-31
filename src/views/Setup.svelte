@@ -510,7 +510,7 @@
         {:else if result.report}
           <ul class="flex flex-col gap-1">
             {#each result.report.notes as n, i (i)}<li class="flex gap-2 text-muted"><Icon name="check" size={14} class="mt-0.5 shrink-0 text-ok" />{n}</li>{/each}
-            {#each result.report.warnings as w, i (i)}<li class="flex gap-2 text-fg"><Icon name="alert" size={14} class="mt-0.5 shrink-0 text-accent" />{w}</li>{/each}
+            {#each result.report.warnings as w, i (i)}<li class="flex gap-2 text-fg"><Icon name="alert" size={14} class="mt-0.5 shrink-0 text-warn" />{w}</li>{/each}
           </ul>
         {/if}
         <button type="button" class="mt-2 text-xs text-faint hover:text-fg" onclick={() => delete results[t.tool]}>Dismiss</button>

@@ -11,11 +11,11 @@
     "fg": "#f8f8f2",
     "muted": "#c3c5d6",
     "faint": "#a6a8bc",
-    "accent": "#ff79c6",
-    "accent-dim": "#4f3850",
+    "accent": "#ff7bc7",
+    "accent-dim": "#4d374f",
     "ok": "#50fa7b",
     "ok-dim": "#2f4f42",
-    "danger": "#ff6f6f",
+    "danger": "#ff8383",
     "danger-dim": "#4f3640",
     "info": "#8be9fd"
   }

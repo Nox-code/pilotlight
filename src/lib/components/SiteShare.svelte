@@ -97,7 +97,7 @@
     }
   }
 
-  const tone: Record<ShareCheck['level'], string> = { ok: 'text-ok', warn: 'text-accent', fail: 'text-danger' };
+  const tone: Record<ShareCheck['level'], string> = { ok: 'text-ok', warn: 'text-warn', fail: 'text-danger' };
   const iconOf: Record<ShareCheck['level'], 'check' | 'alert' | 'x'> = { ok: 'check', warn: 'alert', fail: 'x' };
 </script>
 
