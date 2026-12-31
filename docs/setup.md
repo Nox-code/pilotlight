@@ -28,7 +28,7 @@ When a tool has more than one version, **Manage versions** lists them. The one i
 
 ### Node.js
 
-**Which Node Pilotlight uses** picks between **Auto** (your PATH or nvm when there is one, otherwise Pilotlight's own), **PATH / nvm**, and **Pilotlight's own** (installed into the stack). This decides which Node runs in Pilotlight's terminals, site processes and actions.
+**Which Node Pilotlight uses** picks between **Auto** (your PATH or nvm when there is one, otherwise Pilotlight's own), **PATH / nvm**, and **Pilotlight's own** (installed into the stack). This decides which Node runs in Pilotlight's terminals, site processes and actions. The Sites page warns when a site [asks for a different version](sites.md#node-version-per-site).
 
 ## Database tools
 

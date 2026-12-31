@@ -53,7 +53,7 @@ For Laravel you choose the database: SQLite (a file in the project), MySQL or Po
 - **Actions:** Laravel (migrate, clear caches, list routes, set up after cloning…), Composer and npm, and your own. See [Actions](actions.md).
 - **Redis:** checks the site can reach Pilotlight's Redis (phpredis or predis), and can point the cache, sessions and queue at it.
 - **php artisan:** run any Artisan command with the site's PHP.
-- **Processes:** start Vite, a queue worker, the scheduler or Reverb, or any command of your own. They use the site's PHP, stop when Pilotlight quits, and their output goes to [Logs](monitor-and-logs.md#logs). Each process has a **Restart when these change** field: type patterns relative to the site folder, such as `app/**/*.php, .env`, and Pilotlight restarts that process a moment after a matching file is saved, so a queue worker runs the new code. `**` matches any folders, `*` any part of a name. `node_modules`, `.git` and the site's own `vendor` and `storage` folders are never watched.
+- **Processes:** start Vite, a queue worker, the scheduler or Reverb, or any command of your own. They use the site's PHP, stop when Pilotlight quits, and their output goes to [Logs](monitor-and-logs.md#logs). Each process has a **Restart when these change** field: type patterns relative to the site folder, such as `app/**/*.php, .env`, and Pilotlight restarts that process a moment after a matching file is saved, so a queue worker runs the new code. `**` matches any folders, `*` any part of a name. Patterns that cover too many files are refused, so start them with a folder where you can. If the restart fails, Pilotlight shows a message with the reason. `node_modules`, `.git` and the site's own `vendor` and `storage` folders are never watched.
 - **Schedules:** add the Laravel scheduler, or any command, on a timer. See [Schedules](schedules.md).
 
 Each row also has **Terminal** (opened in the site folder, with the stack on PATH), **Folder** and **Open**.
@@ -61,3 +61,9 @@ Each row also has **Terminal** (opened in the site folder, with the stack on PAT
 ## PHP per site
 
 A site can use a different PHP version from the rest of the stack. Once more than one PHP version is installed, each site's row has a PHP menu: **(stack)** follows the stack's version, and any other choice pins the site. With Apache, the site's vhost runs that PHP through mod_fcgid. Apache has to load mod_fcgid before it reads the site files, so Pilotlight keeps that include above the site files in `httpd.conf`. Pinning doesn't work while Apache runs PHP through [mod_php](php.md#laragons-apache-and-mod_php). With Nginx, it gets its own pool of PHP processes. Artisan, Composer, actions and processes for that site use the same version.
+
+## Node version per site
+
+A site can say which Node version it needs in `.nvmrc`, `.node-version` or `engines.node` in `package.json`. Pilotlight uses the first of these it finds, in that order. If the Node it would run doesn't match, the site's row shows a badge such as **Wants Node 22, gets 20.19.1**.
+
+The badge is only a warning: every site uses the same Node version, which you choose in [Setup](setup.md#nodejs). Requests Pilotlight can't compare, such as `lts/*` or `20.x`, show no badge.
