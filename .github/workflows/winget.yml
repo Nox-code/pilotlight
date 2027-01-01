@@ -1,0 +1,29 @@
+name: WinGet
+
+# Publishing a release on GitHub opens a pull request in microsoft/winget-pkgs that adds the new
+# version of NoxCode.Pilotlight. Draft releases don't count: their installers can't be downloaded yet.
+# Needs the WINGET_TOKEN secret: a classic token with the public_repo and workflow scopes, from the
+# account that owns the winget-pkgs fork.
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to submit, e.g. v0.41.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      # v2, pinned to a commit because the step holds a token that can push to the fork
+      - uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54
+        with:
+          identifier: NoxCode.Pilotlight
+          installers-regex: '_x64-setup\.exe$'
+          release-tag: ${{ inputs.tag || github.event.release.tag_name }}
+          token: ${{ secrets.WINGET_TOKEN }}
