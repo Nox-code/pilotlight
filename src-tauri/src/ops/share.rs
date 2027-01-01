@@ -403,7 +403,8 @@ pub fn fix_trust_proxies(state: &AppState, name: &str) -> CmdResult<String> {
             (mw, n)
         }
     };
-    let backup = crate::util::fs::backup_file(&file, &state.paths.backups)?;
+    let backup =
+        crate::util::fs::backup_file(&file, &state.paths.backups, "trusting proxies for sharing")?;
     crate::util::fs::write_atomic(&file, new.as_bytes())?;
     Ok(format!(
         "changed {} (backup: {})",

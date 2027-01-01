@@ -170,13 +170,13 @@ pub fn save(
     std::fs::create_dir_all(dir)?;
     let text = to_toml(def).map_err(CmdError::Io)?;
     if path.exists() {
-        crate::util::fs::backup_file(&path, backups)?;
+        crate::util::fs::backup_file(&path, backups, "saving the action")?;
     }
     crate::util::fs::write_atomic(&path, text.as_bytes())?;
     if let Some(old) = previous.filter(|p| *p != id && valid_id(p)) {
         let old_path = file_of(dir, old);
         if old_path.is_file() {
-            crate::util::fs::backup_file(&old_path, backups)?;
+            crate::util::fs::backup_file(&old_path, backups, "renaming the action")?;
             std::fs::remove_file(old_path)?;
         }
     }
@@ -196,7 +196,7 @@ pub fn delete(dir: &Path, backups: &Path, id: &str) -> CmdResult<()> {
             format!("no action file {id}.toml")
         }));
     }
-    crate::util::fs::backup_file(&path, backups)?;
+    crate::util::fs::backup_file(&path, backups, "deleting the action")?;
     std::fs::remove_file(path)?;
     Ok(())
 }

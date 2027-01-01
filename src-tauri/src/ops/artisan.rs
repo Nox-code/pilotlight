@@ -137,7 +137,7 @@ pub fn fix_app_url(state: &AppState, site: &str, url: &str) -> CmdResult<()> {
     let path = found.path.join(".env");
     let text = read_env(&found.path)
         .ok_or_else(|| CmdError::not_found(format!("{} has no .env", found.path.display())))?;
-    crate::util::fs::backup_file(&path, &state.paths.backups)?;
+    crate::util::fs::backup_file(&path, &state.paths.backups, "changing APP_URL")?;
     crate::util::fs::write_atomic(&path, set_env_value(&text, "APP_URL", url).as_bytes())?;
     Ok(())
 }

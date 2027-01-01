@@ -160,7 +160,7 @@ pub fn fix_site(state: &AppState, site: &str, cache: bool) -> CmdResult<(SiteRed
     let fixed = env_fix(&text, st.port, client, cache);
     let mut notes = Vec::new();
     if fixed != text {
-        crate::util::fs::backup_file(&path, &state.paths.backups)?;
+        crate::util::fs::backup_file(&path, &state.paths.backups, "moving the site to Redis")?;
         crate::util::fs::write_atomic(&path, fixed.as_bytes())?;
         notes.push(format!(
             "{} uses Pilotlight's Redis through {client}{} (.env backed up)",

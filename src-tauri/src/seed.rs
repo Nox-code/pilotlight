@@ -169,7 +169,7 @@ pub fn upgrade_untouched(
         {
             continue;
         }
-        if crate::util::fs::backup_file(&path, backups).is_ok()
+        if crate::util::fs::backup_file(&path, backups, "a Pilotlight update").is_ok()
             && crate::util::fs::write_atomic(&path, current.as_bytes()).is_ok()
         {
             done.push(name.to_string());

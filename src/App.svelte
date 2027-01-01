@@ -32,6 +32,7 @@
   import Monitor from './views/Monitor.svelte';
   import Php from './views/Php.svelte';
   import Config from './views/Config.svelte';
+  import History from './views/History.svelte';
   import Certificates from './views/Certificates.svelte';
   import Schedules from './views/Schedules.svelte';
   import Settings from './views/Settings.svelte';
@@ -84,7 +85,9 @@
   const items: Item[] = groups.flatMap((g) => g.items);
   /** Any service running (Pilotlight's or adopted): lights the logo. */
   const anyRunning = $derived(services.statuses.some((s) => s.state === 'running' || s.state === 'external'));
-  const title = $derived(items.find((i) => i.view === nav.view)?.label ?? '');
+  /** The sidebar entry of the current page: History is opened from Config and belongs to it. */
+  const entry = $derived(nav.view === 'history' ? 'config' : nav.view);
+  const title = $derived(nav.view === 'history' ? 'Config history' : (items.find((i) => i.view === nav.view)?.label ?? ''));
 
   // on a short window the sidebar scrolls: keep the current page's entry in sight
   let navEl = $state<HTMLElement>();
@@ -155,10 +158,10 @@
         {#each group.items as item (item.view)}
           <button
             type="button"
-            class="relative flex h-row shrink-0 items-center gap-3 rounded-ctl px-3 text-base transition-colors duration-150 {nav.view === item.view
+            class="relative flex h-row shrink-0 items-center gap-3 rounded-ctl px-3 text-base transition-colors duration-150 {entry === item.view
               ? 'bg-card text-fg before:absolute before:inset-y-2 before:-left-3 before:w-[3px] before:rounded-r before:bg-accent'
               : 'text-muted hover:bg-card/60 hover:text-fg'}"
-            aria-current={nav.view === item.view ? 'page' : undefined}
+            aria-current={entry === item.view ? 'page' : undefined}
             onclick={() => nav.go(item.view)}
           >
             <Icon name={item.icon} size={17} />
@@ -240,6 +243,8 @@
         <Php />
       {:else if nav.view === 'config'}
         <Config />
+      {:else if nav.view === 'history'}
+        <History />
       {:else if nav.view === 'setup'}
         <Setup />
       {:else if nav.view === 'doctor'}

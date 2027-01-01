@@ -118,7 +118,8 @@ pub fn check_cacert(state: &AppState, when: CacertCheck) -> CmdResult<CacertStat
             &never,
             &mut |_, _| {},
         )?;
-        let backup = crate::util::fs::backup_file(&path, &state.paths.backups)?;
+        let backup =
+            crate::util::fs::backup_file(&path, &state.paths.backups, "a CA bundle update")?;
         std::fs::rename(&tmp, &upstream)
             .map_err(|e| CmdError::Io(format!("cannot replace {}: {e}", upstream.display())))?;
         cabundle::rebuild(&root)?;

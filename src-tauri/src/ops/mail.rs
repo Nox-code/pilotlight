@@ -321,7 +321,7 @@ pub fn fix_php(state: &AppState, folders: &[String]) -> CmdResult<MailFixReport>
         };
         let fixed = php_ini_fix(&text, smtp);
         if fixed != text {
-            crate::util::fs::backup_file(&path, &state.paths.backups)?;
+            crate::util::fs::backup_file(&path, &state.paths.backups, "sending mail to Mailpit")?;
             crate::util::fs::write_atomic(&path, fixed.as_bytes())?;
             changed += 1;
             if sendmail_path(&text).is_some() {
@@ -354,7 +354,7 @@ pub fn fix_site(state: &AppState, site: &str) -> CmdResult<MailFixReport> {
     let fixed = env_fix(&text, smtp);
     let mut notes = Vec::new();
     if fixed != text {
-        crate::util::fs::backup_file(&path, &state.paths.backups)?;
+        crate::util::fs::backup_file(&path, &state.paths.backups, "sending mail to Mailpit")?;
         crate::util::fs::write_atomic(&path, fixed.as_bytes())?;
         notes.push(format!(
             "{} sends mail to Mailpit (.env backed up)",

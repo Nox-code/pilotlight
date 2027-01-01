@@ -335,7 +335,8 @@ pub fn toggle(
     if updated == text {
         return Ok(None);
     }
-    let backup = backup_file(&path, backups)?;
+    let reason = format!("turning {name} {}", if enable { "on" } else { "off" });
+    let backup = backup_file(&path, backups, &reason)?;
     write_atomic(&path, updated.as_bytes())?;
     Ok(Some(backup))
 }

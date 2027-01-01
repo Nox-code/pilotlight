@@ -161,7 +161,7 @@ pub(super) fn replaced_file(root: &Path, p: &Pkg) -> PathBuf {
 /// Copies `file` to the backups folder, then renames it to `<file>.old` (a running exe can be
 /// renamed but not overwritten). Returns the `.old` path and the backup.
 pub(super) fn move_aside(file: &Path, backups: &Path) -> CmdResult<(PathBuf, PathBuf)> {
-    let backup = crate::util::fs::backup_file(file, backups)?;
+    let backup = crate::util::fs::backup_file(file, backups, "an update")?;
     let old = file.with_file_name(format!(
         "{}.old",
         file.file_name().unwrap_or_default().to_string_lossy()
