@@ -1433,6 +1433,85 @@ pub struct ConfigSaveReport {
     pub modified: u64,
 }
 
+/// Every version of one file in the backups folder.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupGroup {
+    pub path: String,
+    /// The file name alone.
+    pub label: String,
+    /// The file is still there; restoring brings back one that isn't.
+    pub exists: bool,
+    /// Newest first.
+    pub versions: Vec<BackupVersion>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupVersion {
+    pub id: String,
+    pub ms: u64,
+    pub size: u64,
+    /// Finishes the sentence "Before ..."; none for backups made before 0.50.0.
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupList {
+    /// The most recently changed file first.
+    pub groups: Vec<BackupGroup>,
+    /// Backups older than the index: nothing says where they came from.
+    pub unknown: u32,
+    pub folder: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum DiffKind {
+    Same,
+    /// In the file now; restoring takes it out.
+    Removed,
+    /// In the backup; restoring puts it back.
+    Added,
+    /// Unchanged lines left out (`count` of them).
+    Gap,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffRow {
+    pub kind: DiffKind,
+    pub text: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupDiff {
+    pub rows: Vec<DiffRow>,
+    pub added: u32,
+    pub removed: u32,
+    /// The file already has exactly the backup's content.
+    pub identical: bool,
+    /// One has CRLF line endings and the other LF.
+    pub line_endings_differ: bool,
+    pub exists: bool,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreReport {
+    pub path: String,
+    pub changed: bool,
+    /// Where the replaced version went.
+    pub backup: Option<String>,
+    /// The service restarted to load it.
+    pub restarted: Option<String>,
+    /// What the syntax check said (when there is one).
+    pub check_output: Option<String>,
+}
+
 /// One `LoadModule` line of httpd.conf.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]

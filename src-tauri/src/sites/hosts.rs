@@ -104,12 +104,17 @@ fn stage_dir_for(candidates: &[PathBuf]) -> Option<&Path> {
 /// Replaces the hosts file with `new_text`: backup into `backups`, stage the file in `stage_dir`
 /// (or the temp folder when `stage_dir` has a `%`), copy it over elevated, then confirm the copy
 /// landed. `Cancelled` when UAC is declined.
-pub fn write_elevated(new_text: &str, stage_dir: &Path, backups: &Path) -> Result<(), CmdError> {
+pub fn write_elevated(
+    new_text: &str,
+    stage_dir: &Path,
+    backups: &Path,
+    reason: &str,
+) -> Result<(), CmdError> {
     // Tests (live ones included) and the e2e harness must never change the machine's real hosts
     // file: a live test once rewrote Pilotlight's block with its scratch sites.
     crate::util::sandbox::guard("writing the hosts file")?;
     let target = hosts_path();
-    crate::util::fs::backup_file(&target, backups)?;
+    crate::util::fs::backup_file(&target, backups, reason)?;
     let candidates = [
         stage_dir.to_path_buf(),
         std::env::temp_dir().join("pilotlight"),

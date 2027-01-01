@@ -65,7 +65,7 @@ pub fn mirror_version(
     if ini::get(&content, section, "Version").as_deref() == Some(folder) {
         return Ok(None);
     }
-    let backup = fs::backup_file(&path, backups)?;
+    let backup = fs::backup_file(&path, backups, &format!("setting {section} to {folder}"))?;
     let updated = ini::set(&content, section, "Version", folder);
     fs::write_atomic(&path, updated.as_bytes())?;
     Ok(Some(backup))

@@ -44,6 +44,7 @@ export const VIEW_DOC: Record<View, string> = {
   doctor: 'doctor',
   php: 'php',
   config: 'config',
+  history: 'config',
   setup: 'setup',
   certificates: 'certificates',
   settings: 'settings',

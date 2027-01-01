@@ -362,7 +362,13 @@ fn wait_running(state: &AppState, name: &str, timeout: Duration) -> Result<(), S
 
 /// Writes `new` over `t.path` (backup first), checks it, restarts the service if it was
 /// running. Any failure puts `old` back and the service up again. Assumes the operation lock.
-fn apply(state: &AppState, t: Target, old: &str, new: String) -> CmdResult<ConfigSaveReport> {
+fn apply(
+    state: &AppState,
+    t: Target,
+    old: &str,
+    new: String,
+    reason: &str,
+) -> CmdResult<ConfigSaveReport> {
     if new == old {
         return Ok(ConfigSaveReport {
             modified: modified_ms(&t.path),
@@ -375,7 +381,7 @@ fn apply(state: &AppState, t: Target, old: &str, new: String) -> CmdResult<Confi
         });
     }
     let old_time = std::fs::metadata(&t.path).and_then(|m| m.modified()).ok();
-    let backup = backup_file(&t.path, &state.paths.backups)
+    let backup = backup_file(&t.path, &state.paths.backups, reason)
         .map_err(|e| CmdError::Io(format!("cannot back up {}: {e}", t.path.display())))?;
     write_atomic(&t.path, new.as_bytes())
         .map_err(|e| CmdError::Io(format!("cannot write {}: {e}", t.path.display())))?;
@@ -461,7 +467,23 @@ pub fn save(state: &AppState, id: &str, text: &str, modified: u64) -> CmdResult<
         )));
     }
     let new = match_line_endings(&old, text);
-    apply(state, t, &old, new)
+    apply(state, t, &old, new, "an edit on the Config page")
+}
+
+/// Puts `text` in the config file at `path` through the same check-and-restart path as a save,
+/// byte for byte. `None` when `path` is not one of the Config page's files (or is gone), so the
+/// caller writes it itself. Assumes the operation lock.
+pub fn replace(
+    state: &AppState,
+    path: &Path,
+    text: &str,
+    reason: &str,
+) -> Option<CmdResult<ConfigSaveReport>> {
+    let wanted = path.to_string_lossy();
+    let t = targets(state).into_iter().find(|t| {
+        t.file.exists && crate::util::paths::same_path(&t.path.to_string_lossy(), &wanted)
+    })?;
+    Some(read_text(&t.path).and_then(|old| apply(state, t, &old, text.to_string(), reason)))
 }
 
 // ---- Apache modules ---------------------------------------------------------------------------
@@ -505,7 +527,8 @@ pub fn set_apache_module(state: &AppState, name: &str, on: bool) -> CmdResult<Co
     let new = set_module(&old, name, on).ok_or_else(|| {
         CmdError::not_found(format!("httpd.conf has no LoadModule line for {name}"))
     })?;
-    apply(state, t, &old, new)
+    let reason = format!("turning {name} {}", if on { "on" } else { "off" });
+    apply(state, t, &old, new, &reason)
 }
 
 #[cfg(test)]

@@ -144,6 +144,9 @@ mod tests {
         export::<ConfigFile>(&cfg);
         export::<ConfigText>(&cfg);
         export::<ConfigSaveReport>(&cfg);
+        export::<BackupList>(&cfg);
+        export::<BackupDiff>(&cfg);
+        export::<RestoreReport>(&cfg);
         export::<ApacheModule>(&cfg);
         export::<ApacheModules>(&cfg);
         write_index(&dir);

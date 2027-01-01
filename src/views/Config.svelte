@@ -6,6 +6,7 @@
   import EmptyState from '../lib/components/EmptyState.svelte';
   import Icon from '../lib/components/Icon.svelte';
   import { services } from '../lib/stores/services.svelte';
+  import { nav } from '../lib/stores/nav.svelte';
   import { stack } from '../lib/stores/stack.svelte';
   import { toasts } from '../lib/stores/toasts.svelte';
   import type { ApacheModule, ConfigFile } from '../lib/types';
@@ -231,6 +232,7 @@
               {/each}
             </div>
           {/if}
+          <Button size="sm" variant="ghost" icon="history" disabled={dirty} title={dirty ? 'Save or discard your edits first' : undefined} onclick={() => nav.showHistory(file.path)}>History</Button>
           <Button size="sm" variant="ghost" icon="folder" disabled={!file.exists} onclick={reveal}>Show in folder</Button>
         </header>
 

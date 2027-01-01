@@ -121,7 +121,7 @@ fn ensure_include(state: &AppState) -> CmdResult<bool> {
         if new == text {
             return Ok(false);
         }
-        crate::util::fs::backup_file(&main, &state.paths.backups)?;
+        crate::util::fs::backup_file(&main, &state.paths.backups, "including the site files")?;
         crate::util::fs::write_atomic(&main, new.as_bytes())?;
         return Ok(true);
     }
@@ -165,7 +165,11 @@ fn order_apache_includes(state: &AppState) -> CmdResult<bool> {
     let Some(new) = php::apache_mode::php_before_sites(&text, &php_conf, &site_files) else {
         return Ok(false);
     };
-    crate::util::fs::backup_file(&main, &state.paths.backups)?;
+    crate::util::fs::backup_file(
+        &main,
+        &state.paths.backups,
+        "moving the PHP include above the sites",
+    )?;
     crate::util::fs::write_atomic(&main, new.as_bytes())?;
     log::info!(
         "{}: moved the PHP include above the site files so per-site PHP applies",
@@ -651,7 +655,12 @@ pub fn apply(state: &AppState) -> CmdResult<SitesApplyReport> {
     let wanted = hosts::render(&current, &domains);
     let mut hosts_updated = false;
     if wanted != current {
-        match hosts::write_elevated(&wanted, &state.paths.home, &state.paths.backups) {
+        match hosts::write_elevated(
+            &wanted,
+            &state.paths.home,
+            &state.paths.backups,
+            "updating site names",
+        ) {
             Ok(()) => hosts_updated = true,
             Err(CmdError::Cancelled(_)) => warnings
                 .push("the hosts file was not updated (the Windows prompt was declined)".into()),

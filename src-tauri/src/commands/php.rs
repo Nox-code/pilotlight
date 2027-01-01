@@ -273,7 +273,7 @@ pub fn apache_use_fcgid_op(state: &AppState) -> CmdResult<()> {
     let backups = &state.paths.backups;
     let php_root = win_path(&php::discover::php_root(&root));
     let fcgid_backup = php::hooks::apply_rewrite(&fcgid, &php_root, &folder, backups)?.backup;
-    let main_backup = backup_file(&main, backups)?;
+    let main_backup = backup_file(&main, backups, "moving Apache to mod_fcgid")?;
     let put_back = || {
         if let Ok(b) = std::fs::read(&main_backup) {
             let _ = write_atomic(&main, &b);

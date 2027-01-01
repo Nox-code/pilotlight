@@ -173,7 +173,7 @@ pub fn apply_rewrite(
 ) -> Result<HookOutcome, CmdError> {
     let text = read_text(file)?;
     let r = rewrite(&text, php_root, folder)?; // errors before anything is touched
-    let backup = backup_file(file, backups_dir)?;
+    let backup = backup_file(file, backups_dir, &format!("switching PHP to {folder}"))?;
     write_atomic(file, r.content.as_bytes())?;
     Ok(HookOutcome {
         replaced: r.replaced,
@@ -195,7 +195,7 @@ pub fn apply_template(
         std::fs::create_dir_all(parent)?;
     }
     let backup = if output.exists() {
-        Some(backup_file(output, backups_dir)?)
+        Some(backup_file(output, backups_dir, "switching PHP")?)
     } else {
         None
     };

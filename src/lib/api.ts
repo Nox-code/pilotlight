@@ -9,6 +9,8 @@ import type {
   ActionRunReport,
   ActionTarget,
   AvailableVersion,
+  BackupDiff,
+  BackupList,
   CacertStatus,
   CertAddReport,
   CertificatesState,
@@ -80,6 +82,7 @@ import type {
   UpdateInfo,
   UpdateProgress,
   WhenPreview,
+  RestoreReport,
 } from './types';
 
 const KINDS: readonly string[] = [
@@ -131,6 +134,9 @@ export const api = {
   saveConfig: (id: string, text: string, modified: number) => invoke<ConfigSaveReport>('save_config', { id, text, modified }),
   apacheModules: () => invoke<ApacheModules>('apache_modules'),
   setApacheModule: (name: string, enabled: boolean) => invoke<ConfigSaveReport>('set_apache_module', { name, enabled }),
+  listBackups: () => invoke<BackupList>('list_backups'),
+  diffBackup: (id: string) => invoke<BackupDiff>('diff_backup', { id }),
+  restoreBackup: (id: string) => invoke<RestoreReport>('restore_backup', { id }),
   startAll: () => invoke<ActionReport>('start_all'),
   stopAll: () => invoke<ActionReport>('stop_all'),
   restartAll: () => invoke<ActionReport>('restart_all'),

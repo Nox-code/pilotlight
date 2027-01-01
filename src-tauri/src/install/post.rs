@@ -194,7 +194,7 @@ pub fn setup_apache(
         Ok(text) => {
             let lroot = laragon.then(|| fwd(root));
             let new = configure_httpd(&text, &fwd(dir), &fwd(www), lroot.as_deref());
-            let _ = backup_file(&conf, backups);
+            let _ = backup_file(&conf, backups, "setting up Apache");
             match write_atomic(&conf, new.as_bytes()) {
                 Ok(()) => o.notes.push(format!(
                     "httpd.conf serves {} with .htaccess and mod_rewrite on.",
@@ -256,7 +256,7 @@ pub fn setup_nginx(dir: &Path, root: &Path, backups: &Path) -> Outcome {
     let mut o = Outcome::default();
     let conf = dir.join("conf").join("nginx.conf");
     if conf.is_file() {
-        let _ = backup_file(&conf, backups);
+        let _ = backup_file(&conf, backups, "setting up Nginx");
     }
     match write_atomic(
         &conf,
@@ -691,7 +691,7 @@ pub fn setup_adminer(dir: &Path, backups: &Path) -> Outcome {
         if old == ADMINER_INDEX {
             return o;
         }
-        match crate::util::fs::backup_file(&index, backups) {
+        match crate::util::fs::backup_file(&index, backups, "setting up Adminer") {
             Ok(b) => o
                 .notes
                 .push(format!("Backed up the old index.php to {}", b.display())),
@@ -737,7 +737,7 @@ pub fn enable_service(manifest: &Path, backups: &Path) -> std::io::Result<bool> 
     let Some(new) = turn_on(&text) else {
         return Ok(false);
     };
-    backup_file(manifest, backups)?;
+    backup_file(manifest, backups, "turning the service on")?;
     write_atomic(manifest, new.as_bytes())?;
     Ok(true)
 }

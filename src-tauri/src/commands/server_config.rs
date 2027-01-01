@@ -1,4 +1,4 @@
-//! The Nginx PHP pool, config files and Apache modules.
+//! The Nginx PHP pool, config files and their history, and Apache modules.
 
 use tauri::AppHandle;
 
@@ -65,6 +65,28 @@ pub async fn set_apache_module(
     blocking(app, move |s| {
         let _op = s.try_op()?;
         crate::ops::configs::set_apache_module(s, &name, enabled)
+    })
+    .await
+}
+
+/// The config files Pilotlight has backups of, with every version it kept.
+#[tauri::command]
+pub async fn list_backups(app: AppHandle) -> CmdResult<BackupList> {
+    blocking(app, |s| Ok(crate::ops::history::list(s))).await
+}
+
+/// What restoring backup `id` would change in the file as it is now.
+#[tauri::command]
+pub async fn diff_backup(app: AppHandle, id: String) -> CmdResult<BackupDiff> {
+    blocking(app, move |s| crate::ops::history::diff(s, &id)).await
+}
+
+/// Puts backup `id` back where it came from, keeping a backup of what it replaces.
+#[tauri::command]
+pub async fn restore_backup(app: AppHandle, id: String) -> CmdResult<RestoreReport> {
+    blocking(app, move |s| {
+        let _op = s.try_op()?;
+        crate::ops::history::restore(s, &id)
     })
     .await
 }

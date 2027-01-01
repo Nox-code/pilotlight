@@ -14,26 +14,19 @@ pub fn now_ms() -> u64 {
 /// Name of the index beside the backups: one JSON line per backup, saying where it came from.
 pub const BACKUP_INDEX: &str = "index.jsonl";
 
-/// Copies `src` to `<backups_dir>/<file name>.<unix ms>.bak` and returns the new path.
-pub fn backup_file(src: &Path, backups_dir: &Path) -> io::Result<PathBuf> {
-    backup_file_why(src, backups_dir, None)
-}
-
-/// [`backup_file`], also recording `reason` (why the copy was taken) in the index.
-pub fn backup_file_why(
-    src: &Path,
-    backups_dir: &Path,
-    reason: Option<&str>,
-) -> io::Result<PathBuf> {
+/// Copies `src` to `<backups_dir>/<file name>.<unix ms>.bak` and returns the new path. The index
+/// records where it came from and `reason`, which finishes the sentence "Before ...".
+pub fn backup_file(src: &Path, backups_dir: &Path, reason: &str) -> io::Result<PathBuf> {
     std::fs::create_dir_all(backups_dir)?;
     let name = src
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"))?
         .to_string_lossy();
-    let ms = now_ms();
-    let file = format!("{name}.{ms}.bak");
-    let dest = backups_dir.join(&file);
-    std::fs::copy(src, &dest)?;
+    let (file, dest, ms) = reserve(backups_dir, &name, now_ms())?;
+    if let Err(e) = std::fs::copy(src, &dest) {
+        let _ = std::fs::remove_file(&dest);
+        return Err(e);
+    }
     // the copy is the backup; a missing index line only loses where it came from
     let line = serde_json::json!({
         "backup": file,
@@ -48,6 +41,25 @@ pub fn backup_file_why(
     Ok(dest)
 }
 
+/// Creates an empty `<name>.<ms>.bak` nobody else has: two files of the same name (each PHP
+/// version's php.ini) can be backed up in the same millisecond, and the second would replace the
+/// first. Returns the file name, its path and the time used.
+fn reserve(backups_dir: &Path, name: &str, mut ms: u64) -> io::Result<(String, PathBuf, u64)> {
+    loop {
+        let file = format!("{name}.{ms}.bak");
+        let dest = backups_dir.join(&file);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&dest)
+        {
+            Ok(_) => return Ok((file, dest, ms)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => ms += 1,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
 /// Appends one line with a single write, so two backups taken at once cannot interleave.
 pub fn append_index_line(backups_dir: &Path, line: &str) -> io::Result<()> {
     use std::fs::OpenOptions;
@@ -58,19 +70,28 @@ pub fn append_index_line(backups_dir: &Path, line: &str) -> io::Result<()> {
     f.write_all(format!("{line}\n").as_bytes())
 }
 
-/// The index lines (pure): `(backup file name, original path, ms, reason)`, oldest first. Lines
-/// that do not parse are skipped. Only the tests read the index so far.
-#[cfg(test)]
-fn parse_index(text: &str) -> Vec<(String, String, u64, Option<String>)> {
+/// One line of the index.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupRecord {
+    /// The copy's file name in the backups folder.
+    pub file: String,
+    pub original: String,
+    pub ms: u64,
+    /// Missing in lines written before 0.50.0.
+    pub reason: Option<String>,
+}
+
+/// The index lines (pure), oldest first. Lines that do not parse are skipped.
+pub fn parse_index(text: &str) -> Vec<BackupRecord> {
     text.lines()
         .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
         .filter_map(|v| {
-            Some((
-                v.get("backup")?.as_str()?.to_string(),
-                v.get("original")?.as_str()?.to_string(),
-                v.get("ms")?.as_u64()?,
-                v.get("reason").and_then(|r| r.as_str()).map(str::to_string),
-            ))
+            Some(BackupRecord {
+                file: v.get("backup")?.as_str()?.to_string(),
+                original: v.get("original")?.as_str()?.to_string(),
+                ms: v.get("ms")?.as_u64()?,
+                reason: v.get("reason").and_then(|r| r.as_str()).map(str::to_string),
+            })
         })
         .collect()
 }
@@ -168,7 +189,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("laragon.ini");
         std::fs::write(&src, b"a=1\r\n").unwrap();
-        let b = backup_file(&src, &dir.path().join("backups")).unwrap();
+        let b = backup_file(&src, &dir.path().join("backups"), "a test").unwrap();
         assert!(b
             .file_name()
             .unwrap()
@@ -199,21 +220,34 @@ mod backup_index_tests {
         let src = dir.path().join("php.ini");
         std::fs::write(&src, "a=1").unwrap();
         let backups = dir.path().join("backups");
-        let dest = backup_file_why(&src, &backups, Some("php extension curl on")).unwrap();
+        let dest = backup_file(&src, &backups, "turning curl on").unwrap();
         let text = std::fs::read_to_string(backups.join(BACKUP_INDEX)).unwrap();
         let entries = parse_index(&text);
         assert_eq!(entries.len(), 1);
-        let (file, original, ms, reason) = &entries[0];
-        assert_eq!(dest.file_name().unwrap().to_string_lossy(), *file);
-        assert_eq!(original, &src.to_string_lossy());
-        assert!(file.ends_with(&format!(".{ms}.bak")));
-        assert_eq!(reason.as_deref(), Some("php extension curl on"));
-        // the plain helper records no reason
-        backup_file(&src, &backups).unwrap();
-        assert_eq!(
-            parse_index(&std::fs::read_to_string(backups.join(BACKUP_INDEX)).unwrap())[1].3,
-            None
-        );
+        let e = &entries[0];
+        assert_eq!(dest.file_name().unwrap().to_string_lossy(), e.file);
+        assert_eq!(e.original, src.to_string_lossy());
+        assert!(e.file.ends_with(&format!(".{}.bak", e.ms)));
+        assert_eq!(e.reason.as_deref(), Some("turning curl on"));
+    }
+
+    #[test]
+    fn same_name_and_millisecond_keep_both_copies() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, a_path, a_ms) = reserve(dir.path(), "php.ini", 5).unwrap();
+        std::fs::write(&a_path, "8.3").unwrap();
+        let (b, _, b_ms) = reserve(dir.path(), "php.ini", 5).unwrap();
+        assert_eq!((a.as_str(), a_ms), ("php.ini.5.bak", 5));
+        assert_eq!((b.as_str(), b_ms), ("php.ini.6.bak", 6));
+        assert_eq!(std::fs::read(&a_path).unwrap(), b"8.3");
+    }
+
+    #[test]
+    fn a_missing_source_leaves_no_empty_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let backups = dir.path().join("backups");
+        assert!(backup_file(&dir.path().join("gone.ini"), &backups, "a test").is_err());
+        assert_eq!(std::fs::read_dir(&backups).unwrap().count(), 0);
     }
 
     #[test]
@@ -223,7 +257,7 @@ mod backup_index_tests {
         std::fs::write(&src, "x").unwrap();
         let backups = dir.path().join("backups");
         std::fs::create_dir_all(backups.join(BACKUP_INDEX)).unwrap(); // a folder where the index goes
-        let dest = backup_file(&src, &backups).expect("the copy still succeeds");
+        let dest = backup_file(&src, &backups, "a test").expect("the copy still succeeds");
         assert_eq!(std::fs::read(&dest).unwrap(), b"x");
     }
 
@@ -258,7 +292,12 @@ mod backup_index_tests {
         let entries = parse_index(text);
         assert_eq!(
             entries,
-            vec![("a.1.bak".to_string(), "C:/a".to_string(), 1, None)]
+            vec![BackupRecord {
+                file: "a.1.bak".into(),
+                original: "C:/a".into(),
+                ms: 1,
+                reason: None,
+            }]
         );
     }
 }

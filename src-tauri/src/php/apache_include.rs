@@ -94,7 +94,7 @@ pub fn ensure(
     if content_includes(&text, &inc) {
         return Ok((status(Some(main_config), include_path), None));
     }
-    let backup = backup_file(main_config, backups_dir)?;
+    let backup = backup_file(main_config, backups_dir, "adding an include")?;
     let mut new = text;
     let add = append_text(&new, &inc);
     new.push_str(&add);
