@@ -90,8 +90,8 @@
   {#if site.procs.length}
     <ul class="flex flex-col gap-1.5" aria-label="Processes for {site.domain}">
       {#each site.procs as p (p.id)}
-        {@const st = stateOf(p.key)}
-        {@const up = st === 'running' || st === 'starting' || st === 'stopping'}
+        {const st = $derived(stateOf(p.key))}
+        {const up = $derived(st === 'running' || st === 'starting' || st === 'stopping')}
         <li class="flex flex-col gap-1">
           <div class="flex items-center gap-3">
             <StatusDot state={st} />

@@ -25,13 +25,13 @@
     <span>{word}</span>
   </span>
   {#if status.kind === 'conflict'}
-    {@const o = status.owner}
+    {const o = $derived(status.owner)}
     <span class="text-sm text-muted">
       <span class="mono">{o.name}</span> (PID <span class="mono">{o.pid}</span>){#if o.service}, Windows service
         <span class="mono">{o.service}</span>{/if}
     </span>
     {#if o.service}
-      {@const svc = o.service}
+      {const svc = $derived(o.service)}
       <Button size="sm" variant="danger" icon="stop" disabled={busy} onclick={() => onstopservice?.(svc)}>
         Stop service {svc}
       </Button>

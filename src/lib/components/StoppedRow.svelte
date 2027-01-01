@@ -66,7 +66,7 @@
       {#if info.error}
         <span class="text-danger" title={info.error}>Manifest error</span>
       {:else if firstConflict}
-        {@const c = firstConflict}
+        {const c = $derived(firstConflict)}
         {#if c.kind === 'conflict'}
           <span class="text-danger"><span class="mono">:{c.port}</span> in use by <span class="mono">{c.owner.name}</span></span>
           <button

@@ -164,7 +164,7 @@
       <Button variant="danger" icon="stop" onclick={() => actions.cancel()}>Cancel</Button>
     {:else if run}
       {#if run.report}
-        {@const log = run.report.log}
+        {const log = $derived(run.report.log)}
         <Button variant="ghost" icon="logs" onclick={() => api.openPath(log).catch((e) => toasts.push('error', errorMessage(e)))}>Log file</Button>
       {/if}
       <Button variant="ghost" icon="restart" onclick={() => actions.start()}>Run again</Button>

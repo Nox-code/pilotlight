@@ -209,8 +209,8 @@
     <h3 id="what-h" class="text-base">What it does</h3>
     <ol class="flex flex-col">
       {#each def.steps as s, i (i)}
-        {@const passes = passesText(s, (n) => services.list.find((x) => x.name === n)?.label ?? n)}
-        {@const last = i === def.steps.length - 1}
+        {const passes = $derived(passesText(s, (n) => services.list.find((x) => x.name === n)?.label ?? n))}
+        {const last = $derived(i === def.steps.length - 1)}
         <li class="flex gap-3.5">
           <div class="flex flex-col items-center">
             <span class="mono flex size-7 shrink-0 items-center justify-center rounded-full bg-card-hi text-sm text-muted">{i + 1}</span>

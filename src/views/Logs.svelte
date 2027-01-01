@@ -331,9 +331,9 @@
       {/if}
       <div class="mono flex flex-col gap-px text-xs leading-relaxed">
         {#each shown as e (keyOf(e))}
-          {@const k = keyOf(e)}
-          {@const open = expanded[k] ?? (!e.laravel && e.body.length <= 20)}
-          {@const long = e.head.length > HEAD_MAX}
+          {const k = $derived(keyOf(e))}
+          {const open = $derived(expanded[k] ?? (!e.laravel && e.body.length <= 20))}
+          {const long = $derived(e.head.length > HEAD_MAX)}
           <div class="group relative border-l-2 pl-2 {tone[e.level ?? 'none']}">
             <div class="flex items-start gap-1.5">
               {#if e.body.length || long}

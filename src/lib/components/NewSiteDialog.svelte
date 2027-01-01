@@ -261,7 +261,7 @@
         <legend class="mb-1.5 text-sm text-muted">Start from</legend>
         <div class="grid grid-cols-2 gap-2">
           {#each TEMPLATES as t (t.id)}
-            {@const block = env ? templateBlock(t.id) : undefined}
+            {const block = $derived(env ? templateBlock(t.id) : undefined)}
             <label
               class="flex cursor-pointer flex-col gap-0.5 rounded-ctl border px-3 py-2 transition-colors
                 {template === t.id ? 'border-accent bg-accent-dim' : 'border-line hover:border-faint'}
@@ -311,7 +311,7 @@
         <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
           <span class="text-sm text-muted">Database</span>
           {#each DATABASES as d (d.id)}
-            {@const block = dbBlock(d.id)}
+            {const block = $derived(dbBlock(d.id))}
             <label class="flex items-center gap-1.5 text-sm {block ? 'opacity-50' : ''}" title={block ? `${block.label}: ${block.detail}` : undefined}>
               <input type="radio" class="accent-accent" name="database" value={d.id} bind:group={database} disabled={!!block} />
               {d.label}
@@ -345,14 +345,14 @@
           <Button size="sm" variant="ghost" icon="restart" disabled={checking} onclick={loadEnv}>Check again</Button>
         </div>
         {#each relevant as c (c.id)}
-          {@const blocking = blockers.includes(c)}
+          {const blocking = $derived(blockers.includes(c))}
           <div class="flex items-start gap-2 text-sm">
             <span class="mt-0.5 {blocking ? levelClass.fail : levelClass[c.level === 'fail' ? 'warn' : c.level]}">
               <Icon name={blocking ? 'x' : 'alert'} size={14} />
             </span>
             <span class="min-w-0 flex-1"><span class="font-medium">{c.label}</span> <span class="text-muted">{c.detail}</span></span>
             {#if c.fix && c.fix.kind !== 'mysqlLogin'}
-              {@const fix = c.fix}
+              {const fix = $derived(c.fix)}
               <Button size="sm" disabled={fixing !== null} onclick={() => applyFix(c, fix)}>
                 {fixing === c.id
                   ? fix.kind === 'startMysql' || fix.kind === 'startPostgres'
@@ -369,7 +369,7 @@
             {/if}
           </div>
           {#if c.fix?.kind === 'mysqlLogin'}
-            {@const fix = c.fix}
+            {const fix = $derived(c.fix)}
             <form
               class="flex flex-wrap items-center gap-2 pl-6 text-sm"
               onsubmit={(e) => {
@@ -437,7 +437,7 @@
       <Button variant="danger" onclick={() => api.cancelNewSite()}>Cancel</Button>
     {:else}
       {#if report}
-        {@const r = report}
+        {const r = $derived(report)}
         <Button variant="ghost" icon="folder" onclick={() => api.openPath(r.path)}>Folder</Button>
         <Button icon="external" onclick={() => api.openSite(r.name).catch((e) => toasts.push('error', errorMessage(e)))}>Open site</Button>
       {:else}

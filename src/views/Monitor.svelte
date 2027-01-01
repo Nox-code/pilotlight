@@ -71,10 +71,10 @@
           </thead>
           <tbody>
             {#each split.active as s (s.name)}
-              {@const root = s.pids[0]}
-              {@const children = s.pids.slice(1)}
-              {@const open = expanded[s.name] ?? false}
-              {@const cpuHistory = monitor.cpuOf(s.name)}
+              {const root = $derived(s.pids[0])}
+              {const children = $derived(s.pids.slice(1))}
+              {const open = $derived(expanded[s.name] ?? false)}
+              {const cpuHistory = $derived(monitor.cpuOf(s.name))}
               <tr class="border-b border-line/60 align-top last:border-0">
                 <th scope="row" class="px-4 py-3 font-medium">{labelOf(s.name)}</th>
                 <td class="px-4 py-3">

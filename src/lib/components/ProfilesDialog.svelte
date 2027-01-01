@@ -117,7 +117,7 @@
     {#if st && st.profiles.length}
       <ul class="divide-y divide-line rounded-panel border border-line bg-card" aria-label="Saved profiles">
         {#each st.profiles as p (p.profile.id)}
-          {@const id = p.profile.id}
+          {const id = $derived(p.profile.id)}
           <li class="flex flex-col gap-1.5 px-4 py-3">
             <div class="flex items-center gap-2">
               {#if renaming === id}

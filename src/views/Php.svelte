@@ -80,7 +80,7 @@
 {:else if php.state === null}
   <p class="text-muted" role="status">Loading PHP versions...</p>
 {:else}
-  {@const st = php.state}
+  {const st = $derived(php.state)}
   <div class="mx-auto flex max-w-3xl flex-col gap-5">
     {#if mode === 'standalone' && include && !include.included}
       <div class="flex items-center justify-between gap-4 rounded-panel border border-warn/40 bg-warn-dim px-4 py-3">
@@ -93,7 +93,7 @@
     {/if}
 
     {#if st.apacheModPhp}
-      {@const m = st.apacheModPhp}
+      {const m = $derived(st.apacheModPhp)}
       <div
         class="rounded-panel border px-4 py-3 {m.loadable ? 'border-warn/40 bg-warn-dim' : 'border-danger/50 bg-danger-dim'}"
         role="alert"
@@ -145,7 +145,7 @@
         <h2 id="php-versions" class="mb-2 text-lg">Versions</h2>
         <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card">
           {#each st.versions as v (v.folder)}
-            {@const isActive = v.folder === st.selected}
+            {const isActive = $derived(v.folder === st.selected)}
             <li class={isActive ? 'bg-card-hi' : ''}>
               <div class="flex items-center gap-4 px-4 py-3">
                 <span class="w-1 self-stretch rounded-full {isActive ? 'bg-accent' : 'bg-transparent'}"></span>
@@ -208,7 +208,7 @@
           <p class="mt-3 text-danger" role="alert">{errorText}</p>
         {/if}
         {#if php.report}
-          {@const r = php.report}
+          {const r = $derived(php.report)}
           <dl class="mt-4 grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1.5 border-t border-line pt-3 text-sm">
             <dt class="text-muted">From</dt>
             <dd class="mono">{r.from ?? 'none'}</dd>

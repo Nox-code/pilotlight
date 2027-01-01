@@ -189,7 +189,7 @@
     </div>
 
     {#each GROUPS as g (g.id)}
-      {@const checks = report.checks.filter((c) => c.group === g.id)}
+      {const checks = $derived(report.checks.filter((c) => c.group === g.id))}
       {#if checks.length}
         <section aria-labelledby="doctor-{g.id}">
           <h3 id="doctor-{g.id}" class="mb-2 text-sm font-semibold text-muted">{g.label}</h3>
