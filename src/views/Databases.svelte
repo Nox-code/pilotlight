@@ -414,7 +414,7 @@
 
 <Dialog open={dropping !== null} title="Drop {dropping?.name ?? ''}" onclose={() => busy === null && (dropping = null)} dismissable={busy === null}>
   {#if dropping}
-    {@const d = dropping}
+    {const d = $derived(dropping)}
     <form
       id="drop-db"
       class="flex flex-col gap-3"

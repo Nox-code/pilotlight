@@ -8,9 +8,9 @@
 
 <ol class="flex flex-col gap-1.5" aria-label="Switch progress">
   {#each PHP_STEPS as s, i (s.step)}
-    {@const isDone = current > i || (php.step === 'done' && !failed)}
-    {@const isNow = current === i && php.switching}
-    {@const isFail = current === i && failed}
+    {const isDone = $derived(current > i || (php.step === 'done' && !failed))}
+    {const isNow = $derived(current === i && php.switching)}
+    {const isFail = $derived(current === i && failed)}
     <li
       class="flex items-center gap-3 {isNow ? 'text-fg' : isDone ? 'text-ok' : isFail ? 'text-danger' : 'text-faint'}"
       aria-current={isNow ? 'step' : undefined}

@@ -94,8 +94,8 @@
       <span class="font-medium">Web server</span>
       <div class="inline-flex rounded-ctl border border-line p-0.5" role="radiogroup" aria-label="Which web server serves the sites">
         {#each [{ id: 'apache', label: 'Apache' }, { id: 'nginx', label: 'Nginx' }] as w (w.id)}
-          {@const active = st.webServer === w.id}
-          {@const unavailable = !active && (w.id === 'nginx' ? !st.hasNginx : !st.hasApacheServer)}
+          {const active = $derived(st.webServer === w.id)}
+          {const unavailable = $derived(!active && (w.id === 'nginx' ? !st.hasNginx : !st.hasApacheServer))}
           <button
             type="button"
             role="radio"
@@ -213,7 +213,7 @@
                     <span class="rounded-full bg-danger-dim px-2 py-0.5 text-xs text-danger">Laravel</span>
                   {/if}
                   {#if shares.live(s.name)}
-                    {@const sh = shares.live(s.name)!}
+                    {const sh = $derived(shares.live(s.name)!)}
                     <button
                       type="button"
                       class="rounded-full bg-ok/15 px-2 py-0.5 text-xs text-ok hover:underline"

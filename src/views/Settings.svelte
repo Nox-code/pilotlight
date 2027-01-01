@@ -565,7 +565,7 @@
       </p>
       <div class="grid grid-cols-3 gap-3" role="radiogroup" aria-labelledby="theme-h">
         {#each themes.state?.themes ?? [] as t (t.id)}
-          {@const active = config.prefs.theme === t.id}
+          {const active = $derived(config.prefs.theme === t.id)}
           <button
             type="button"
             role="radio"
@@ -601,7 +601,7 @@
         </p>
       {/if}
       {#if current}
-        {@const issues = contrastIssues(current.colors)}
+        {const issues = $derived(contrastIssues(current.colors))}
         {#if issues.length}
           <p class="mt-2 flex items-start gap-2 text-sm text-warn" role="status">
             <Icon name="alert" size={14} class="mt-0.5 shrink-0" />

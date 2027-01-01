@@ -217,7 +217,7 @@
           </label>
           <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Runs on">
             {#each SCOPE_FILTERS as [s, l] (s)}
-              {@const n = scopeCount(s)}
+              {const n = $derived(scopeCount(s))}
               {#if s === 'all' || n}
                 <button
                   type="button"
@@ -235,7 +235,7 @@
               <div class="flex flex-col gap-px">
                 <span class="px-2 pb-0.5 {label}">{group}</span>
                 {#each items as a (a.id)}
-                  {@const isCurrent = selected === a.id}
+                  {const isCurrent = $derived(selected === a.id)}
                   <div class="group flex items-center rounded-ctl transition-colors {isCurrent ? 'bg-card-hi shadow-[inset_2px_0_0_var(--color-accent)]' : 'hover:bg-card'} {a.hidden ? 'opacity-60' : ''}">
                     <button
                       type="button"

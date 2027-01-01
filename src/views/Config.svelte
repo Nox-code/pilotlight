@@ -191,7 +191,7 @@
   <div class="grid h-full min-h-0 grid-cols-[15rem_1fr] gap-4">
     <nav aria-label="Config files" class="flex min-h-0 flex-col gap-1 overflow-y-auto">
       {#each files as f (f.id)}
-        {@const up = services.statusOf(f.service)?.state === 'running'}
+        {const up = $derived(services.statusOf(f.service)?.state === 'running')}
         <button
           type="button"
           class="flex flex-col items-start rounded-ctl px-3 py-2 text-left transition-colors duration-150 {f.id === selected

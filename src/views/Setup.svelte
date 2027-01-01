@@ -282,9 +282,9 @@
 </script>
 
 {#snippet row(t: ToolStatus)}
-  {@const isInstalling = installing === t.tool}
-  {@const result = results[t.tool]}
-  {@const p = pct(progress)}
+  {const isInstalling = $derived(installing === t.tool)}
+  {const result = $derived(results[t.tool])}
+  {const p = $derived(pct(progress))}
   <li class="relative">
     <div class="flex items-start gap-4 px-4 py-3.5">
       <span class="mt-2 size-2.5 shrink-0 rounded-full {isInstalling ? 'bg-accent animate-breathe' : dot[t.health]}" role="img" aria-label={healthText[t.health]}></span>
@@ -310,7 +310,7 @@
           </p>
         {/if}
         {#if managing === t.tool}
-          {@const keep = inUse(t)}
+          {const keep = $derived(inUse(t))}
           <ul id="versions-{t.tool}" class="mt-2 flex flex-col divide-y divide-line rounded-ctl border border-line bg-surface/40" aria-label="{t.label} versions">
             {#each t.installed as f (f)}
               <li class="flex items-center gap-3 px-3 py-1.5 text-sm">
@@ -587,7 +587,7 @@
       {/if}
       <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card">
         {#each STACK as id (id)}
-          {@const t = byTool.get(id)}
+          {const t = $derived(byTool.get(id))}
           {#if t}{@render row(t)}{/if}
         {/each}
       </ul>
@@ -598,7 +598,7 @@
       <p class="mb-2 text-sm text-muted">Optional. They open from the Databases page, logged in to Pilotlight's servers.</p>
       <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card">
         {#each DB_TOOLS as id (id)}
-          {@const t = byTool.get(id)}
+          {const t = $derived(byTool.get(id))}
           {#if t}{@render row(t)}{/if}
         {/each}
       </ul>
@@ -611,7 +611,7 @@
       </p>
       <ul class="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card">
         {#each SYSTEM as id (id)}
-          {@const t = byTool.get(id)}
+          {const t = $derived(byTool.get(id))}
           {#if t}{@render row(t)}{/if}
         {/each}
       </ul>

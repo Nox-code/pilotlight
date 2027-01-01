@@ -220,7 +220,7 @@
 
 <Dialog open={restoring !== null} title="Restore {restoring?.database ?? ''}" onclose={() => !restoreBusy && (restoring = null)} dismissable={!restoreBusy}>
   {#if restoring}
-    {@const b = restoring}
+    {const b = $derived(restoring)}
     <form
       id="restore-db"
       class="flex flex-col gap-3 text-sm"

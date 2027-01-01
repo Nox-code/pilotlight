@@ -295,7 +295,7 @@
           {#if addOpen}
             <div role="menu" aria-label="Step types" class="absolute left-0 z-20 mt-1 flex w-[26rem] max-w-[80vw] flex-col gap-0.5 rounded-panel border border-line bg-card p-1.5 shadow-lg">
               {#each STEP_KINDS.filter((k) => k.kind !== 'script' || scripts.length) as k (k.kind)}
-                {@const meta = STEP_KIND_INFO[k.kind]}
+                {const meta = $derived(STEP_KIND_INFO[k.kind])}
                 <button type="button" role="menuitem" class="flex items-start gap-3 rounded-ctl px-2.5 py-2 text-left hover:bg-card-hi" onclick={() => addStep(k.kind)}>
                   <span class="mono flex size-8 shrink-0 items-center justify-center rounded-ctl bg-card-hi text-xs text-accent">{meta.glyph}</span>
                   <span class="flex flex-col">
@@ -340,7 +340,7 @@
         <div class="flex flex-col gap-1.5">
           <span class="text-fg/80">Asks for</span>
           {#each draft.inputs ?? [] as input, i (i)}
-            {@const ip = problemsAt(problems, 'input', i + 1)}
+            {const ip = $derived(problemsAt(problems, 'input', i + 1))}
             <div id="input-{i + 1}" class="flex flex-col gap-1.5 rounded-ctl border bg-card px-2.5 py-2 {ip.length ? 'border-danger/60' : 'border-line'}">
               <div class="flex items-baseline gap-2">
                 <span class="min-w-0 truncate font-semibold">{input.label || input.id}</span>

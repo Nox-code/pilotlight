@@ -30,7 +30,7 @@
     </button>
   {/if}
   {#if showOpen && info.openUrl}
-    {@const url = info.openUrl}
+    {const url = $derived(info.openUrl)}
     <button type="button" class="inline-flex items-center gap-1 text-muted hover:text-fg" title={url} onclick={() => open(url)}>
       <Icon name="external" size={14} />
       {info.openLabel ?? 'Open'}
